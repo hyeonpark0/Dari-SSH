@@ -1,0 +1,179 @@
+/**
+ * Runs inside the VS Code extension host. Plain async checks (no test framework):
+ * activation, commands, sftp:// through the real FileSystemProvider + editor save, SSH terminal.
+ */
+import * as assert from 'node:assert/strict'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import * as vscode from 'vscode'
+import { startTestServer, TestServer } from '../integration/testServer'
+
+interface DariApi {
+    openTerminal(hostId: string): vscode.Terminal | undefined
+}
+
+const HOST_ID = 'e2e-host'
+const JUMP_TARGET_ID = 'e2e-behind-bastion'
+
+async function waitFor (what: string, check: () => boolean, timeoutMs = 10000): Promise<void> {
+    const start = Date.now()
+    while (!check()) {
+        if (Date.now() - start > timeoutMs) {
+            throw new Error(`timed out waiting for ${what}`)
+        }
+        await new Promise(r => setTimeout(r, 50))
+    }
+}
+
+async function step (name: string, fn: () => Promise<void>): Promise<void> {
+    try {
+        await fn()
+        console.log(`  ✔ ${name}`)
+    } catch (e) {
+        console.log(`  ✖ ${name}`)
+        throw e
+    }
+}
+
+export async function run (): Promise<void> {
+    let server: TestServer | undefined
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-e2e-'))
+    try {
+        server = await startTestServer()
+        const srv = server
+        const keyFile = path.join(tmp, 'id_e2e')
+        fs.writeFileSync(keyFile, srv.clientKey.private)
+        const local = (p: string) => path.join(srv.root, ...p.split('/').filter(Boolean))
+
+        const config = vscode.workspace.getConfiguration('dari')
+        await config.update('verifyHostKeys', false, vscode.ConfigurationTarget.Global)
+        await config.update('sftp.watchInterval', 1, vscode.ConfigurationTarget.Global)
+        await config.update('importSshConfig', false, vscode.ConfigurationTarget.Global)
+        await config.update('hosts', [{
+            id: HOST_ID, name: 'E2E', host: '127.0.0.1', port: srv.port, user: 'key', privateKeys: [keyFile], remotePath: '/home',
+        }, {
+            id: JUMP_TARGET_ID, name: 'Behind bastion', host: '127.0.0.1', port: srv.port, user: 'key', privateKeys: [keyFile], jumpHost: 'E2E',
+        }], vscode.ConfigurationTarget.Global)
+
+        console.log('Dari SSH E2E')
+        let api: DariApi | undefined
+        await step('extension activates and returns its API', async () => {
+            const ext = vscode.extensions.getExtension<DariApi>('idevel.dari-ssh')
+            assert.ok(ext, 'extension found')
+            api = await ext.activate()
+            assert.equal(typeof api.openTerminal, 'function')
+        })
+
+        await step('all commands are registered', async () => {
+            const commands = await vscode.commands.getCommands(true)
+            for (const id of ['connect', 'newTerminal', 'addHost', 'editHostJson', 'deleteHost', 'openRemoteFolder', 'openRemoteFile',
+                'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
+                'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
+                'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd']) {
+                assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
+            }
+        })
+
+        const uri = (p: string) => vscode.Uri.from({ scheme: 'sftp', authority: HOST_ID, path: p })
+
+        await step('sftp:// connects on first access and lists a directory', async () => {
+            fs.writeFileSync(local('/home/readme.txt'), 'hello')
+            fs.mkdirSync(local('/home/sub'))
+            const entries = await vscode.workspace.fs.readDirectory(uri('/home'))
+            const map = Object.fromEntries(entries)
+            assert.equal(map['readme.txt'], vscode.FileType.File)
+            assert.equal(map.sub, vscode.FileType.Directory)
+        })
+
+        await step('stat / readFile / writeFile / rename / delete', async () => {
+            const st = await vscode.workspace.fs.stat(uri('/home/readme.txt'))
+            assert.equal(st.size, 5)
+            assert.equal(Buffer.from(await vscode.workspace.fs.readFile(uri('/home/readme.txt'))).toString(), 'hello')
+            await vscode.workspace.fs.writeFile(uri('/home/new.txt'), Buffer.from('새 파일'))
+            assert.equal(fs.readFileSync(local('/home/new.txt'), 'utf8'), '새 파일')
+            await vscode.workspace.fs.rename(uri('/home/new.txt'), uri('/home/renamed.txt'), { overwrite: false })
+            assert.ok(fs.existsSync(local('/home/renamed.txt')))
+            await vscode.workspace.fs.delete(uri('/home/sub'), { recursive: true })
+            assert.equal(fs.existsSync(local('/home/sub')), false)
+            await assert.rejects(Promise.resolve(vscode.workspace.fs.stat(uri('/home/missing'))), (e: unknown) => e instanceof vscode.FileSystemError && e.code === 'FileNotFound')
+        })
+
+        await step('a remote file opens in the editor and saving writes it back', async () => {
+            const doc = await vscode.workspace.openTextDocument(uri('/home/readme.txt'))
+            const editor = await vscode.window.showTextDocument(doc)
+            await editor.edit(b => b.insert(new vscode.Position(0, 5), ' from VS Code'))
+            assert.ok(await doc.save(), 'saved')
+            assert.equal(fs.readFileSync(local('/home/readme.txt'), 'utf8'), 'hello from VS Code')
+            const leftovers = fs.readdirSync(local('/home')).filter(f => f.includes('dari-'))
+            assert.deepEqual(leftovers, [])
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+        })
+
+        await step('SSH terminal opens a shell (term, size), cds to remotePath and sends input', async () => {
+            srv.events.length = 0
+            const terminal = api!.openTerminal(HOST_ID)
+            assert.ok(terminal)
+            await waitFor('shell start', () => srv.events.some(e => e.startsWith('shell:start:xterm-256color:')))
+            await waitFor('initial cd', () => srv.events.some(e => e.includes(` cd -- '/home'`)))
+            terminal.sendText('echo 안녕')
+            await waitFor('typed input', () => srv.events.join('').includes('echo 안녕'))
+            terminal.dispose()
+        })
+
+        await step('a file changed on the server is reloaded in the open editor (watch polling)', async () => {
+            fs.writeFileSync(local('/home/watched.txt'), 'v1')
+            const doc = await vscode.workspace.openTextDocument(uri('/home/watched.txt'))
+            await vscode.window.showTextDocument(doc)
+            assert.equal(doc.getText(), 'v1')
+            await new Promise(r => setTimeout(r, 1500)) // let the first poll record the baseline
+            fs.writeFileSync(local('/home/watched.txt'), 'version 2 from the server')
+            await waitFor('editor reload', () => doc.getText() === 'version 2 from the server', 15000)
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+        })
+
+        await step('saving over a file changed on the server is refused (no silent overwrite, SFTP-19)', async () => {
+            fs.writeFileSync(local('/home/conflict.txt'), 'original')
+            const doc = await vscode.workspace.openTextDocument(uri('/home/conflict.txt'))
+            const editor = await vscode.window.showTextDocument(doc)
+            await editor.edit(b => b.insert(new vscode.Position(0, 0), 'my edit: '))
+            await new Promise(r => setTimeout(r, 1200)) // mtime has 1 s resolution on SFTP
+            fs.writeFileSync(local('/home/conflict.txt'), 'changed on the server meanwhile')
+            await new Promise(r => setTimeout(r, 1500)) // let the watcher notice
+            const saved = await doc.save()
+            assert.equal(saved, false, 'save must not succeed')
+            assert.equal(fs.readFileSync(local('/home/conflict.txt'), 'utf8'), 'changed on the server meanwhile', 'server copy kept')
+            await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor')
+        })
+
+        await step('copyRemotePath and openTerminalHere work on sftp:// resources', async () => {
+            await vscode.commands.executeCommand('dari.copyRemotePath', uri('/home/readme.txt'))
+            assert.equal(await vscode.env.clipboard.readText(), '/home/readme.txt')
+            fs.mkdirSync(local('/home/proj'), { recursive: true })
+            srv.events.length = 0
+            await vscode.commands.executeCommand('dari.openTerminalHere', uri('/home/proj'))
+            await waitFor('cd into the folder', () => srv.events.some(e => e.includes(` cd -- '/home/proj'`)))
+            const active = vscode.window.activeTerminal
+            assert.ok(active)
+
+            srv.events.length = 0
+            await vscode.commands.executeCommand('dari.terminalReconnect')
+            await waitFor('new shell after reconnect', () => srv.events.some(e => e.startsWith('shell:start:')))
+            active.dispose()
+        })
+
+        await step('a host with jumpHost (by name) connects through the bastion', async () => {
+            srv.events.length = 0
+            const terminal = api!.openTerminal(JUMP_TARGET_ID)
+            assert.ok(terminal)
+            await waitFor('tunnel through bastion', () => srv.events.includes(`tcpip:127.0.0.1:${srv.port}`))
+            await waitFor('shell behind bastion', () => srv.events.some(e => e.startsWith('shell:start:')))
+            terminal.dispose()
+        })
+
+        console.log('E2E passed')
+    } finally {
+        await server?.close()
+        fs.rmSync(tmp, { recursive: true, force: true })
+    }
+}
