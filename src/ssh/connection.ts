@@ -919,8 +919,9 @@ export class SshConnection {
     /**
      * Runs a command on the server (exec channel, no PTY) and collects its output.
      * stdout is cut at `maxBytes` (the channel is closed then); aborting `signal` closes the channel.
+     * `stdin` is sent to the command (then end of input; commands that don't read it are unaffected).
      */
-    exec (command: string, opts: { signal?: AbortSignal, maxBytes?: number } = {}): Promise<ExecResult> {
+    exec (command: string, opts: { signal?: AbortSignal, maxBytes?: number, stdin?: Uint8Array } = {}): Promise<ExecResult> {
         const client = this.requireClient()
         const maxBytes = opts.maxBytes ?? 16 * 1024 * 1024
         return new Promise((resolve, reject) => {
@@ -933,6 +934,7 @@ export class SshConnection {
                     reject(new Error(t('Cannot run the command: {0}', err.message)))
                     return
                 }
+                channel.end(opts.stdin ? Buffer.from(opts.stdin) : undefined)
                 const out: Buffer[] = []
                 const errOut: Buffer[] = []
                 let size = 0
