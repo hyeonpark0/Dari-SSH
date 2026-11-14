@@ -19,6 +19,7 @@ import {
     buildFileSearchCommand, buildTextSearchCommand, parseFileSearchOutput, parseSearchInput, parseTextSearchOutput,
 } from '../../src/sftp/remoteSearch'
 import { ID_COMMAND, isWritable, parseIdOutput } from '../../src/sftp/writable'
+import { promptMatchesUser, SudoPromptDetector } from '../../src/terminal/sudoPrompt'
 
 const keyFile = process.argv[2]
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-docker-run-'))
@@ -170,6 +171,35 @@ async function main (): Promise<void> {
         }
         await shell(conn, `rm -rf ${root}`)
         return `텍스트 4가지·파일 이름 검색 OK, .git/node_modules 제외 OK / id: uid=${who.uid} → readonly.txt 읽기 전용, a.txt 쓰기 가능`
+    })
+    await scenario('8. sudo 비밀번호 프롬프트 감지 (실제 sudo)', 'target-ok', async conn => {
+        const ch = await conn.openShell({ term: 'xterm-256color', cols: 120, rows: 30 })
+        const detector = new SudoPromptDetector()
+        let out = ''
+        let prompt: ReturnType<SudoPromptDetector['feed']>
+        ch.on('data', (d: Buffer) => {
+            const text = d.toString('utf8')
+            out += text
+            prompt = detector.feed(text) ?? prompt
+        })
+        const waitFor = async (what: string, check: () => boolean): Promise<void> => {
+            for (let i = 0; i < 100 && !check(); i++) {
+                await new Promise(r => setTimeout(r, 50))
+            }
+            if (!check()) {
+                throw new Error(`${what} 없음. 출력: ${JSON.stringify(stripAnsi(out).slice(-200))}`)
+            }
+        }
+        ch.write('sudo -k; sudo id -u; echo SUDO-DONE\n')
+        await waitFor('sudo 프롬프트', () => !!prompt)
+        if (!promptMatchesUser(prompt!, conn.username)) {
+            throw new Error(`사용자 불일치: ${JSON.stringify(prompt)} / ${conn.username}`)
+        }
+        detector.reset()
+        ch.write('testpass\r')
+        await waitFor('sudo 실행 결과', () => /\r?\n0\r?\n[\s\S]*SUDO-DONE\r?\n/.test(out))
+        ch.write('exit\n')
+        return `프롬프트 ${JSON.stringify(stripAnsi(out).match(/\[sudo\][^\r\n]*/)?.[0])} 감지 (user=${prompt!.user}), 비밀번호 입력 후 id -u = 0`
     })
     fs.rmSync(tmp, { recursive: true, force: true })
 }
