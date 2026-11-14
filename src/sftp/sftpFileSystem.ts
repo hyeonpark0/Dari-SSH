@@ -8,12 +8,13 @@ import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import type { SFTPWrapper } from 'ssh2'
 import { Logger } from '../core/log'
-import { errorMessage, isCancelled, Semaphore } from '../core/util'
+import { errorMessage, isCancelled, Semaphore, withTimeout } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { ConnectionManager } from '../ssh/connectionManager'
 import { SshConnection } from '../ssh/connection'
 import * as ops from './sftpOps'
 import { StatCache } from './statCache'
+import { ID_COMMAND, isWritable, parseIdOutput, RemoteIdentity } from './writable'
 
 export const SFTP_SCHEME = 'sftp'
 
@@ -321,8 +322,34 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         return vscode.workspace.textDocuments.some(d => d.uri.toString() === key)
     }
 
-    private toFileStat (s: ops.RemoteStat): vscode.FileStat {
-        return { type: toFileType(s), size: s.size, mtime: s.mtimeMs, ctime: s.mtimeMs }
+    /** SFTP-14: the remote user's uid/gids, looked up once per connection (`id`). */
+    private readonly identities = new WeakMap<SshConnection, Promise<RemoteIdentity | undefined>>()
+
+    private identity (hostId: string): Promise<RemoteIdentity | undefined> {
+        const conn = this.holds.get(hostId)
+        if (!conn || conn.state !== 'connected') {
+            return Promise.resolve(undefined)
+        }
+        let who = this.identities.get(conn)
+        if (!who) {
+            who = withTimeout(conn.exec(ID_COMMAND, { maxBytes: 4096 }), 5000)
+                .then(r => (r.code === 0 ? parseIdOutput(r.stdout.toString('utf8')) : undefined))
+                .catch(e => {
+                    this.logger.debug(`id lookup failed on ${hostId}: ${errorMessage(e)}`)
+                    return undefined
+                })
+            this.identities.set(conn, who)
+        }
+        return who
+    }
+
+    private async toFileStat (uri: vscode.Uri, s: ops.RemoteStat): Promise<vscode.FileStat> {
+        const type = toFileType(s)
+        const stat: vscode.FileStat = { type, size: s.size, mtime: s.mtimeMs, ctime: s.mtimeMs }
+        if (!(type & vscode.FileType.Directory) && !isWritable(s, await this.identity(uri.authority))) {
+            stat.permissions = vscode.FilePermission.Readonly
+        }
+        return stat
     }
 
     async stat (uri: vscode.Uri): Promise<vscode.FileStat> {
@@ -333,7 +360,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
             s = await this.run(uri, sftp => ops.statPath(sftp, p))
             cache.setStat(p, s)
         }
-        return this.toFileStat(s)
+        return this.toFileStat(uri, s)
     }
 
     async readDirectory (uri: vscode.Uri): Promise<[string, vscode.FileType][]> {

@@ -28,6 +28,9 @@ export interface RemoteStat {
     mtimeMs: number
     /** Permission bits only (mode & 0o7777) */
     permissions: number
+    /** Owner and group ids as reported by the server */
+    uid?: number
+    gid?: number
 }
 
 const S_IFMT = 0o170000
@@ -55,6 +58,8 @@ function toStat (s: Stats): RemoteStat {
         size: s.size,
         mtimeMs: (s.mtime ?? 0) * 1000,
         permissions: s.mode & 0o7777,
+        uid: s.uid,
+        gid: s.gid,
     }
 }
 
