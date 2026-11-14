@@ -4,6 +4,7 @@
  *   npm run test:compile && node out/test/docker/jumpDocker.js <private key path>
  */
 import * as fs from 'fs'
+import * as net from 'net'
 import * as os from 'os'
 import * as path from 'path'
 import { nullLogger, stripAnsi } from '../../src/core/log'
@@ -40,6 +41,7 @@ const hosts: HostProfile[] = [
     profile('target-wrongaddr', { host: '127.0.0.1', port: 2233, jumpHosts: ['bastion'] }),
     profile('target-blackhole', { host: '10.255.255.1', jumpHosts: ['bastion'], readyTimeout: 5000 }),
     profile('target-nofwd', { host: 'target', jumpHosts: ['bastion-nofwd'] }),
+    profile('target-x11', { host: 'target', jumpHosts: ['bastion'], x11: true }),
 ]
 
 const ui: ConnectionUi = {
@@ -53,6 +55,10 @@ const ui: ConnectionUi = {
     showError: () => undefined,
 }
 
+/** Scenario 9: a fake local X server on TCP 6000+N and the cookie it expects */
+let x11Display = ''
+const X11_REAL_COOKIE = Buffer.from('00112233445566778899aabbccddeeff', 'hex')
+
 function newManager (): ConnectionManager {
     return new ConnectionManager({
         ui,
@@ -63,6 +69,8 @@ function newManager (): ConnectionManager {
         env: {},
         platform: 'linux',
         agentPath: () => undefined,
+        x11Display: () => x11Display,
+        x11Cookie: async () => X11_REAL_COOKIE,
         resolveJumpChain: p => resolveJumpChain(p, ref => hosts.find(h => h.id === ref || h.name === ref)),
     }, nullLogger)
 }
@@ -200,6 +208,35 @@ async function main (): Promise<void> {
         await waitFor('sudo 실행 결과', () => /\r?\n0\r?\n[\s\S]*SUDO-DONE\r?\n/.test(out))
         ch.write('exit\n')
         return `프롬프트 ${JSON.stringify(stripAnsi(out).match(/\[sudo\][^\r\n]*/)?.[0])} 감지 (user=${prompt!.user}), 비밀번호 입력 후 id -u = 0`
+    })
+    await scenario('9. X11 포워딩 (실제 sshd X11Forwarding + xauth, 원격 xdpyinfo → 이 PC의 가짜 X 서버)', 'target-x11', async conn => {
+        const received: Buffer[] = []
+        const xServer = net.createServer(sock => sock.once('data', d => {
+            received.push(d)
+            // "Failed" setup reply (little-endian client): reason "TEST"
+            sock.end(Buffer.from([0, 4, 11, 0, 0, 0, 1, 0, 0x54, 0x45, 0x53, 0x54]))
+        }))
+        let port = 0
+        for (let n = 60; n < 100 && !port; n++) {
+            port = await new Promise<number>(resolve => {
+                xServer.once('error', () => resolve(0))
+                xServer.listen(6000 + n, '127.0.0.1', () => resolve(6000 + n))
+            })
+        }
+        x11Display = `127.0.0.1:${port - 6000}.0`
+        try {
+            const out = stripAnsi(await shell(conn, 'echo DISPLAY=$DISPLAY; xdpyinfo >/dev/null 2>&1; echo XDPYINFO-EXIT=$?'))
+            const display = /DISPLAY=([\w.-]*:\d+(?:\.\d+)?)/.exec(out)?.[1]
+            if (!display || !received.length) {
+                throw new Error(`X 서버에 연결이 오지 않음. 출력: ${JSON.stringify(out.slice(-300))}`)
+            }
+            if (!Buffer.concat(received).includes(X11_REAL_COOKIE)) {
+                throw new Error('X 서버가 진짜 쿠키를 받지 못함')
+            }
+            return `서버 DISPLAY=${display}, xdpyinfo 의 연결이 이 PC ${x11Display} 에 도착, 가짜 쿠키 → 진짜 쿠키로 바뀜`
+        } finally {
+            xServer.close()
+        }
     })
     fs.rmSync(tmp, { recursive: true, force: true })
 }
