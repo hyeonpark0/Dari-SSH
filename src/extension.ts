@@ -16,6 +16,7 @@ import { ConnectionHolds, RecentHosts } from './ui/common'
 import { registerTerminalProfile, trackActiveTerminal } from './ui/terminalCommands'
 import { createConnectionStatus } from './ui/statusBar'
 import { watchLostConnections } from './ui/connectionLost'
+import { setupTerminalSessions } from './ui/terminalSession'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
@@ -120,6 +121,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         trackActiveTerminal(),
         createConnectionStatus(commandContext),
         watchLostConnections(commandContext),
+        setupTerminalSessions(commandContext, context.workspaceState, context.globalState),
     )
 
     // PKG-04: activation cost, visible in the output channel

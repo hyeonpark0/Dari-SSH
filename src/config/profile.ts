@@ -66,6 +66,8 @@ export interface HostProfile {
     backspace: BackspaceMode
     /** Let the remote shell set the terminal tab title (OSC 0/2). Off by default like Tabby's SSH profiles. */
     dynamicTitle: boolean
+    /** TERM-15: start new terminals in the last directory the shell reported (OSC 7) */
+    rememberCwd: boolean
     source: ProfileSource
     /** Settings that were found but are not implemented yet; shown as a warning on connect. */
     unsupported: string[]
@@ -86,6 +88,7 @@ export const PROFILE_DEFAULTS = {
     loginScripts: [] as LoginScript[],
     backspace: 'backspace' as BackspaceMode,
     dynamicTitle: false,
+    rememberCwd: false,
     agentForward: false,
     onSessionEnd: 'auto' as SessionEndMode,
 }
@@ -212,6 +215,7 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
         loginScripts: parseLoginScripts(r.loginScripts),
         backspace,
         dynamicTitle: r.dynamicTitle === true,
+        rememberCwd: r.rememberCwd === true,
         icon: str(r.icon),
         color: str(r.color),
         source,
@@ -262,7 +266,7 @@ export function resolveUsername (user: string | undefined, env: NodeJS.ProcessEn
 /** DATA-04: fields `dari.hostDefaults` may provide for every host in `dari.hosts`. */
 export const HOST_DEFAULT_KEYS = [
     'user', 'port', 'auth', 'privateKeys', 'keepaliveInterval', 'keepaliveCountMax', 'readyTimeout', 'term',
-    'skipBanner', 'reuseConnection', 'agentForward', 'onSessionEnd', 'backspace', 'dynamicTitle', 'icon', 'color',
+    'skipBanner', 'reuseConnection', 'agentForward', 'onSessionEnd', 'backspace', 'dynamicTitle', 'rememberCwd', 'icon', 'color',
 ] as const
 
 function isRecord (v: unknown): v is Record<string, unknown> {

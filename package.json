@@ -734,6 +734,11 @@
                 "default": false,
                 "description": "%config.hosts.items.dynamicTitle.description%"
               },
+              "rememberCwd": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "%config.hosts.items.rememberCwd.description%"
+              },
               "proxy": {
                 "type": "object",
                 "markdownDescription": "%config.hosts.items.proxy.description%",
@@ -882,6 +887,10 @@
               "type": "boolean",
               "description": "%config.hosts.items.dynamicTitle.description%"
             },
+            "rememberCwd": {
+              "type": "boolean",
+              "markdownDescription": "%config.hosts.items.rememberCwd.description%"
+            },
             "icon": {
               "type": "string",
               "description": "%config.hosts.items.icon.description%"
@@ -963,6 +972,36 @@
           "maximum": 20,
           "scope": "application",
           "markdownDescription": "%config.recentHostsCount.description%"
+        },
+        "dari.terminal.sudoPassword": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "never"
+          ],
+          "default": "ask",
+          "scope": "application",
+          "enumDescriptions": [
+            "%config.terminal.sudoPassword.enumDescriptions.ask%",
+            "%config.terminal.sudoPassword.enumDescriptions.never%"
+          ],
+          "markdownDescription": "%config.terminal.sudoPassword.description%"
+        },
+        "dari.terminal.restore": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "always",
+            "never"
+          ],
+          "default": "ask",
+          "scope": "application",
+          "enumDescriptions": [
+            "%config.terminal.restore.enumDescriptions.ask%",
+            "%config.terminal.restore.enumDescriptions.always%",
+            "%config.terminal.restore.enumDescriptions.never%"
+          ],
+          "markdownDescription": "%config.terminal.restore.description%"
         }
       }
     },
