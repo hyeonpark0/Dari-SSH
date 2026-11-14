@@ -266,6 +266,7 @@
     "SSH {0}: sudo did not accept the saved password (the sudo password may differ from the SSH password).": "SSH {0}: sudo 가 저장된 비밀번호를 받아들이지 않았습니다 (sudo 비밀번호가 SSH 비밀번호와 다를 수 있습니다).",
     "SSH {0}: sudo is asking for the password of {1}. Enter the saved password?": "SSH {0}: sudo 가 {1} 의 비밀번호를 묻습니다. 저장된 비밀번호를 입력할까요?",
     "SSH {0}: the port of {1} is already in use by another program. Use port {2} this time?": "SSH {0}: {1} 의 포트를 이미 다른 프로그램이 사용 중입니다. 이번에는 {2} 포트를 쓸까요?",
+    "SSH {0}: the server has no SFTP, so files are read and saved with shell commands (cat, mv). This works, but large folders are slower.": "SSH {0}: 서버에 SFTP 가 없어 셸 명령(cat, mv)으로 파일을 읽고 저장합니다. 동작은 같지만 큰 폴더는 느릴 수 있습니다.",
     "SSH: Add host ({0}/{1})": "SSH: 호스트 추가 ({0}/{1})",
     "SSH: Add port forward": "SSH: 포트 포워딩 추가",
     "SSH: Added host '{0}'.": "SSH: '{0}' 호스트를 추가했습니다.",
@@ -451,6 +452,7 @@
     "{0}: opening the large file was cancelled": "{0}: 큰 파일 열기를 취소했습니다",
     "{0}: session ended": "{0}: 세션이 종료되었습니다",
     "{0}: the jump host refused to forward the connection.": "{0}: 점프 호스트가 포워딩을 거부했습니다.",
+    "{0}: the output was too large": "{0}: 출력이 너무 큽니다",
     "~/.ssh/config hosts cannot be edited. Use \"Copy to my hosts\" first, then edit the copy": "~/.ssh/config 호스트는 편집할 수 없습니다. \"내 호스트로 복사\" 후 편집하세요",
     "☐ {0} — turn on with the ○ button at the top right": "☐ {0} — 오른쪽 위 ○ 버튼을 누르면 켜집니다",
     "☑ {0} — saved to the OS keychain after a successful login (turn off with the ✔ button at the top right)": "☑ {0} — 로그인에 성공하면 OS 키체인에 저장합니다 (오른쪽 위 ✔ 버튼으로 끄기)"
