@@ -547,3 +547,13 @@
 **남은 P1:** DOC-01·02 영어/한국어 분리, SFTP-25 원격 경로 탐색 QuickPick, UI-35 끊긴 원격 폴더 안내·재연결, DATA-04 `hostDefaults`, SFTP-32 탭 제목에 호스트 이름, PKG-04 크기·활성화 시간 점검
 
 **남은 P2~P3:** UI-20·21 Webview 호스트 편집기, TERM-24 X11, TERM-25 sudo 비밀번호 제안, TERM-26 창 다시 로드 후 터미널 다시 연결 제안, SFTP-35 SFTP 없는 서버
+
+## 부록: 0.6.0 진행 현황 — 2026-11-14
+
+**완료:** DOC-01 (`package.nls.json` 영어 / `package.nls.ko.json` 한국어, 89개), DOC-02 (코드 메시지 378개를 `t()` + `l10n/bundle.l10n.ko.json`), 영어 README (Marketplace), 번역 검사 테스트
+
+**설계:** `src/core/l10n.ts` 의 `t()` 는 vscode 를 import 하지 않음 → 핵심 모듈을 Node 단위 테스트에서 그대로 실행 (번역기 없으면 영어). 활성화 직후 `vscode.l10n.t` 를 연결. 모듈 로드 시점에 t() 를 부르지 않도록 상수 표를 함수로 바꿈 (AUTH_LABELS → authLabels() 등)
+
+**확인한 사실:** `--locale ko` 만으로는 한국어가 되지 않음 — VS Code에 한국어 언어 팩이 있어야 `vscode.env.language` 가 ko 가 되고 확장 번역도 적용됨
+
+**남은 P1:** SFTP-25 원격 경로 탐색 QuickPick, UI-35 끊긴 원격 폴더 안내·재연결, DATA-04 `hostDefaults`, SFTP-32 탭 제목에 호스트 이름, PKG-04 크기·활성화 시간 점검

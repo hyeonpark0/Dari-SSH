@@ -123,6 +123,22 @@ must be entered again because the extension id changed.
 - Tests belong in the same commit as the code they cover, unless the commit only adds tests.
 - Every commit on `main` should build and pass the tests.
 
+## Localization
+
+The UI is English by default and Korean when VS Code's display language is Korean.
+
+- **Messages in code:** write them in English with `t()` from `src/core/l10n.ts`:
+  `t('Connecting to {0}…', name)`. The first argument must be a single-quoted literal on one line;
+  values go in as `{0}`, `{1}` — never build a message with `+` or a template literal. Do not call
+  `t()` at module load time. Plain log lines (`logger.*`) stay English without `t()`.
+- **Korean:** add the English message as a key to `l10n/bundle.l10n.ko.json` with its Korean text.
+- **Manifest** (command titles, setting descriptions, welcome view): use `%key%` in `package.json` and
+  add the key to both `package.nls.json` (English) and `package.nls.ko.json` (Korean).
+- `test/unit/l10n.test.ts` fails when a message has no Korean translation, a translation is unused,
+  placeholders differ, or Korean text is left in the code.
+- To run the E2E suite in Korean: `DARI_E2E_LOCALE=ko npm run test:e2e` (the Korean language pack must
+  be installed in that VS Code).
+
 ## Versioning and releases
 
 - [Semantic Versioning](https://semver.org/). While the version is `0.x`, breaking changes bump the
@@ -135,7 +151,7 @@ must be entered again because the extension id changed.
 ## Code style
 
 - TypeScript strict mode; `npm run lint` must pass. Indent with 4 spaces (2 in JSON/YAML).
-- User-facing strings are Korean for now; code, comments, identifiers, commit messages and
-  CONTRIBUTING are English.
+- Code, comments, identifiers, commit messages and CONTRIBUTING are English.
+- See [Localization](#localization) for user-facing text.
 - Never log or persist secrets in plain text. Store them only through `SecretStorage`.
 - Nothing may be installed on the remote server. Features must work with plain SSH + SFTP.
