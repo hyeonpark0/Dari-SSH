@@ -105,7 +105,7 @@ Right-click a host → **Add Port Forward…**, choose the type, port and target
 
 ## Terminal
 
-- Right-click a terminal tab: **Reconnect**, **Open Current Remote Path in Explorer**, **Copy Current Remote Path**
+- Right-click a terminal tab: **Reconnect**, **Open Current Remote Path in Explorer**, **Copy Current Remote Path**, and for quick-connect terminals **Save as Host**
 - Choose **SSH** from the menu next to `+` in the terminal panel to pick a host and open it right away.
 - Login scripts: automatically type input when a given string appears in the output (e.g. a password after `sudo su -`)
   ```jsonc
@@ -118,6 +118,9 @@ Right-click a host → **Add Port Forward…**, choose the type, port and target
   ```bash
   PROMPT_COMMAND='printf "\033]7;file://%s%s\007" "$HOSTNAME" "$PWD"'
   ```
+- **Remember the last folder** (`rememberCwd: true`, also in Edit Host): new terminals start where the last terminal of that host was. Needs current path tracking.
+- **sudo password**: when `sudo` asks for the password of the user you logged in as and that host's password is saved, a notification offers to enter it. It is typed only when you click **Enter password**, and only if nothing happened in the terminal since. If sudo rejects it, it is not offered again in that terminal. Turn it off with `"dari.terminal.sudoPassword": "never"`.
+- **After a window reload**: SSH terminals cannot survive a reload, so the ones that were open are offered again (in the same folder when known). `"dari.terminal.restore"`: `ask` (default) / `always` / `never`.
 
 ## Search on the server
 
