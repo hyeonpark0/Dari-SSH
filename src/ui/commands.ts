@@ -11,7 +11,7 @@ import { AUTH_MODES, describeProfile, resolveUsername } from '../config/profile'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { parseQuickConnect } from '../config/quickConnect'
 import { passwordKey } from '../config/secrets'
-import { sftpUri } from '../sftp/sftpFileSystem'
+import { sftpUri, SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { openSshTerminal } from '../terminal/sshPty'
 import { addRemoteFolder, askRemotePath, authLabels, CommandContext, ensurePersistent, hostArg, pickHost, reportError , resolveHost } from './common'
 import { registerEditHostCommands } from './editHost'
@@ -245,9 +245,24 @@ async function openRemoteFile (ctx: CommandContext, arg: unknown): Promise<void>
     await vscode.commands.executeCommand('vscode.open', uri)
 }
 
+/** UI-36: remote folders of these hosts are open in the explorer — ask before disconnecting */
+async function confirmDisconnect (hostIds: string[]): Promise<boolean> {
+    const open = (vscode.workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === SFTP_SCHEME && hostIds.includes(f.uri.authority))
+    if (!open.length) {
+        return true
+    }
+    const disconnect = t('Disconnect')
+    const pick = await vscode.window.showWarningMessage(
+        t('{0} remote folder(s) of this connection are open in the Explorer. Disconnect anyway?', open.length),
+        { modal: true, detail: t('Open remote files can\'t be saved until you reconnect (opening a file reconnects automatically).') },
+        disconnect,
+    )
+    return pick === disconnect
+}
+
 async function disconnect (ctx: CommandContext, arg: unknown): Promise<void> {
     const profile = resolveHost(ctx, arg) ?? await pickHost(ctx, t('SSH: Disconnect'), { allowQuick: false, filter: p => ctx.manager.isConnected(p.id) })
-    if (!profile) {
+    if (!profile || !await confirmDisconnect([profile.id])) {
         return
     }
     ctx.fs.release(profile.id)
@@ -273,7 +288,10 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         reg('openRemoteFolder', t('Open remote folder'), arg => openRemoteFolder(ctx, arg)),
         reg('openRemoteFile', t('Open remote file'), arg => openRemoteFile(ctx, arg)),
         reg('disconnect', t('Disconnect'), arg => disconnect(ctx, arg)),
-        reg('disconnectAll', t('Disconnect all'), () => {
+        reg('disconnectAll', t('Disconnect all'), async () => {
+            if (!await confirmDisconnect(ctx.manager.connections().map(c => c.profile.id))) {
+                return
+            }
             for (const c of ctx.manager.connections()) {
                 ctx.fs.release(c.profile.id)
             }
