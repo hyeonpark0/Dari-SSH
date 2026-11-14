@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- 다국어: 영어(기본) / 한국어. VS Code 표시 언어가 한국어이면 한국어로 표시
+  - 명령 이름·설정 설명·환영 화면: `package.nls.json` / `package.nls.ko.json`
+  - 알림·입력창·터미널 안내·오류 메시지: `l10n/bundle.l10n.ko.json` (378개)
+  - 한국어로 쓰려면 "Korean Language Pack for Visual Studio Code" 설치 후 "Configure Display Language" 에서 한국어 선택
+- 영어 README (Marketplace용), 한국어는 README.ko.md
+- 번역 누락·자리표시자 불일치·코드에 남은 한국어를 잡는 테스트 추가
+
 ## 0.5.0
 
 - 서버에서 텍스트 검색 / 파일 이름 검색: 원격 폴더 우클릭 또는 명령 팔레트. 서버의 `grep`·`find` 를 실행해 파일을 내려받지 않음 (GNU·BusyBox 확인, `/정규식/`, 대소문자 자동 구분, `dari.search.exclude`·`dari.search.maxResults`)
