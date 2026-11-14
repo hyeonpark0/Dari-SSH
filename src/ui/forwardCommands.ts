@@ -90,7 +90,7 @@ async function addForward (ctx: CommandContext, arg: unknown): Promise<void> {
     }
     const conn = ctx.holds.acquire(profile)
     await connectWithProgress(conn)
-    const started = await conn.forwards.start(spec)
+    const started = await conn.forwards.startWithFallback(spec)
     const label = describeForward(spec, started.actualPort)
     const saveToHost = t('Save to host settings')
     const openBrowser = t('Open in browser')
@@ -102,7 +102,7 @@ async function addForward (ctx: CommandContext, arg: unknown): Promise<void> {
     if (pick === saveToHost) {
         const raw = ctx.store.rawHost(profile.id)
         const existing = Array.isArray(raw?.forwards) ? raw!.forwards as unknown[] : []
-        await ctx.store.updateHost(profile.id, { forwards: [...existing, forwardToSetting(spec)] })
+        await ctx.store.updateHost(profile.id, { forwards: [...existing, forwardToSetting(started.spec)] })
     } else if (pick === openBrowser) {
         await openInBrowser(started.actualPort ?? spec.bindPort)
     }

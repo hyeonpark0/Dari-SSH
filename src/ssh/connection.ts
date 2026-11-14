@@ -72,6 +72,8 @@ export interface ConnectionUi {
     confirmProxyCommand(profile: HostProfile, command: string): Promise<boolean>
     /** Non-blocking error notification (e.g. a port forward failed to start) */
     showError(message: string): void
+    /** FWD-09: the forward's port is taken; resolve true to listen on `port` instead */
+    confirmAlternativePort?(profile: HostProfile, forward: string, port: number): Promise<boolean>
 }
 
 /** Incoming connection on a remote (server side) port forward */
@@ -213,7 +215,7 @@ export class SshConnection {
         /** Jump host connection this one tunnels through (CONN-02) */
         readonly via?: SshConnection,
     ) {
-        this.forwards = new ForwardManager(this, deps.logger, message => deps.ui.showError(message))
+        this.forwards = new ForwardManager(this, deps.logger, message => deps.ui.showError(message), (forward, port) => deps.ui.confirmAlternativePort?.(profile, forward, port) ?? Promise.resolve(false))
     }
 
     get state (): ConnectionState {
