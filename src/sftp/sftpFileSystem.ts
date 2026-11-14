@@ -1,0 +1,416 @@
+/**
+ * `sftp://<hostId>/<absolute path>` FileSystemProvider (SFTP-01…16).
+ * Remote files open in the normal VS Code editor; nothing is installed on the server.
+ *
+ * The URI authority is the host profile id — never a user name or password (SEC-04).
+ */
+import { posix as posixPath } from 'path'
+import * as vscode from 'vscode'
+import type { SFTPWrapper } from 'ssh2'
+import { Logger } from '../core/log'
+import { errorMessage, isCancelled, Semaphore } from '../core/util'
+import { HostProfile } from '../config/profile'
+import { ConnectionManager } from '../ssh/connectionManager'
+import { SshConnection } from '../ssh/connection'
+import * as ops from './sftpOps'
+
+export const SFTP_SCHEME = 'sftp'
+
+export function sftpUri (hostId: string, remotePath: string): vscode.Uri {
+    return vscode.Uri.from({ scheme: SFTP_SCHEME, authority: hostId, path: posixPath.normalize('/' + remotePath) })
+}
+
+function remotePathOf (uri: vscode.Uri): string {
+    return uri.path || '/'
+}
+
+function toFileType (s: ops.RemoteStat): vscode.FileType {
+    const base = (k: ops.EntryKind | null | undefined): vscode.FileType =>
+        k === 'directory' ? vscode.FileType.Directory : k === 'file' ? vscode.FileType.File : vscode.FileType.Unknown
+    if (s.kind === 'symlink') {
+        return vscode.FileType.SymbolicLink | (s.targetKind ? base(s.targetKind) : vscode.FileType.Unknown)
+    }
+    return base(s.kind)
+}
+
+interface Watcher {
+    uri: vscode.Uri
+    count: number
+    busy: boolean
+    /** size:mtime of a watched file */
+    file?: string
+    /** child name → kind:size:mtime of a watched directory */
+    children?: Map<string, string>
+}
+
+export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode.Disposable {
+    private readonly changeEmitter = new vscode.EventEmitter<vscode.FileChangeEvent[]>()
+    readonly onDidChangeFile = this.changeEmitter.event
+
+    /** One long-lived reference per host while the file system uses it (released on disconnect). */
+    private readonly holds = new Map<string, SshConnection>()
+
+    constructor (
+        private readonly resolveHost: (id: string) => HostProfile | undefined,
+        private readonly manager: ConnectionManager,
+        private readonly logger: Logger,
+    ) { }
+
+    private connectionFor (profile: HostProfile): SshConnection {
+        const held = this.holds.get(profile.id)
+        if (held && held.state !== 'disconnected') {
+            return held
+        }
+        const conn = this.manager.acquire(profile, { shared: true })
+        this.holds.set(profile.id, conn)
+        conn.onDidChangeState(state => {
+            if (state === 'disconnected' && this.holds.get(profile.id) === conn) {
+                this.holds.delete(profile.id)
+            }
+        })
+        return conn
+    }
+
+    /** Connects on first use, e.g. a remote file still open after a window reload (SFTP-15). */
+    private async sftp (uri: vscode.Uri): Promise<SFTPWrapper> {
+        const profile = this.resolveHost(uri.authority)
+        if (!profile) {
+            throw vscode.FileSystemError.Unavailable(`알 수 없는 SSH 호스트입니다: ${uri.authority} (호스트 목록에서 삭제되었거나 빠른 연결 호스트입니다)`)
+        }
+        let conn: SshConnection
+        try {
+            conn = this.connectionFor(profile)
+        } catch (e) {
+            throw vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
+        }
+        if (conn.state !== 'connected') {
+            try {
+                await vscode.window.withProgress(
+                    { location: vscode.ProgressLocation.Notification, title: `SSH: ${profile.name} 연결 중…`, cancellable: true },
+                    (_progress, token) => {
+                        const abort = new AbortController()
+                        token.onCancellationRequested(() => abort.abort())
+                        return conn.connect(abort.signal)
+                    },
+                )
+            } catch (e) {
+                if (isCancelled(e)) {
+                    throw vscode.FileSystemError.Unavailable(`${profile.name}: 연결을 취소했습니다`)
+                }
+                throw vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
+            }
+        }
+        try {
+            return await conn.sftp()
+        } catch (e) {
+            throw vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
+        }
+    }
+
+    /** Runs an SFTP operation; retries once if the connection dropped meanwhile (SFTP-16). */
+    /** SFTP-22: requests in flight per host (explorer + search can fire hundreds of stats at once) */
+    private readonly limits = new Map<string, Semaphore>()
+    static readonly MAX_CONCURRENT_REQUESTS = 16
+
+    private run<T> (uri: vscode.Uri, op: (sftp: SFTPWrapper) => Promise<T>): Promise<T> {
+        let limit = this.limits.get(uri.authority)
+        if (!limit) {
+            limit = new Semaphore(SftpFileSystemProvider.MAX_CONCURRENT_REQUESTS)
+            this.limits.set(uri.authority, limit)
+        }
+        return limit.run(() => this.runUnlimited(uri, op))
+    }
+
+    private async runUnlimited<T> (uri: vscode.Uri, op: (sftp: SFTPWrapper) => Promise<T>): Promise<T> {
+        let sftp = await this.sftp(uri)
+        try {
+            return await op(sftp)
+        } catch (e) {
+            const code = ops.sftpErrorCode(e)
+            const lost = code === ops.SFTP_STATUS.NO_CONNECTION || code === ops.SFTP_STATUS.CONNECTION_LOST ||
+                /No response from server|not connected|channel/i.test(errorMessage(e))
+            if (!lost) {
+                throw this.mapError(e, uri)
+            }
+            this.logger.warn(`SFTP connection lost, retrying ${uri.toString()}`)
+            sftp = await this.sftp(uri)
+            try {
+                return await op(sftp)
+            } catch (e2) {
+                throw this.mapError(e2, uri)
+            }
+        }
+    }
+
+    private mapError (e: unknown, uri: vscode.Uri): Error {
+        if (e instanceof vscode.FileSystemError) {
+            return e
+        }
+        switch (ops.sftpErrorCode(e)) {
+            case ops.SFTP_STATUS.NO_SUCH_FILE: return vscode.FileSystemError.FileNotFound(uri)
+            case ops.SFTP_STATUS.PERMISSION_DENIED: return vscode.FileSystemError.NoPermissions(uri)
+            case ops.SFTP_STATUS.FILE_ALREADY_EXISTS: return vscode.FileSystemError.FileExists(uri)
+            case ops.SFTP_STATUS.NO_CONNECTION:
+            case ops.SFTP_STATUS.CONNECTION_LOST: return vscode.FileSystemError.Unavailable(uri)
+        }
+        return new vscode.FileSystemError(`${errorMessage(e)} (${remotePathOf(uri)})`)
+    }
+
+    /**
+     * SFTP-18: there is no change notification over SFTP (and nothing runs on the server), so poll.
+     * Only polls while the host is connected — a watcher never triggers a reconnect or a password prompt.
+     * Files: size/mtime. Directories (also the root of a recursive watch): direct children only.
+     */
+    watch (uri: vscode.Uri): vscode.Disposable {
+        const key = uri.toString()
+        const existing = this.watchers.get(key)
+        if (existing) {
+            existing.count++
+            return new vscode.Disposable(() => this.unwatch(key))
+        }
+        const w: Watcher = { uri, count: 1, busy: false }
+        this.watchers.set(key, w)
+        this.ensurePollTimer()
+        return new vscode.Disposable(() => this.unwatch(key))
+    }
+
+    private readonly watchers = new Map<string, Watcher>()
+    private pollTimer?: ReturnType<typeof setInterval>
+    private pollSeconds = 0
+
+    private unwatch (key: string): void {
+        const w = this.watchers.get(key)
+        if (w && --w.count <= 0) {
+            this.watchers.delete(key)
+        }
+        if (!this.watchers.size && this.pollTimer) {
+            clearInterval(this.pollTimer)
+            this.pollTimer = undefined
+        }
+    }
+
+    /** Re-reads the poll interval setting (seconds, 0 = off). */
+    setPollInterval (seconds: number): void {
+        if (seconds === this.pollSeconds) {
+            return
+        }
+        this.pollSeconds = seconds
+        if (this.pollTimer) {
+            clearInterval(this.pollTimer)
+            this.pollTimer = undefined
+        }
+        this.ensurePollTimer()
+    }
+
+    private ensurePollTimer (): void {
+        if (this.pollTimer || this.pollSeconds <= 0 || !this.watchers.size) {
+            return
+        }
+        this.pollTimer = setInterval(() => void this.pollAll(), this.pollSeconds * 1000)
+    }
+
+    private async pollAll (): Promise<void> {
+        const events: vscode.FileChangeEvent[] = []
+        await Promise.all([...this.watchers.values()].map(async w => {
+            const conn = this.holds.get(w.uri.authority)
+            if (w.busy || conn?.state !== 'connected') {
+                return
+            }
+            w.busy = true
+            try {
+                const sftp = await conn.sftp()
+                const p = remotePathOf(w.uri)
+                let st: ops.RemoteStat | undefined
+                try {
+                    st = await ops.statPath(sftp, p)
+                } catch (e) {
+                    if (ops.sftpErrorCode(e) === ops.SFTP_STATUS.NO_SUCH_FILE) {
+                        if (w.file || w.children) {
+                            events.push({ type: vscode.FileChangeType.Deleted, uri: w.uri })
+                        }
+                        w.file = undefined
+                        w.children = undefined
+                        return
+                    }
+                    throw e
+                }
+                const isDir = st.kind === 'directory' || st.targetKind === 'directory'
+                if (!isDir) {
+                    const sig = `${st.size}:${st.mtimeMs}`
+                    if (w.file !== undefined && w.file !== sig) {
+                        events.push({ type: vscode.FileChangeType.Changed, uri: w.uri })
+                    }
+                    w.file = sig
+                    return
+                }
+                const list = await ops.listDirectory(sftp, p)
+                const now = new Map(list.map(e => [e.name, `${e.stat.kind}:${e.stat.size}:${e.stat.mtimeMs}`]))
+                if (w.children) {
+                    for (const [name, sig] of now) {
+                        const before = w.children.get(name)
+                        const child = vscode.Uri.joinPath(w.uri, name)
+                        if (before === undefined) {
+                            events.push({ type: vscode.FileChangeType.Created, uri: child })
+                        } else if (before !== sig) {
+                            events.push({ type: vscode.FileChangeType.Changed, uri: child })
+                        }
+                    }
+                    for (const name of w.children.keys()) {
+                        if (!now.has(name)) {
+                            events.push({ type: vscode.FileChangeType.Deleted, uri: vscode.Uri.joinPath(w.uri, name) })
+                        }
+                    }
+                }
+                w.children = now
+            } catch (e) {
+                this.logger.debug(`watch poll failed for ${w.uri.toString()}: ${errorMessage(e)}`)
+            } finally {
+                w.busy = false
+            }
+        }))
+        if (events.length) {
+            this.changeEmitter.fire(events)
+        }
+    }
+
+    /** After our own change, refresh watcher baselines so the next poll doesn't report it again. */
+    private forgetBaselines (uri: vscode.Uri): void {
+        const parent = uri.with({ path: posixPath.dirname(uri.path) }).toString()
+        for (const key of [uri.toString(), parent]) {
+            const w = this.watchers.get(key)
+            if (w) {
+                w.file = undefined
+                w.children = undefined
+            }
+        }
+    }
+
+    async stat (uri: vscode.Uri): Promise<vscode.FileStat> {
+        const s = await this.run(uri, sftp => ops.statPath(sftp, remotePathOf(uri)))
+        return { type: toFileType(s), size: s.size, mtime: s.mtimeMs, ctime: s.mtimeMs }
+    }
+
+    async readDirectory (uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
+        const entries = await this.run(uri, sftp => ops.listDirectory(sftp, remotePathOf(uri)))
+        return entries.map(e => [e.name, toFileType(e.stat)])
+    }
+
+    /** Files above this size ask before being loaded into memory (SFTP-20). 0 = never ask. */
+    largeFileBytes = 50 * 1024 * 1024
+    private approvedLarge = new Set<string>()
+
+    async readFile (uri: vscode.Uri): Promise<Uint8Array> {
+        const p = remotePathOf(uri)
+        if (this.largeFileBytes > 0 && !this.approvedLarge.has(uri.toString())) {
+            const st = await this.run(uri, sftp => ops.statPath(sftp, p))
+            if (st.size > this.largeFileBytes) {
+                const open = '열기'
+                const pick = await vscode.window.showWarningMessage(
+                    `${posixPath.basename(p)} 파일이 큽니다 (${(st.size / 1024 / 1024).toFixed(1)} MB). 전체를 내려받아 엽니다.`,
+                    { modal: true, detail: '설정 dari.sftp.largeFileWarningMB 로 기준을 바꿀 수 있습니다.' },
+                    open,
+                )
+                if (pick !== open) {
+                    throw vscode.FileSystemError.Unavailable(`${p}: 큰 파일 열기를 취소했습니다`)
+                }
+                this.approvedLarge.add(uri.toString())
+            }
+        }
+        return this.run(uri, sftp => ops.readFile(sftp, p))
+    }
+
+    /** Permission bits (mode & 0o7777) of a remote file. */
+    async permissions (uri: vscode.Uri): Promise<number> {
+        return (await this.run(uri, sftp => ops.statPath(sftp, remotePathOf(uri)))).permissions
+    }
+
+    /** SFTP-29: chmod */
+    async chmod (uri: vscode.Uri, mode: number): Promise<void> {
+        await this.run(uri, sftp => ops.chmod(sftp, remotePathOf(uri), mode))
+        this.forgetBaselines(uri)
+        this.changeEmitter.fire([{ type: vscode.FileChangeType.Changed, uri }])
+    }
+
+    async writeFile (uri: vscode.Uri, content: Uint8Array, options: { create: boolean, overwrite: boolean }): Promise<void> {
+        const p = remotePathOf(uri)
+        await this.run(uri, async sftp => {
+            const exists = await ops.exists(sftp, p)
+            if (!exists && !options.create) {
+                throw vscode.FileSystemError.FileNotFound(uri)
+            }
+            if (exists && options.create && !options.overwrite) {
+                throw vscode.FileSystemError.FileExists(uri)
+            }
+            if (exists && (await ops.statPath(sftp, p)).kind === 'directory') {
+                throw vscode.FileSystemError.FileIsADirectory(uri)
+            }
+            const how = await ops.safeWriteFile(sftp, p, content)
+            if (how === 'in-place') {
+                this.logger.info(`${uri.authority}:${p} — 폴더 쓰기 권한이 없어 파일에 직접 저장했습니다`)
+            }
+            this.forgetBaselines(uri)
+            this.changeEmitter.fire([{ type: exists ? vscode.FileChangeType.Changed : vscode.FileChangeType.Created, uri }])
+        })
+    }
+
+    async createDirectory (uri: vscode.Uri): Promise<void> {
+        await this.run(uri, sftp => ops.mkdir(sftp, remotePathOf(uri)))
+        this.forgetBaselines(uri)
+        this.changeEmitter.fire([{ type: vscode.FileChangeType.Created, uri }])
+    }
+
+    async delete (uri: vscode.Uri, options: { recursive: boolean }): Promise<void> {
+        await this.run(uri, sftp => ops.remove(sftp, remotePathOf(uri), options.recursive))
+        this.forgetBaselines(uri)
+        this.changeEmitter.fire([{ type: vscode.FileChangeType.Deleted, uri }])
+    }
+
+    async rename (oldUri: vscode.Uri, newUri: vscode.Uri, options: { overwrite: boolean }): Promise<void> {
+        if (oldUri.authority !== newUri.authority) {
+            throw vscode.FileSystemError.NoPermissions('서로 다른 호스트 사이의 이동은 지원하지 않습니다')
+        }
+        const from = remotePathOf(oldUri)
+        const to = remotePathOf(newUri)
+        await this.run(oldUri, async sftp => {
+            if (await ops.exists(sftp, to)) {
+                if (!options.overwrite) {
+                    throw vscode.FileSystemError.FileExists(newUri)
+                }
+                await ops.renameReplacing(sftp, from, to)
+            } else {
+                await ops.renameNoReplace(sftp, from, to)
+            }
+        })
+        this.forgetBaselines(oldUri)
+        this.forgetBaselines(newUri)
+        this.changeEmitter.fire([
+            { type: vscode.FileChangeType.Deleted, uri: oldUri },
+            { type: vscode.FileChangeType.Created, uri: newUri },
+        ])
+    }
+
+    /** Home directory (realpath of "."), used as the default for "Open Remote Folder". */
+    async homeDirectory (hostId: string): Promise<string> {
+        const uri = sftpUri(hostId, '/')
+        return this.run(uri, sftp => ops.realpath(sftp, '.'))
+    }
+
+    /** Drops the file system's hold on a host (explicit disconnect). */
+    release (hostId: string): void {
+        const conn = this.holds.get(hostId)
+        if (conn) {
+            this.holds.delete(hostId)
+            conn.unref()
+        }
+    }
+
+    dispose (): void {
+        if (this.pollTimer) {
+            clearInterval(this.pollTimer)
+        }
+        for (const id of [...this.holds.keys()]) {
+            this.release(id)
+        }
+        this.changeEmitter.dispose()
+    }
+}
