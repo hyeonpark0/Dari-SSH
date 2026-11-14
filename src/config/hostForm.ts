@@ -9,6 +9,17 @@
 import { t } from '../core/l10n'
 import { parseForwardSetting } from '../forward/spec'
 import { AUTH_MODES, BACKSPACE_MODES, normalizeProfile, PROFILE_DEFAULTS, SESSION_END_MODES } from './profile'
+import { AlgorithmKind, supportedAlgorithms } from '../ssh/algorithms'
+
+const ALGORITHM_FIELDS: ['algoKex' | 'algoCipher' | 'algoHostKey' | 'algoMac', AlgorithmKind][] = [
+    ['algoKex', 'kex'], ['algoCipher', 'cipher'], ['algoHostKey', 'serverHostKey'], ['algoMac', 'hmac'],
+]
+
+function algorithmFields (raw: unknown): Pick<HostForm, 'algoKex' | 'algoCipher' | 'algoHostKey' | 'algoMac'> {
+    const a = typeof raw === 'object' && raw !== null ? raw as Record<string, unknown> : {}
+    const v = (k: string): string => (Array.isArray(a[k]) ? (a[k] as unknown[]).join(',') : typeof a[k] === 'string' ? a[k] as string : '')
+    return { algoKex: v('kex'), algoCipher: v('cipher'), algoHostKey: v('serverHostKey'), algoMac: v('hmac') }
+}
 
 export interface ForwardRow {
     type: string
@@ -45,6 +56,10 @@ export interface HostForm {
     reuseConnection: boolean
     agentForward: boolean
     x11: boolean
+    algoKex: string
+    algoCipher: string
+    algoHostKey: string
+    algoMac: string
     term: string
     onSessionEnd: string
     backspace: string
@@ -88,6 +103,7 @@ export function hostToForm (raw: Record<string, unknown>): HostForm {
         reuseConnection: raw.reuseConnection !== false,
         agentForward: raw.agentForward === true,
         x11: raw.x11 === true,
+        ...algorithmFields(raw.algorithms),
         term: str(raw.term),
         onSessionEnd: str(raw.onSessionEnd) || 'auto',
         backspace: str(raw.backspace) || 'backspace',
@@ -186,6 +202,24 @@ export function formToPatch (form: HostForm, raw: Record<string, unknown>): { pa
     patch.reuseConnection = flag('reuseConnection', PROFILE_DEFAULTS.reuseConnection)
     patch.agentForward = flag('agentForward', PROFILE_DEFAULTS.agentForward)
     patch.x11 = flag('x11', PROFILE_DEFAULTS.x11)
+    const algorithms: Record<string, string> = {}
+    for (const [field, kind] of ALGORITHM_FIELDS) {
+        const v = text(field)
+        if (v) {
+            const bad = v.replace(/^[+\-^]/, '').split(',').map(s => s.trim()).filter(n => n && !supportedAlgorithms(kind).includes(n))
+            if (bad.length) {
+                errors.push({ field, message: t('Not supported: {0}', bad.join(', ')) })
+            }
+            algorithms[kind] = v
+        }
+    }
+    // keep a compression setting that has no field in the form
+    const rawAlgorithms = typeof raw.algorithms === 'object' && raw.algorithms !== null ? raw.algorithms as Record<string, unknown> : {}
+    const compress = rawAlgorithms.compress ?? rawAlgorithms.compression
+    if (compress !== undefined) {
+        algorithms.compress = Array.isArray(compress) ? compress.join(',') : String(compress)
+    }
+    patch.algorithms = Object.keys(algorithms).length ? algorithms : undefined
     patch.term = text('term') === PROFILE_DEFAULTS.term ? undefined : text('term')
     patch.onSessionEnd = choice('onSessionEnd', SESSION_END_MODES, PROFILE_DEFAULTS.onSessionEnd)
     patch.backspace = choice('backspace', BACKSPACE_MODES, PROFILE_DEFAULTS.backspace)

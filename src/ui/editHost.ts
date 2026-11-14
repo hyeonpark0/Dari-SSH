@@ -254,6 +254,15 @@ async function copyToMyHosts (ctx: CommandContext, arg: unknown): Promise<void> 
     if (p.forwards.length) {
         fields.forwards = p.forwards.map(forwardToSetting)
     }
+    if (p.algorithms) {
+        fields.algorithms = p.algorithms
+    }
+    if (p.x11) {
+        fields.x11 = true
+    }
+    if (p.agentForward) {
+        fields.agentForward = true
+    }
     const id = await ctx.store.addHost(fields)
     void vscode.window.showInformationMessage(t('SSH: Copied \'{0}\' to my hosts.', p.name))
     const added = ctx.store.get(id)

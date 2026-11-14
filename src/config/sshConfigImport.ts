@@ -1,10 +1,10 @@
 /**
  * Reads hosts from an OpenSSH client config (~/.ssh/config).
  * Field mapping follows Tabby's importer (tabby-electron/src/sshImporters.ts).
- *
- * `Include` is not followed yet (DATA-23).
+ * `Include` is expanded beforehand by sshConfigInclude.ts (DATA-23).
  */
 import SSHConfig, { LineType } from 'ssh-config'
+import { AlgorithmKind, AlgorithmSettings } from '../ssh/algorithms'
 import { ForwardSpec, ForwardType, parseOpenSshForward } from '../forward/spec'
 import { HostProfile, PROFILE_DEFAULTS } from './profile'
 
@@ -87,6 +87,19 @@ export function parseSshConfigHosts (text: string): HostProfile[] {
                 }
             }
 
+            // CONN-09: KexAlgorithms, Ciphers, HostKeyAlgorithms, MACs keep OpenSSH's +/-/^ syntax
+            const algorithms: AlgorithmSettings = {}
+            const algorithmKeys: [string, AlgorithmKind][] = [['kexalgorithms', 'kex'], ['ciphers', 'cipher'], ['hostkeyalgorithms', 'serverHostKey'], ['macs', 'hmac']]
+            for (const [key, kind] of algorithmKeys) {
+                const v = first(c[key])
+                if (v) {
+                    algorithms[kind] = v
+                }
+            }
+            if ((first(c.compression) ?? '').toLowerCase() === 'yes') {
+                algorithms.compress = '^zlib@openssh.com,zlib'
+            }
+
             profiles.push({
                 id: sshConfigHostId(alias),
                 name: alias,
@@ -111,6 +124,7 @@ export function parseSshConfigHosts (text: string): HostProfile[] {
                 x11: (first(c.forwardx11) ?? '').toLowerCase() === 'yes',
                 agentForward: (first(c.forwardagent) ?? '').toLowerCase() === 'yes',
                 onSessionEnd: PROFILE_DEFAULTS.onSessionEnd,
+                algorithms: Object.keys(algorithms).length ? algorithms : undefined,
                 source: 'sshConfig',
                 unsupported,
             })

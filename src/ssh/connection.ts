@@ -22,6 +22,7 @@ import { describeHostKey } from './hostKey'
 import { HostKeyStatus, KnownHostsStore } from './knownHosts'
 import { expandProxyCommandTokens, parseProxyCommand, ProxyProcess, spawnProxyCommand } from './transport'
 import { connectViaProxy } from './proxy'
+import { resolveAlgorithms } from './algorithms'
 import { ForwardManager } from '../forward/forwarder'
 import { connect as netConnect } from 'net'
 import { defaultDisplay, fakeCookie, MIT_COOKIE, parseDisplay, readXauthCookie, X11Display, X11SetupRewriter } from './x11'
@@ -465,6 +466,9 @@ export class SshConnection {
             })
 
             client.on('x11', (_info: unknown, accept: () => ClientChannel, reject: () => void) => this.handleX11(accept, reject))
+            ;(client as unknown as NodeJS.EventEmitter).on('handshake', (n: { kex: string, srvHostKey: string, cs: { cipher: string, mac: string } }) => {
+                this.deps.logger.debug(`negotiated kex=${n.kex} hostKey=${n.srvHostKey} cipher=${n.cs.cipher} mac=${n.cs.mac || '(aead)'}`)
+            })
             client.on('tcp connection', (info: TcpConnectionDetails, accept: () => ClientChannel, reject: () => void) => {
                 this.tcpConnectionEmitter.fire({ info, accept, reject })
             })
@@ -484,7 +488,12 @@ export class SshConnection {
             })
 
             this.message(t('Connecting to {0}…', describeProfile({ ...p, user: username })))
+            const algo = resolveAlgorithms(p.algorithms)
+            if (algo.unsupported.length) {
+                this.message(`${WARN} ${t('Algorithms not supported and ignored: {0}', algo.unsupported.join(', '))}`)
+            }
             client.connect({
+                ...(Object.keys(algo.algorithms).length ? { algorithms: algo.algorithms as Record<string, unknown> } : {}),
                 host: p.host,
                 port: p.port,
                 sock,
