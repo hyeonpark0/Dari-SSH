@@ -1,0 +1,332 @@
+/**
+ * VS Code Pseudoterminal backed by an SSH shell channel (TERM-01…22).
+ * Replaces Tabby's SSHTabComponent + xterm frontend: VS Code's own terminal renders.
+ */
+import * as vscode from 'vscode'
+import type { ClientChannel } from 'ssh2'
+import { Logger } from '../core/log'
+import { errorMessage, isCancelled, shellQuote } from '../core/util'
+import { describeProfile, HostProfile } from '../config/profile'
+import { mapBackspace } from './input'
+import { ConnectionManager } from '../ssh/connectionManager'
+import { SshConnection } from '../ssh/connection'
+import { LoginScriptRunner } from './loginScripts'
+import { OscScanner } from './osc'
+import { sessionEndAction } from './sessionEnd'
+
+const TAG = '\x1b[30;47m SSH \x1b[0m'
+const ERR = '\x1b[30;41m X \x1b[0m'
+
+export class SshPseudoterminal implements vscode.Pseudoterminal {
+    private readonly writeEmitter = new vscode.EventEmitter<string>()
+    private readonly closeEmitter = new vscode.EventEmitter<number | void>()
+    private readonly nameEmitter = new vscode.EventEmitter<string>()
+    readonly onDidWrite = this.writeEmitter.event
+    readonly onDidClose = this.closeEmitter.event
+    readonly onDidChangeName = this.nameEmitter.event
+
+    private conn?: SshConnection
+    private channel?: ClientChannel
+    private decoder = new TextDecoder('utf-8')
+    private osc = new OscScanner()
+    private loginScripts?: LoginScriptRunner
+    private dims: vscode.TerminalDimensions = { columns: 80, rows: 24 }
+    private pendingInput: string[] = []
+    private recentInput = ''
+    private phase: 'connecting' | 'open' | 'waiting' | 'ended' | 'closed' = 'connecting'
+    private abort?: AbortController
+    private _cwd?: string
+    /** A shell has been open in this terminal at least once */
+    private wasOpen = false
+    /** Automatic reconnect attempts since the shell was last open */
+    private reconnectAttempts = 0
+    private reconnectTimer?: ReturnType<typeof setTimeout>
+
+    constructor (
+        readonly profile: HostProfile,
+        private readonly manager: ConnectionManager,
+        private readonly logger: Logger,
+        private readonly initialPath?: string,
+    ) { }
+
+    /** Last directory the remote shell reported (OSC 7), or the directory we cd'd into. */
+    get cwd (): string | undefined {
+        return this._cwd
+    }
+
+    get isOpen (): boolean {
+        return this.phase === 'open'
+    }
+
+    open (initialDimensions: vscode.TerminalDimensions | undefined): void {
+        if (initialDimensions) {
+            this.dims = initialDimensions
+        }
+        void this.start()
+    }
+
+    private isClosed (): boolean {
+        return this.phase === 'closed'
+    }
+
+    private write (s: string): void {
+        this.writeEmitter.fire(s)
+    }
+
+    private line (s: string): void {
+        this.write(`\r${TAG} ${s.replace(/\r?\n/g, '\r\n      ')}\r\n`)
+    }
+
+    private async start (): Promise<void> {
+        this.phase = 'connecting'
+        this.decoder = new TextDecoder('utf-8')
+        this.osc = new OscScanner()
+        this.abort = new AbortController()
+
+        let conn: SshConnection
+        try {
+            conn = this.manager.acquire(this.profile)
+        } catch (e) {
+            this.write(`\r\n${ERR} \x1b[31m${errorMessage(e)}\x1b[0m\r\n`)
+            this.onSessionEnd({ cancelled: false })
+            return
+        }
+        this.conn = conn
+
+        const sub = conn.onMessage(m => this.line(m))
+        try {
+            if (conn.state !== 'connected') {
+                this.line(`${this.profile.name} (${describeProfile(this.profile)}) 연결 중…  [Ctrl+C 취소]`)
+            }
+            await conn.connect(this.abort.signal)
+            if (this.isClosed()) {
+                return
+            }
+            const channel = await conn.openShell({ term: this.profile.term, cols: this.dims.columns, rows: this.dims.rows })
+            this.channel = channel
+            this.phase = 'open'
+            this.wasOpen = true
+            this.reconnectAttempts = 0
+            this.attachChannel(channel)
+
+            const dir = this.initialPath ?? this.profile.remotePath
+            if (dir) {
+                // Leading space keeps it out of shell history with HISTCONTROL=ignorespace (as Tabby does)
+                channel.write(` cd -- ${shellQuote(dir)}\n`)
+                this._cwd = dir
+            }
+            this.loginScripts = this.profile.loginScripts.length ? new LoginScriptRunner(this.profile.loginScripts) : undefined
+            for (const s of this.loginScripts?.start() ?? []) {
+                channel.write(s)
+            }
+            for (const data of this.pendingInput.splice(0)) {
+                channel.write(data)
+            }
+        } catch (e) {
+            if (this.isClosed()) {
+                return
+            }
+            if (isCancelled(e)) {
+                this.line('연결을 취소했습니다')
+            } else {
+                this.logger.error(`[${this.profile.name}] ${errorMessage(e)}`)
+                this.write(`\r\n${ERR} \x1b[31m${errorMessage(e)}\x1b[0m\r\n`)
+            }
+            this.releaseConnection()
+            this.onSessionEnd({ cancelled: isCancelled(e) })
+        } finally {
+            sub.dispose()
+        }
+    }
+
+    private onOutput (channel: ClientChannel, data: Buffer): void {
+        const text = this.decoder.decode(data, { stream: true })
+        this.write(text)
+        const ev = this.osc.feed(text)
+        if (ev.cwd) {
+            this._cwd = ev.cwd
+        }
+        if (ev.title !== undefined && this.profile.dynamicTitle) {
+            this.nameEmitter.fire(ev.title || this.profile.name)
+        }
+        if (this.loginScripts && !this.loginScripts.done) {
+            for (const s of this.loginScripts.feed(text)) {
+                channel.write(s)
+            }
+        }
+    }
+
+    private attachChannel (channel: ClientChannel): void {
+        channel.on('data', (data: Buffer) => this.onOutput(channel, data))
+        channel.stderr.on('data', (data: Buffer) => this.write(this.decoder.decode(data, { stream: true })))
+
+        let closed = false
+        const onEnd = () => {
+            // Ignore channels we already replaced (reconnect) or closed ourselves
+            if (closed || this.channel !== channel || this.isClosed()) {
+                closed = true
+                return
+            }
+            closed = true
+            const tail = this.decoder.decode()
+            if (tail) {
+                this.write(tail)
+            }
+            this.channel = undefined
+            this.releaseConnection()
+            const userEnded = this.userEndedSession()
+            this.recentInput = ''
+            if (!userEnded) {
+                this.line(`${this.profile.name}: 세션이 종료되었습니다`)
+            }
+            this.onSessionEnd({ cancelled: false, userEnded })
+        }
+        // The server may send EOF, CLOSE or both, in any order — whichever comes first (Tabby shell.ts)
+        channel.on('close', onEnd)
+        channel.on('exit', () => setTimeout(onEnd, 200))
+    }
+
+    /** Tabby's isSessionExplicitlyTerminated: Ctrl+D or `exit` as the last input. */
+    private userEndedSession (): boolean {
+        return this.recentInput.endsWith('\x04') || /(^|[\r\n])\s*(exit|logout)\r$/.test(this.recentInput)
+    }
+
+    /** Applies the host's onSessionEnd setting (TERM-10) after a session ended or a connect failed. */
+    private onSessionEnd (opts: { cancelled: boolean, userEnded?: boolean }): void {
+        const action = sessionEndAction(this.profile.onSessionEnd, {
+            userEnded: opts.userEnded ?? false,
+            cancelled: opts.cancelled,
+            wasOpen: this.wasOpen,
+            attempts: this.reconnectAttempts,
+        })
+        switch (action.kind) {
+            case 'close':
+                this.close()
+                this.closeEmitter.fire()
+                return
+            case 'prompt':
+                this.reconnectAttempts = 0
+                this.showEndedPrompt()
+                return
+            case 'reconnect':
+                this.reconnectAttempts = action.attempt
+                this.phase = 'waiting'
+                this.write(`\r\n\x1b[2m${Math.round(action.delayMs / 1000)}초 후 다시 연결합니다 (${action.attempt}/${action.max})   [Enter] 지금 연결   [다른 키] 자동 재연결 멈추기\x1b[0m\r\n`)
+                this.reconnectTimer = setTimeout(() => {
+                    this.reconnectTimer = undefined
+                    if (this.phase === 'waiting') {
+                        void this.start()
+                    }
+                }, action.delayMs)
+                return
+        }
+    }
+
+    private clearReconnectTimer (): void {
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer)
+            this.reconnectTimer = undefined
+        }
+    }
+
+    private showEndedPrompt (): void {
+        this.phase = 'ended'
+        this.write('\r\n\x1b[2m[Enter] 다시 연결   [다른 키] 터미널 닫기\x1b[0m\r\n')
+    }
+
+    private releaseConnection (): void {
+        if (this.conn) {
+            const c = this.conn
+            this.conn = undefined
+            c.unref()
+        }
+    }
+
+    /** Closes this shell and opens a new one (reconnecting if the connection is gone). Tabby: restart-ssh-session */
+    reconnect (): void {
+        if (this.isClosed()) {
+            return
+        }
+        this.clearReconnectTimer()
+        this.reconnectAttempts = 0
+        const old = this.channel
+        this.channel = undefined
+        this.abort?.abort()
+        old?.close()
+        this.releaseConnection()
+        this.write('\r\n')
+        this.line('다시 연결합니다')
+        void this.start()
+    }
+
+    handleInput (data: string): void {
+        switch (this.phase) {
+            case 'open':
+                this.recentInput = (this.recentInput + data).slice(-32)
+                this.channel?.write(mapBackspace(data, this.profile.backspace))
+                return
+            case 'connecting':
+                if (data === '\x03') {
+                    this.abort?.abort()
+                    return
+                }
+                this.pendingInput.push(mapBackspace(data, this.profile.backspace))
+                return
+            case 'waiting':
+                this.clearReconnectTimer()
+                if (data === '\r') {
+                    void this.start()
+                } else {
+                    this.reconnectAttempts = 0
+                    this.showEndedPrompt()
+                }
+                return
+            case 'ended':
+                if (data === '\r') {
+                    this.write('\r\n')
+                    void this.start()
+                } else {
+                    this.closeEmitter.fire()
+                }
+                return
+        }
+    }
+
+    setDimensions (dimensions: vscode.TerminalDimensions): void {
+        this.dims = dimensions
+        this.channel?.setWindow(dimensions.rows, dimensions.columns, 0, 0)
+    }
+
+    close (): void {
+        this.phase = 'closed'
+        this.clearReconnectTimer()
+        this.abort?.abort()
+        const ch = this.channel
+        this.channel = undefined
+        ch?.close()
+        this.releaseConnection()
+    }
+}
+
+/** The SSH pty behind a VS Code terminal, if it is one of ours. */
+export function sshPtyFor (terminal: vscode.Terminal | undefined): SshPseudoterminal | undefined {
+    const options = terminal?.creationOptions as vscode.ExtensionTerminalOptions | undefined
+    return options?.pty instanceof SshPseudoterminal ? options.pty : undefined
+}
+
+export function sshTerminalOptions (profile: HostProfile, manager: ConnectionManager, logger: Logger, initialPath?: string): vscode.ExtensionTerminalOptions {
+    return {
+        name: profile.name,
+        pty: new SshPseudoterminal(profile, manager, logger, initialPath),
+        iconPath: new vscode.ThemeIcon(profile.icon ?? 'remote'),
+        color: profile.color ? new vscode.ThemeColor(profile.color) : undefined,
+        // An extension pty cannot be revived after a window reload, so don't let VS Code restore a dead tab
+        isTransient: true,
+    }
+}
+
+export function openSshTerminal (profile: HostProfile, manager: ConnectionManager, logger: Logger, initialPath?: string): vscode.Terminal {
+    const terminal = vscode.window.createTerminal(sshTerminalOptions(profile, manager, logger, initialPath))
+    terminal.show()
+    return terminal
+}
