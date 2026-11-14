@@ -259,6 +259,15 @@ export class ProfileStore implements vscode.Disposable {
         return id
     }
 
+    /** Appends ready-made entries (with ids), e.g. imported from Tabby. */
+    async addHosts (entries: Record<string, unknown>[]): Promise<void> {
+        if (!entries.length) {
+            return
+        }
+        await this.config().update('hosts', [...this.rawHosts(), ...entries], vscode.ConfigurationTarget.Global)
+        await this.reload()
+    }
+
     async removeHost (id: string): Promise<void> {
         const host = this.settingsHosts.find(h => h.id === id)
         const raw = this.rawHosts().filter(h => (h as { id?: unknown })?.id !== id)

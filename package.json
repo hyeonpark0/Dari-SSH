@@ -265,6 +265,12 @@
         "title": "%command.terminalSaveHost.title%",
         "category": "SSH",
         "icon": "$(save)"
+      },
+      {
+        "command": "dari.importTabby",
+        "title": "%command.importTabby.title%",
+        "category": "SSH",
+        "icon": "$(cloud-download)"
       }
     ],
     "menus": {
@@ -298,6 +304,11 @@
           "command": "dari.openSettings",
           "when": "view == dari.hosts",
           "group": "2_misc@2"
+        },
+        {
+          "command": "dari.importTabby",
+          "when": "view == dari.hosts",
+          "group": "2_misc@0"
         }
       ],
       "view/item/context": [
@@ -1237,12 +1248,14 @@
     "hooks:install": "git config core.hooksPath .githooks && git config commit.template .gitmessage"
   },
   "dependencies": {
+    "js-yaml": "^4.3.2",
     "shell-quote": "^1.12.0",
     "ssh-config": "^5.3.0",
     "ssh2": "^1.17.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^20.19.43",
     "@types/shell-quote": "^1.7.5",
     "@types/ssh2": "^1.15.6",
