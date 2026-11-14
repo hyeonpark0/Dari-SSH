@@ -535,3 +535,15 @@
 **남은 P0:** 없음
 
 **남은 P1:** SFTP-17 stat 캐시, UI-20 Webview 호스트 편집기(P2), DOC-01·02 영어/한국어 분리, TERM-24 X11, TERM-25 sudo 자동 입력, SFTP-33·34 서버 검색
+
+## 부록: 0.5.0 진행 현황 — 2026-11-14
+
+**완료:** SFTP-33·34 (서버 텍스트·파일 이름 검색, `find` + `grep` — GNU/BusyBox, `-I` 지원 여부 자동 판별), SFTP-14 (읽기 전용: `id -u; id -G` + 소유자·그룹·권한 비트), SFTP-17 + DATA-16 일부 (stat·목록 캐시 `dari.sftp.cacheSeconds`, 열린 파일은 캐시 안 씀), UI-33 (상태 표시줄 연결 목록), DATA-14 (`dari.recentHostsCount`), SEC-12 (CI `npm audit`)
+
+**확인한 사실:** BusyBox grep 은 `-I` 를 오류 없이 무시하고 `--exclude-dir` 이 없음 → 제외는 `find -prune` 으로. 셸이 fish 등이어도 되도록 `sh -c` 로 감쌈. ssh2 서버 쪽 채널은 클라이언트가 닫으면 'close' 가 아니라 'end'/'eof' 를 먼저 받음 (테스트 서버)
+
+**테스트:** 단위 + 통합 185 · Docker 7 시나리오 (7: 실제 BusyBox 서버에서 검색 4가지·파일 이름·읽기 전용 판단) · E2E 13
+
+**남은 P1:** DOC-01·02 영어/한국어 분리, SFTP-25 원격 경로 탐색 QuickPick, UI-35 끊긴 원격 폴더 안내·재연결, DATA-04 `hostDefaults`, SFTP-32 탭 제목에 호스트 이름, PKG-04 크기·활성화 시간 점검
+
+**남은 P2~P3:** UI-20·21 Webview 호스트 편집기, TERM-24 X11, TERM-25 sudo 비밀번호 제안, TERM-26 창 다시 로드 후 터미널 다시 연결 제안, SFTP-35 SFTP 없는 서버
