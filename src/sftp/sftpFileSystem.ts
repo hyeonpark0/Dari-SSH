@@ -6,7 +6,6 @@
  */
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
-import type { SFTPWrapper } from 'ssh2'
 import { Logger } from '../core/log'
 import { t } from '../core/l10n'
 import { errorMessage, isCancelled, Semaphore, withTimeout } from '../core/util'
@@ -14,6 +13,7 @@ import { HostProfile } from '../config/profile'
 import { ConnectionManager } from '../ssh/connectionManager'
 import { SshConnection } from '../ssh/connection'
 import * as ops from './sftpOps'
+import { openRemoteFs, RemoteFs } from './remoteFs'
 import { StatCache } from './statCache'
 import { ID_COMMAND, isWritable, parseIdOutput, RemoteIdentity } from './writable'
 
@@ -81,8 +81,23 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         return conn
     }
 
+    /** SFTP-35: connections whose server has no SFTP subsystem; their files go through shell commands */
+    private readonly shellOnly = new WeakSet<SshConnection>()
+
+    /** File access for a connection: SFTP, or shell commands when the server has no SFTP */
+    private async remoteFor (conn: SshConnection): Promise<RemoteFs> {
+        const known = this.shellOnly.has(conn)
+        const rfs = await openRemoteFs(conn, known)
+        if (rfs.kind === 'shell' && !known) {
+            this.shellOnly.add(conn)
+            this.logger.info(`${conn.profile.name}: no SFTP subsystem, using shell commands for files`)
+            void vscode.window.showInformationMessage(t('SSH {0}: the server has no SFTP, so files are read and saved with shell commands (cat, mv). This works, but large folders are slower.', conn.profile.name))
+        }
+        return rfs
+    }
+
     /** Connects on first use, e.g. a remote file still open after a window reload (SFTP-15). */
-    private async sftp (uri: vscode.Uri): Promise<SFTPWrapper> {
+    private async remote (uri: vscode.Uri): Promise<RemoteFs> {
         const profile = this.resolveHost(uri.authority)
         if (!profile) {
             throw vscode.FileSystemError.Unavailable(t('Unknown SSH host: {0} (it was removed from the host list or is a quick connect host)', uri.authority))
@@ -111,7 +126,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
             }
         }
         try {
-            return await conn.sftp()
+            return await this.remoteFor(conn)
         } catch (e) {
             throw vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
         }
@@ -122,7 +137,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     private readonly limits = new Map<string, Semaphore>()
     static readonly MAX_CONCURRENT_REQUESTS = 16
 
-    private run<T> (uri: vscode.Uri, op: (sftp: SFTPWrapper) => Promise<T>): Promise<T> {
+    private run<T> (uri: vscode.Uri, op: (rfs: RemoteFs) => Promise<T>): Promise<T> {
         let limit = this.limits.get(uri.authority)
         if (!limit) {
             limit = new Semaphore(SftpFileSystemProvider.MAX_CONCURRENT_REQUESTS)
@@ -131,10 +146,10 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         return limit.run(() => this.runUnlimited(uri, op))
     }
 
-    private async runUnlimited<T> (uri: vscode.Uri, op: (sftp: SFTPWrapper) => Promise<T>): Promise<T> {
-        let sftp = await this.sftp(uri)
+    private async runUnlimited<T> (uri: vscode.Uri, op: (rfs: RemoteFs) => Promise<T>): Promise<T> {
+        let rfs = await this.remote(uri)
         try {
-            return await op(sftp)
+            return await op(rfs)
         } catch (e) {
             const code = ops.sftpErrorCode(e)
             const lost = code === ops.SFTP_STATUS.NO_CONNECTION || code === ops.SFTP_STATUS.CONNECTION_LOST ||
@@ -143,9 +158,9 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
                 throw this.mapError(e, uri)
             }
             this.logger.warn(`SFTP connection lost, retrying ${uri.toString()}`)
-            sftp = await this.sftp(uri)
+            rfs = await this.remote(uri)
             try {
-                return await op(sftp)
+                return await op(rfs)
             } catch (e2) {
                 throw this.mapError(e2, uri)
             }
@@ -228,11 +243,11 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
             }
             w.busy = true
             try {
-                const sftp = await conn.sftp()
+                const rfs = await this.remoteFor(conn)
                 const p = remotePathOf(w.uri)
                 let st: ops.RemoteStat | undefined
                 try {
-                    st = await ops.statPath(sftp, p)
+                    st = await rfs.stat(p)
                 } catch (e) {
                     if (ops.sftpErrorCode(e) === ops.SFTP_STATUS.NO_SUCH_FILE) {
                         if (w.file || w.children) {
@@ -253,7 +268,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
                     w.file = sig
                     return
                 }
-                const list = await ops.listDirectory(sftp, p)
+                const list = await rfs.list(p)
                 const now = new Map(list.map(e => [e.name, `${e.stat.kind}:${e.stat.size}:${e.stat.mtimeMs}`]))
                 if (w.children) {
                     for (const [name, sig] of now) {
@@ -364,7 +379,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         const cache = this.cacheFor(uri.authority)
         let s = this.isOpenInEditor(uri) ? undefined : cache.getStat(p)
         if (!s) {
-            s = await this.run(uri, sftp => ops.statPath(sftp, p))
+            s = await this.run(uri, rfs => rfs.stat(p))
             cache.setStat(p, s)
         }
         return this.toFileStat(uri, s)
@@ -375,7 +390,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         const cache = this.cacheFor(uri.authority)
         let entries = cache.getDir(p)
         if (!entries) {
-            const list = await this.run(uri, sftp => ops.listDirectory(sftp, p))
+            const list = await this.run(uri, rfs => rfs.list(p))
             entries = list.map(e => [e.name, e.stat])
             cache.setDir(p, entries)
         }
@@ -389,7 +404,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     async readFile (uri: vscode.Uri): Promise<Uint8Array> {
         const p = remotePathOf(uri)
         if (this.largeFileBytes > 0 && !this.approvedLarge.has(uri.toString())) {
-            const st = await this.run(uri, sftp => ops.statPath(sftp, p))
+            const st = await this.run(uri, rfs => rfs.stat(p))
             if (st.size > this.largeFileBytes) {
                 const open = t('Open')
                 const pick = await vscode.window.showWarningMessage(
@@ -403,35 +418,35 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
                 this.approvedLarge.add(uri.toString())
             }
         }
-        return this.run(uri, sftp => ops.readFile(sftp, p))
+        return this.run(uri, rfs => rfs.readFile(p))
     }
 
     /** Permission bits (mode & 0o7777) of a remote file. */
     async permissions (uri: vscode.Uri): Promise<number> {
-        return (await this.run(uri, sftp => ops.statPath(sftp, remotePathOf(uri)))).permissions
+        return (await this.run(uri, rfs => rfs.stat(remotePathOf(uri)))).permissions
     }
 
     /** SFTP-29: chmod */
     async chmod (uri: vscode.Uri, mode: number): Promise<void> {
-        await this.run(uri, sftp => ops.chmod(sftp, remotePathOf(uri), mode))
+        await this.run(uri, rfs => rfs.chmod(remotePathOf(uri), mode))
         this.forgetBaselines(uri)
         this.changeEmitter.fire([{ type: vscode.FileChangeType.Changed, uri }])
     }
 
     async writeFile (uri: vscode.Uri, content: Uint8Array, options: { create: boolean, overwrite: boolean }): Promise<void> {
         const p = remotePathOf(uri)
-        await this.run(uri, async sftp => {
-            const exists = await ops.exists(sftp, p)
+        await this.run(uri, async rfs => {
+            const exists = await rfs.exists(p)
             if (!exists && !options.create) {
                 throw vscode.FileSystemError.FileNotFound(uri)
             }
             if (exists && options.create && !options.overwrite) {
                 throw vscode.FileSystemError.FileExists(uri)
             }
-            if (exists && (await ops.statPath(sftp, p)).kind === 'directory') {
+            if (exists && (await rfs.stat(p)).kind === 'directory') {
                 throw vscode.FileSystemError.FileIsADirectory(uri)
             }
-            const how = await ops.safeWriteFile(sftp, p, content)
+            const how = await rfs.writeFile(p, content)
             if (how === 'in-place') {
                 this.logger.info(`${uri.authority}:${p} — no write permission on the folder, saved directly into the file`)
             }
@@ -441,13 +456,13 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     }
 
     async createDirectory (uri: vscode.Uri): Promise<void> {
-        await this.run(uri, sftp => ops.mkdir(sftp, remotePathOf(uri)))
+        await this.run(uri, rfs => rfs.mkdir(remotePathOf(uri)))
         this.forgetBaselines(uri)
         this.changeEmitter.fire([{ type: vscode.FileChangeType.Created, uri }])
     }
 
     async delete (uri: vscode.Uri, options: { recursive: boolean }): Promise<void> {
-        await this.run(uri, sftp => ops.remove(sftp, remotePathOf(uri), options.recursive))
+        await this.run(uri, rfs => rfs.remove(remotePathOf(uri), options.recursive))
         this.forgetBaselines(uri)
         this.changeEmitter.fire([{ type: vscode.FileChangeType.Deleted, uri }])
     }
@@ -458,14 +473,14 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         }
         const from = remotePathOf(oldUri)
         const to = remotePathOf(newUri)
-        await this.run(oldUri, async sftp => {
-            if (await ops.exists(sftp, to)) {
+        await this.run(oldUri, async rfs => {
+            if (await rfs.exists(to)) {
                 if (!options.overwrite) {
                     throw vscode.FileSystemError.FileExists(newUri)
                 }
-                await ops.renameReplacing(sftp, from, to)
+                await rfs.rename(from, to, true)
             } else {
-                await ops.renameNoReplace(sftp, from, to)
+                await rfs.rename(from, to, false)
             }
         })
         this.forgetBaselines(oldUri)
@@ -479,7 +494,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     /** Home directory (realpath of "."), used as the default for "Open Remote Folder". */
     async homeDirectory (hostId: string): Promise<string> {
         const uri = sftpUri(hostId, '/')
-        return this.run(uri, sftp => ops.realpath(sftp, '.'))
+        return this.run(uri, rfs => rfs.realpath('.'))
     }
 
     /**
@@ -487,7 +502,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
      * (explorer folders, open editors).
      */
     async reconnect (hostId: string, roots: vscode.Uri[]): Promise<void> {
-        await this.sftp(sftpUri(hostId, '/'))
+        await this.remote(sftpUri(hostId, '/'))
         this.changeEmitter.fire(roots.map(uri => ({ type: vscode.FileChangeType.Changed, uri })))
     }
 
