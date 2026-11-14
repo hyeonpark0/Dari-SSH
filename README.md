@@ -18,7 +18,7 @@ The SSH feature design is based on [Tabby](https://github.com/Eugeny/tabby).
 - Connected hosts shown in the status bar
 - Passwords and key passphrases are stored in the OS keychain (VS Code SecretStorage); host keys are verified against `~/.ssh/known_hosts`
 
-Unlike Remote-SSH, no VS Code Server is installed on the server. All the server needs is SSH and SFTP (included with OpenSSH by default).
+Unlike Remote-SSH, no VS Code Server is installed on the server. All the server needs is SSH; files use SFTP (included with OpenSSH), or plain shell commands on servers without it.
 
 ## Quick Start
 
@@ -167,7 +167,7 @@ These follow from installing nothing on the server.
 - **Language features** (IntelliSense, Go to Definition, etc.) are limited, because most language extensions support local files only. Editor features such as syntax highlighting, find/replace and multi-cursor work as usual.
 - **Searching a whole folder (Ctrl+Shift+F)** is slow, because each file has to be fetched over SFTP. Use **Search Text on Server…** instead.
 - To keep the Explorer responsive, folder listings are cached for 3 seconds (`dari.sftp.cacheSeconds`). Files open in an editor are always checked against the server.
-- File features are not available on servers without SFTP (some Dropbear-based devices). The terminal still works.
+- On servers without SFTP (some Dropbear-based devices), files are read and saved with shell commands (`stat`, `cat`, `mv`) instead — this needs a POSIX shell with `stat -c` (GNU or BusyBox) and is slower for large folders. A notification says when this mode is used.
 - Server-side change detection periodically (every 5 seconds by default) checks only open files and the **direct children** of open remote folders. Changes in subfolders appear when you refresh the Explorer.
 - Reloading the window closes SSH terminals (remote folders reconnect automatically when reopened).
 - Quick Connect hosts disappear from the list when the window is reloaded.
