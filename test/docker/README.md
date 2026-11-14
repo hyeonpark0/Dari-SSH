@@ -1,0 +1,54 @@
+# Docker OpenSSH 테스트 (TEST-13)
+
+실제 OpenSSH 서버로 점프 호스트를 시험합니다. 확장 패키지에는 들어가지 않습니다.
+
+```
+내 PC ──2232──▶ dari-bastion ──(Docker 내부망)──▶ dari-target  (이름: target)
+       ──2234──▶ dari-bastion-nofwd  (AllowTcpForwarding no)
+       ──2233──▶ dari-target  (직접 접속용, 점프 호스트 기준으로는 틀린 주소)
+```
+
+계정: `subroot` / 비밀번호 `testpass`, 또는 실행 시 넣은 공개 키.
+
+## 실행 (Git Bash)
+
+```bash
+cd test/docker
+docker build -t dari-openssh:test .
+K=/tmp/dari-docker; mkdir -p $K; ssh-keygen -q -t ed25519 -N '' -f $K/id_test
+PUB=$(cat $K/id_test.pub)
+docker network create dari-net
+docker run -d --name dari-target --network dari-net --network-alias target -p 127.0.0.1:2233:22 -e AUTHORIZED_KEY="$PUB" dari-openssh:test
+docker run -d --name dari-bastion --network dari-net -p 127.0.0.1:2232:22 -e AUTHORIZED_KEY="$PUB" dari-openssh:test
+docker run -d --name dari-bastion-nofwd --network dari-net -p 127.0.0.1:2234:22 -e AUTHORIZED_KEY="$PUB" dari-openssh:test -o AllowTcpForwarding=no
+cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpath -w $K/id_test)"
+```
+
+## 시나리오와 결과 (2026-11-14, 0.2.2)
+
+| # | 시나리오 | 확장 결과 | OpenSSH `ssh -J` |
+|---|---|---|---|
+| 1 | bastion(비밀번호) → `target` | 성공 (셸, SFTP 목록·저장) | 성공 |
+| 2 | bastion(키) → `target` | 성공 | — |
+| 3 | 대상 주소를 내 PC 기준 `127.0.0.1:2233` 으로 | 즉시 실패: Connection refused + 안내 | 즉시 실패 `stdio forwarding failed` |
+| 4 | 응답 없는 주소 `10.255.255.1` | readyTimeout 후 실패 + 방화벽 안내 | ConnectTimeout 후 실패 |
+| 5 | bastion `AllowTcpForwarding no` | 즉시 실패: 포워딩 거부 + sshd 설정 안내 | — |
+
+## VS Code에서 직접 해 보기
+
+`settings.json`:
+
+```jsonc
+"dari.hosts": [
+  { "id": "docker-bastion", "name": "docker-bastion", "host": "127.0.0.1", "port": 2232, "user": "subroot" },
+  { "id": "docker-target", "name": "docker-target", "host": "target", "user": "subroot", "jumpHost": "docker-bastion" }
+]
+```
+
+비밀번호는 `testpass`. 두 컨테이너는 같은 이미지라 호스트 키 지문이 같습니다.
+
+## 정리
+
+```bash
+docker rm -f dari-target dari-bastion dari-bastion-nofwd && docker network rm dari-net
+```
