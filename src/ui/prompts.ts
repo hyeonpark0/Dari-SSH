@@ -152,6 +152,15 @@ export class VscodeConnectionUi implements ConnectionUi {
         void vscode.window.showErrorMessage(message)
     }
 
+    async confirmAlternativePort (profile: HostProfile, forward: string, port: number): Promise<boolean> {
+        const use = t('Use port {0}', port)
+        const pick = await vscode.window.showWarningMessage(
+            t('SSH {0}: the port of {1} is already in use by another program. Use port {2} this time?', profile.name, forward, port),
+            use,
+        )
+        return pick === use
+    }
+
     /** Lets "SSH: Save password" undo an earlier "Don't save". */
     async clearDeclined (secretKey: string): Promise<void> {
         await this.state.update(DECLINED_PREFIX + secretKey, undefined)

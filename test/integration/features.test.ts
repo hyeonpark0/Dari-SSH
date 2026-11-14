@@ -351,6 +351,34 @@ describe('port forwarding (FWD-01…05)', () => {
         await new Promise<void>(r => busy.close(() => r()))
     })
 
+    it('offers the next free port when a forward\'s port is taken (FWD-09)', async () => {
+        const busy = net.createServer()
+        await new Promise<void>(r => busy.listen(0, '127.0.0.1', r))
+        const busyPort = (busy.address() as net.AddressInfo).port
+        const asked: string[] = []
+        const ui = makeUi({ confirmAlternativePort: async (_p, forward, port) => {
+            asked.push(`${forward}→${port}`)
+            return true
+        } })
+        const { conn } = await connected([
+            { type: 'local', bindHost: '127.0.0.1', bindPort: busyPort, targetHost: '127.0.0.1', targetPort: echoPort },
+        ], ui)
+        await until(() => conn.forwards.list().some(f => f.state === 'active'), 'forward on another port')
+        const f = conn.forwards.list()[0]
+        assert.notEqual(f.actualPort, busyPort)
+        assert.equal(asked.length, 1)
+        assert.equal(ui.errors.length, 0)
+        assert.equal(await roundTrip(f.actualPort!, 'moved'), 'moved')
+
+        // Declining keeps the error
+        const declined = makeUi({ confirmAlternativePort: async () => false })
+        const other = await connected([], declined)
+        await assert.rejects(other.conn.forwards.startWithFallback({ type: 'local', bindHost: '127.0.0.1', bindPort: busyPort, targetHost: '127.0.0.1', targetPort: echoPort }), /already in use/)
+        other.conn.unref()
+        conn.unref()
+        await new Promise<void>(r => busy.close(() => r()))
+    })
+
     it('closes local listeners when the connection ends', async () => {
         const { conn } = await connected()
         const f = await conn.forwards.start({ type: 'local', bindHost: '127.0.0.1', bindPort: 0, targetHost: '127.0.0.1', targetPort: echoPort })

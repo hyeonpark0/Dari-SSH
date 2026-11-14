@@ -46,6 +46,7 @@ export class ForwardManager {
         private readonly conn: SshConnection,
         private readonly logger: Logger,
         private readonly showError: (message: string) => void,
+        private readonly confirmAlternativePort: (forward: string, port: number) => Promise<boolean> = () => Promise.resolve(false),
     ) {
         conn.onTcpConnection(ev => this.handleRemoteConnection(ev.info.destIP, ev.info.destPort, ev.accept, ev.reject))
     }
@@ -62,10 +63,29 @@ export class ForwardManager {
     async startProfileForwards (): Promise<void> {
         for (const spec of this.conn.profile.forwards) {
             try {
-                await this.start(spec, true)
+                await this.startWithFallback(spec, true)
             } catch (e) {
                 this.showError(t('SSH {0}: port forwarding failed — {1}: {2}', this.conn.profile.name, describeForward(spec), errorMessage(e)))
             }
+        }
+    }
+
+    /**
+     * FWD-09: like start(), but when the local port is taken, offers the next free port
+     * (the setting itself is not changed).
+     */
+    async startWithFallback (spec: ForwardSpec, fromProfile = false): Promise<ActiveForward> {
+        try {
+            return await this.start(spec, fromProfile)
+        } catch (e) {
+            if (!isPortInUse(e) || spec.type === 'remote' || spec.bindPort === 0) {
+                throw e
+            }
+            const free = await findFreePort(spec.bindHost, spec.bindPort + 1)
+            if (free === undefined || !await this.confirmAlternativePort(describeForward(spec), free)) {
+                throw e
+            }
+            return this.start({ ...spec, bindPort: free }, fromProfile)
         }
     }
 
@@ -196,6 +216,33 @@ function listen (server: Server, host: string, port: number): Promise<number> {
             resolve(typeof addr === 'object' && addr ? addr.port : port)
         })
     })
+}
+
+/** The error start() throws when the local port is taken */
+export function isPortInUse (e: unknown): boolean {
+    const cause = (e as { cause?: unknown })?.cause
+    return (e as NodeJS.ErrnoException)?.code === 'EADDRINUSE' || (cause as NodeJS.ErrnoException)?.code === 'EADDRINUSE'
+}
+
+/** First port from `from` (up to `tries` ports) that can be listened on at `host`; else one the OS picks. */
+export async function findFreePort (host: string, from: number, tries = 20): Promise<number | undefined> {
+    const attempt = async (port: number): Promise<number | undefined> => {
+        const server = createServer()
+        try {
+            return await listen(server, host, port)
+        } catch {
+            return undefined
+        } finally {
+            server.close()
+        }
+    }
+    for (let port = from; port < from + tries && port <= 65535; port++) {
+        const ok = await attempt(port)
+        if (ok !== undefined) {
+            return ok
+        }
+    }
+    return attempt(0)
 }
 
 function friendlyListenError (e: unknown, spec: ForwardSpec): string {
