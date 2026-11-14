@@ -123,6 +123,18 @@ Right-click a host → **Add Port Forward…**, choose the type, port and target
 - **sudo password**: when `sudo` asks for the password of the user you logged in as and that host's password is saved, a notification offers to enter it. It is typed only when you click **Enter password**, and only if nothing happened in the terminal since. If sudo rejects it, it is not offered again in that terminal. Turn it off with `"dari.terminal.sudoPassword": "never"`.
 - **After a window reload**: SSH terminals cannot survive a reload, so the ones that were open are offered again (in the same folder when known). `"dari.terminal.restore"`: `ask` (default) / `always` / `never`.
 
+## X11 forwarding
+
+GUI programs started in an SSH terminal (`xeyes`, `gedit`, `wireshark`…) open their windows on this PC.
+
+1. Run an X server on this PC: **VcXsrv** or **Xming** on Windows (start it with "Disable access control"), **XQuartz** on macOS; Linux desktops already have one.
+2. Turn on **X11 forwarding** for the host (Edit Host → Connection, or `"x11": true`; `ForwardX11 yes` in `~/.ssh/config` works too).
+3. The server needs `X11Forwarding yes` in sshd_config and the `xauth` program — standard OpenSSH server setup, nothing extension-specific. If the server refuses, the terminal opens without X11 and says why.
+
+- The X server is taken from `dari.x11Display`, else `$DISPLAY`, else `localhost:0.0` on Windows.
+- Like OpenSSH, the server only gets a random cookie; it is replaced by the real one from `xauth` when a program connects. Programs that don't present that cookie are refused.
+- Remote programs can read what you type into their windows. Turn it on only for servers you trust.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).
@@ -160,7 +172,7 @@ These follow from installing nothing on the server.
 - Reloading the window closes SSH terminals (remote folders reconnect automatically when reopened).
 - Quick Connect hosts disappear from the list when the window is reloaded.
 - Does not work in VS Code for the Web (vscode.dev), which cannot open TCP connections.
-- Not supported yet: X11 forwarding, proxies that require authentication. A warning is shown when connecting if such settings are present.
+- Not supported yet: proxies that require authentication.
 - `~/.ssh/config` is read including `Include` directives, but `Match` block conditions are only partially applied.
 
 ## Language
