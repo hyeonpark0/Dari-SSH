@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+
+- X11 포워딩 (호스트의 `x11`, `~/.ssh/config` 의 `ForwardX11 yes`, 호스트 편집 화면 → 연결): VcXsrv·Xming·XQuartz 등 이 PC의 X 서버로 원격 GUI 프로그램 창을 띄움
+  - OpenSSH 와 같은 가짜 쿠키 방식: 서버에는 임의 쿠키, 접속 시 `xauth` 의 진짜 쿠키로 교체(없으면 인증 없이 — 접근 제어를 끈 X 서버용), 쿠키가 다른 접속은 거부
+  - `dari.x11Display` (비우면 `$DISPLAY`, Windows 는 `localhost:0.0`), `:0`·`host:0.0`·XQuartz 소켓 경로 지원
+  - 서버가 거부하면(`X11Forwarding no`, xauth 없음) 이유를 보여 주고 X11 없이 터미널 열기, X 서버가 없으면 한 번만 안내
+- 실제 OpenSSH 서버(Docker 시나리오 9)에서 xdpyinfo 접속이 이 PC로 오고 쿠키가 바뀌는 것 확인
+
 ## 0.9.0
 
 - 호스트 편집 화면 (Webview): 일반 / 연결 / 터미널 / 포트 포워딩 / 로그인 스크립트 탭, VS Code 테마 색, 키보드(←/→ 로 탭 이동, Ctrl+S 저장), 항목별 오류 표시와 오류가 있는 탭 표시, 키 파일 고르기, 비밀번호 저장·삭제 버튼. 기본값과 같은 값은 settings.json 에서 빼서 짧게 유지
