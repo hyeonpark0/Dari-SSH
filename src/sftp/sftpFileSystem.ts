@@ -50,6 +50,10 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     private readonly changeEmitter = new vscode.EventEmitter<vscode.FileChangeEvent[]>()
     readonly onDidChangeFile = this.changeEmitter.event
 
+    /** UI-35: fires with the host id when a connection the file system uses drops without being released */
+    private readonly lostEmitter = new vscode.EventEmitter<string>()
+    readonly onDidLoseConnection = this.lostEmitter.event
+
     /** One long-lived reference per host while the file system uses it (released on disconnect). */
     private readonly holds = new Map<string, SshConnection>()
 
@@ -68,8 +72,10 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         this.holds.set(profile.id, conn)
         conn.onDidChangeState(state => {
             if (state === 'disconnected' && this.holds.get(profile.id) === conn) {
+                // Still held: nobody asked for this disconnect (network, server restart, keepalive timeout)
                 this.holds.delete(profile.id)
                 this.caches.get(profile.id)?.clear()
+                this.lostEmitter.fire(profile.id)
             }
         })
         return conn
@@ -476,6 +482,15 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         return this.run(uri, sftp => ops.realpath(sftp, '.'))
     }
 
+    /**
+     * Connects again after a lost connection and tells VS Code to re-read everything of that host
+     * (explorer folders, open editors).
+     */
+    async reconnect (hostId: string, roots: vscode.Uri[]): Promise<void> {
+        await this.sftp(sftpUri(hostId, '/'))
+        this.changeEmitter.fire(roots.map(uri => ({ type: vscode.FileChangeType.Changed, uri })))
+    }
+
     /** Drops the file system's hold on a host (explicit disconnect). */
     release (hostId: string): void {
         this.caches.get(hostId)?.clear()
@@ -486,13 +501,18 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         }
     }
 
+    releaseAll (): void {
+        for (const id of [...this.holds.keys()]) {
+            this.release(id)
+        }
+    }
+
     dispose (): void {
         if (this.pollTimer) {
             clearInterval(this.pollTimer)
         }
-        for (const id of [...this.holds.keys()]) {
-            this.release(id)
-        }
+        this.releaseAll()
         this.changeEmitter.dispose()
+        this.lostEmitter.dispose()
     }
 }
