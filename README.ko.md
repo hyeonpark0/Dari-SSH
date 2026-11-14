@@ -119,9 +119,24 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
   ```bash
   PROMPT_COMMAND='printf "\033]7;file://%s%s\007" "$HOSTNAME" "$PWD"'
   ```
+  zsh (`~/.zshrc`): `precmd() { printf '\e]7;file://%s%s\a' "$HOST" "$PWD" }` · fish (`~/.config/fish/config.fish`): `function __osc7 --on-variable PWD; printf '\e]7;file://%s%s\a' (hostname) "$PWD"; end`
 - **마지막 폴더 기억** (`rememberCwd: true`, 호스트 편집에도 있음): 새 터미널을 그 호스트의 마지막 터미널이 있던 폴더에서 시작합니다. 현재 경로 추적이 필요합니다.
 - **sudo 비밀번호**: `sudo` 가 로그인한 사용자의 비밀번호를 묻고 그 호스트의 비밀번호가 저장되어 있으면 알림으로 입력을 제안합니다. **비밀번호 입력** 을 눌러야만, 그 사이 터미널에 아무 일이 없었을 때만 입력합니다. sudo 가 거부하면 그 터미널에서는 다시 묻지 않습니다. 끄려면 `"dari.terminal.sudoPassword": "never"`.
 - **창을 다시 로드한 뒤**: SSH 터미널은 다시 로드하면 닫히므로, 열려 있던 터미널을 다시 열지 묻습니다 (알고 있으면 같은 폴더에서). `"dari.terminal.restore"`: `ask`(기본) / `always` / `never`.
+
+## Tabby에서 가져오기
+
+호스트 목록 → **…** → **Tabby에서 가져오기…** 는 Tabby 의 `config.yaml` (자동으로 찾거나 파일 선택)을 읽어 SSH 프로필을 추가합니다: 그룹, 점프 호스트, 프록시, 포트 포워딩, 로그인 스크립트, 키, 알고리즘, 세션 옵션. 이미 목록에 있는 프로필은 건너뜁니다. 비밀번호는 Tabby 에 남아 있으므로 처음 접속할 때 한 번 입력합니다. Tabby 설정이 암호화(vault)되어 있으면 Tabby 에서 먼저 끄세요.
+
+## 오래된 장비 (알고리즘)
+
+일부 공유기·임베디드 장비는 오래된 알고리즘만 지원합니다. 호스트마다 추가합니다 (호스트 편집 → 연결, 또는 설정). OpenSSH 문법: `+` 기본값에 추가, `-` 빼기, `^` 맨 앞에:
+
+```jsonc
+"algorithms": { "kex": "+diffie-hellman-group1-sha1", "serverHostKey": "+ssh-rsa", "cipher": "+aes128-cbc" }
+```
+
+`~/.ssh/config` 의 `KexAlgorithms`, `HostKeyAlgorithms`, `Ciphers`, `MACs`, `Compression` 도 읽습니다. PuTTY 키(`.ppk`, 버전 2)도 OpenSSH 키처럼 쓸 수 있습니다.
 
 ## X11 포워딩
 

@@ -1,5 +1,18 @@
 # Third party notices
 
+## Bundled libraries
+
+`dist/extension.js` contains these npm packages (all permissive licenses; full texts in each package):
+
+| Package | License |
+|---|---|
+| ssh2 (Brian White) | MIT |
+| asn1 | MIT |
+| bcrypt-pbkdf | BSD-3-Clause |
+| ssh-config | MIT |
+| shell-quote | MIT |
+| js-yaml | MIT |
+
 ## Tabby
 
 Parts of this extension are ported from or modelled on Tabby (https://github.com/Eugeny/tabby):

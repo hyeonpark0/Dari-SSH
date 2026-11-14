@@ -603,3 +603,11 @@
 **설계:** 파일 작업을 `RemoteFs` 인터페이스로 묶고 `SftpRemoteFs` / `ShellRemoteFs` 두 구현. SFTP 를 열 수 없고 셸 명령 확인(`stat -c`, `cat`)이 되면 자동 전환, 연결마다 기억. 셸 쪽 오류도 SFTP 상태 코드(없음 2, 권한 3, 이미 있음 11)로 바꿔 같은 오류 처리. `exec` 에 stdin 추가(저장 내용 전송)
 
 **확인한 사실:** 목록은 파일마다 프로세스를 띄우지 않고 `stat -c … * .[!.]* ..?*` 두 번(링크 자신 / 대상)으로 끝냄. 셸 방식 테스트는 로컬 sh(Git Bash 포함)에서도 돌아감 (Windows 는 권한 비트 테스트만 건너뜀). 실제 BusyBox + SFTP 끈 sshd 에서 확인 (Docker 시나리오 10)
+
+## 부록: 0.12.0 진행 현황 — 2026-11-15
+
+**완료:** DATA-25 + TEST-10 + DOC-08 (Tabby에서 가져오기), CONN-09 (알고리즘), CONN-23 (PPK v2 확인 테스트), UI-36 (원격 폴더가 열린 채 연결 끊기 확인), DATA-21 (같은 계정을 쓰는 호스트가 있으면 비밀번호 유지), DOC-06 (zsh·fish OSC 7)
+
+**이미 끝났지만 표시하지 않았던 항목:** BASE-10 (.vscode/launch.json), BASE-12 (media/ssh.svg), DATA-09 (그룹 트리), DATA-12 (`agentPath` 로 대체: pageant / 파이프 / 소켓), DATA-17 (출력 채널이 LogOutputChannel 이라 VS Code 의 "Set Log Level" 사용), CONN-31 (`skipBanner`), UI-34 (업로드·다운로드 진행률·취소), DOC-07 (CHANGELOG), DOC-09 (CONTRIBUTING.md), TEST-06 (로그인 스크립트 단위 테스트), TEST-09 (오류 코드 → FileSystemError, E2E), TEST-13 (Docker 다단 점프), TEST-14 (통합 테스트 SFTP), TEST-15 (포워딩 통합 테스트), TEST-18 (수동 테스트 목록), PKG-09·12 (README 설치·제한 사항)
+
+**남은 것:** UI-09 트리 필터 (VS Code 트리의 기본 찾기 Ctrl+Alt+F 로 충분한지 확인), UI-10 끌어서 그룹 이동, SFTP-21·26 (VS Code 기본 동작 확인만), SEC-11, TEST-16 (컨테이너 재시작 재연결), PKG-06 태그 시 GitHub Release, PKG-07·08 Marketplace / Open VSX 게시 (사용자 결정)
