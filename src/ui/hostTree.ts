@@ -1,0 +1,184 @@
+/**
+ * Sidebar host list (UI-01…08). Replaces Tabby's "Profiles & connections" tab.
+ * Sections: my hosts (settings) and ~/.ssh/config; groups from the `group` path ("Prod/Web").
+ */
+import * as vscode from 'vscode'
+import { describeProfile, HostProfile } from '../config/profile'
+import { ProfileStore } from '../config/profileStore'
+import { ConnectionManager } from '../ssh/connectionManager'
+import { ActiveForward } from '../forward/forwarder'
+import { describeForward } from '../forward/spec'
+
+type Node = SectionNode | GroupNode | HostNode | ForwardNode
+
+class SectionNode {
+    readonly kind = 'section'
+    constructor (readonly label: string, readonly source: 'settings' | 'sshConfig', readonly hosts: HostProfile[]) { }
+}
+
+class GroupNode {
+    readonly kind = 'group'
+    constructor (readonly key: string, readonly label: string, readonly hosts: HostProfile[], readonly depth: number) { }
+}
+
+export class HostNode {
+    readonly kind = 'host'
+    constructor (readonly profile: HostProfile) { }
+}
+
+export class ForwardNode {
+    readonly kind = 'forward'
+    constructor (readonly profile: HostProfile, readonly forward: ActiveForward) { }
+}
+
+/** Commands receive either a tree node or nothing (palette); normalize to a profile. */
+export function profileFromArg (arg: unknown): HostProfile | undefined {
+    if (arg instanceof HostNode) {
+        return arg.profile
+    }
+    return undefined
+}
+
+function groupPath (p: HostProfile): string[] {
+    return (p.group ?? '').split('/').map(s => s.trim()).filter(Boolean)
+}
+
+/** Direct children of a set of hosts at a given group depth: sub-groups first, then hosts. */
+function childrenOf (hosts: HostProfile[], depth: number, keyPrefix: string): Node[] {
+    const groups = new Map<string, HostProfile[]>()
+    const direct: HostProfile[] = []
+    for (const h of hosts) {
+        const g = groupPath(h)
+        if (g.length > depth) {
+            const name = g[depth]
+            groups.set(name, [...(groups.get(name) ?? []), h])
+        } else {
+            direct.push(h)
+        }
+    }
+    const groupNodes = [...groups.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, hs]) => new GroupNode(`${keyPrefix}/${name}`, name, hs, depth + 1))
+    const hostNodes = direct
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(h => new HostNode(h))
+    return [...groupNodes, ...hostNodes]
+}
+
+export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.Disposable {
+    private readonly changeEmitter = new vscode.EventEmitter<Node | undefined>()
+    readonly onDidChangeTreeData = this.changeEmitter.event
+    private readonly disposables: vscode.Disposable[] = []
+
+    constructor (
+        private readonly store: ProfileStore,
+        private readonly manager: ConnectionManager,
+    ) {
+        this.disposables.push(store.onDidChange(() => this.refresh()))
+        const sub = manager.onDidChange(() => this.refresh())
+        this.disposables.push(new vscode.Disposable(() => sub.dispose()))
+    }
+
+    refresh (): void {
+        this.changeEmitter.fire(undefined)
+    }
+
+    getChildren (node?: Node): Node[] {
+        if (!node) {
+            const mine = this.store.userHosts()
+            const fromConfig = this.store.sshConfigHosts()
+            if (!fromConfig.length) {
+                return childrenOf(mine, 0, 'settings')
+            }
+            const sections: Node[] = []
+            if (mine.length) {
+                sections.push(new SectionNode('내 호스트', 'settings', mine))
+            }
+            sections.push(new SectionNode('~/.ssh/config', 'sshConfig', fromConfig))
+            return sections
+        }
+        if (node instanceof SectionNode) {
+            return childrenOf(node.hosts, 0, node.source)
+        }
+        if (node instanceof GroupNode) {
+            return childrenOf(node.hosts, node.depth, node.key)
+        }
+        if (node instanceof HostNode) {
+            return this.forwardsOf(node.profile).map(f => new ForwardNode(node.profile, f))
+        }
+        return []
+    }
+
+    private forwardsOf (p: HostProfile): ActiveForward[] {
+        return this.manager.get(p.id)?.forwards.list() ?? []
+    }
+
+    getTreeItem (node: Node): vscode.TreeItem {
+        if (node instanceof ForwardNode) {
+            const f = node.forward
+            const item = new vscode.TreeItem(describeForward(f.spec, f.actualPort), vscode.TreeItemCollapsibleState.None)
+            item.id = `forward:${node.profile.id}:${f.id}`
+            item.contextValue = f.spec.type === 'remote' ? 'forward.remote' : 'forward.local'
+            const parts = [f.state === 'starting' ? '시작 중' : f.state === 'error' ? '오류' : `연결 ${f.connections}`]
+            if (f.spec.description) {
+                parts.push(f.spec.description)
+            }
+            item.description = parts.join(' · ')
+            item.tooltip = [
+                describeForward(f.spec, f.actualPort),
+                f.spec.description,
+                f.fromProfile ? '(호스트 설정에서 자동 시작)' : undefined,
+            ].filter(Boolean).join('\n')
+            item.iconPath = new vscode.ThemeIcon(f.state === 'error' ? 'error' : 'arrow-swap', f.state === 'active' ? new vscode.ThemeColor('charts.blue') : undefined)
+            return item
+        }
+        if (node instanceof SectionNode) {
+            const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded)
+            item.id = `section:${node.source}`
+            item.contextValue = `section.${node.source}`
+            item.iconPath = new vscode.ThemeIcon(node.source === 'sshConfig' ? 'file-code' : 'account')
+            item.description = `${node.hosts.length}`
+            return item
+        }
+        if (node instanceof GroupNode) {
+            const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded)
+            item.id = `group:${node.key}`
+            item.contextValue = 'group'
+            item.iconPath = vscode.ThemeIcon.Folder
+            return item
+        }
+        const p = node.profile
+        const connected = this.manager.isConnected(p.id)
+        const hasForwards = this.forwardsOf(p).length > 0
+        const item = new vscode.TreeItem(p.name, hasForwards ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None)
+        item.id = `host:${p.source}:${p.id}`
+        item.description = describeProfile(p) + (connected ? '  ● 연결됨' : '')
+        item.contextValue = `host.${p.source}${connected ? '.connected' : ''}`
+        item.iconPath = new vscode.ThemeIcon(
+            p.icon ?? (connected ? 'vm-running' : 'vm'),
+            connected ? new vscode.ThemeColor('charts.green') : p.color ? new vscode.ThemeColor(p.color) : undefined,
+        )
+        const tip = new vscode.MarkdownString()
+        tip.appendMarkdown(`**${p.name}**\n\n`)
+        tip.appendText(`${describeProfile(p)}\n`)
+        tip.appendText(`인증: ${p.auth}${p.privateKeys.length ? ` (키: ${p.privateKeys.join(', ')})` : ''}\n`)
+        if (p.remotePath) {
+            tip.appendText(`원격 경로: ${p.remotePath}\n`)
+        }
+        if (p.source === 'sshConfig') {
+            tip.appendText('~/.ssh/config에서 가져옴 (읽기 전용)\n')
+        }
+        if (p.unsupported.length) {
+            tip.appendText(`아직 지원하지 않는 설정: ${p.unsupported.join(', ')}\n`)
+        }
+        item.tooltip = tip
+        return item
+    }
+
+    dispose (): void {
+        this.changeEmitter.dispose()
+        for (const d of this.disposables) {
+            d.dispose()
+        }
+    }
+}
