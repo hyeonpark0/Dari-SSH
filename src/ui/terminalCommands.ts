@@ -4,10 +4,11 @@
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { sshPtyFor, sshTerminalOptions } from '../terminal/sshPty'
-import { addRemoteFolder, askRemotePath, CommandContext, ensurePersistent, pickHost } from './common'
+import { addRemoteFolder, askRemotePath, CommandContext, ensurePersistent, pickHost, saveQuickHost } from './common'
 import type { Register } from './commands'
 
 export const SSH_TERMINAL_CONTEXT_KEY = 'dari.isSshTerminal'
+export const QUICK_TERMINAL_CONTEXT_KEY = 'dari.isQuickSshTerminal'
 export const TERMINAL_PROFILE_ID = 'dari.terminal'
 
 function activePty () {
@@ -18,10 +19,12 @@ function activePty () {
     return pty
 }
 
-/** Keeps the `dari.isSshTerminal` context key in sync for terminal menus. */
+/** Keeps the `dari.isSshTerminal` / `dari.isQuickSshTerminal` context keys in sync for terminal menus. */
 export function trackActiveTerminal (): vscode.Disposable {
     const update = (term: vscode.Terminal | undefined) => {
-        void vscode.commands.executeCommand('setContext', SSH_TERMINAL_CONTEXT_KEY, !!sshPtyFor(term))
+        const pty = sshPtyFor(term)
+        void vscode.commands.executeCommand('setContext', SSH_TERMINAL_CONTEXT_KEY, !!pty)
+        void vscode.commands.executeCommand('setContext', QUICK_TERMINAL_CONTEXT_KEY, pty?.profile.source === 'quick')
     }
     update(vscode.window.activeTerminal)
     return vscode.window.onDidChangeActiveTerminal(update)
@@ -52,6 +55,18 @@ export function registerTerminalCommands (ctx: CommandContext, reg: Register): v
                 throw new Error(t('The remote shell has not reported its current path. See "Current path tracking" in the README'))
             }
             await vscode.env.clipboard.writeText(pty.cwd)
+        }),
+        reg('terminalSaveHost', t('Save as host'), async () => {
+            const pty = activePty()
+            if (pty.profile.source !== 'quick') {
+                void vscode.window.showInformationMessage(t('SSH: {0} is already in the host list.', pty.profile.name))
+                return
+            }
+            const saved = await saveQuickHost(ctx, pty.profile, pty.loginUser)
+            if (saved) {
+                void vscode.commands.executeCommand('setContext', QUICK_TERMINAL_CONTEXT_KEY, false)
+                void vscode.window.showInformationMessage(t('SSH: saved {0} to the host list.', saved.name))
+            }
         }),
         reg('terminalOpenCwd', t('Open current path in Explorer'), async () => {
             const pty = activePty()
