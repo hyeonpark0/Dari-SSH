@@ -4,6 +4,7 @@
  */
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
+import { t } from '../core/l10n'
 import { errorMessage, isCancelled } from '../core/util'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { SFTP_SCHEME, sftpUri } from '../sftp/sftpFileSystem'
@@ -36,15 +37,15 @@ async function searchRoot (ctx: CommandContext, clicked: unknown): Promise<vscod
     if (remoteFolders.length > 1) {
         const pick = await vscode.window.showQuickPick(
             remoteFolders.map(f => ({ label: f.name, description: f.uri.path, uri: f.uri })),
-            { title: '검색할 원격 폴더' },
+            { title: t('Remote folder to search') },
         )
         return pick?.uri
     }
-    const profile = await pickHost(ctx, '검색할 서버', { allowQuick: true })
+    const profile = await pickHost(ctx, t('Server to search'), { allowQuick: true })
     if (!profile) {
         return undefined
     }
-    const remote = await askRemotePath(ctx, profile, `${profile.name}: 검색할 폴더`)
+    const remote = await askRemotePath(ctx, profile, t('{0}: folder to search', profile.name))
     return remote === undefined ? undefined : sftpUri(profile.id, remote)
 }
 
@@ -59,13 +60,13 @@ function searchOptions (root: string): SearchOptions {
 
 async function askQuery (kind: Kind, root: vscode.Uri): Promise<SearchQuery | undefined> {
     const input = await vscode.window.showInputBox({
-        title: kind === 'text' ? `서버에서 텍스트 검색: ${root.path}` : `서버에서 파일 이름 검색: ${root.path}`,
+        title: kind === 'text' ? t('Search text on server: {0}', root.path) : t('Search file names on server: {0}', root.path),
         prompt: kind === 'text'
-            ? '찾을 텍스트. /정규식/ 으로 감싸면 정규식, 대문자가 있으면 대소문자 구분'
-            : '파일 이름 일부 또는 와일드카드 (예: config, *.log). 대문자가 있으면 대소문자 구분',
+            ? t('Text to find. Wrap it in /regex/ for a regular expression; uppercase letters make it case-sensitive')
+            : t('Part of a file name or a wildcard (e.g. config, *.log). Uppercase letters make it case-sensitive'),
         value: lastInput[kind],
         ignoreFocusOut: true,
-        validateInput: v => (parseSearchInput(v) ? undefined : '검색어를 입력하세요'),
+        validateInput: v => (parseSearchInput(v) ? undefined : t('Enter a search term')),
     })
     if (input === undefined) {
         return undefined
@@ -78,7 +79,7 @@ async function askQuery (kind: Kind, root: vscode.Uri): Promise<SearchQuery | un
 async function runOnServer (ctx: CommandContext, root: vscode.Uri, command: string, title: string): Promise<string | undefined> {
     const profile = ctx.store.get(root.authority)
     if (!profile) {
-        throw new Error(`알 수 없는 호스트입니다: ${root.authority}`)
+        throw new Error(t('Unknown host: {0}', root.authority))
     }
     const conn = ctx.manager.acquire(profile, { shared: true })
     try {
@@ -96,11 +97,11 @@ async function runOnServer (ctx: CommandContext, root: vscode.Uri, command: stri
                     if (isCancelled(e)) {
                         return undefined
                     }
-                    throw new Error(`이 서버에서는 명령을 실행할 수 없습니다 (SFTP 전용 계정일 수 있습니다): ${errorMessage(e)}`, { cause: e })
+                    throw new Error(t('Commands cannot be run on this server (it may be an SFTP-only account): {0}', errorMessage(e)), { cause: e })
                 }
                 const out = r.stdout.toString('utf8')
                 if (!out && r.code !== 0 && r.stderr.trim()) {
-                    throw new Error(`서버 검색 실패: ${r.stderr.trim().split('\n')[0]}`)
+                    throw new Error(t('Server search failed: {0}', r.stderr.trim().split('\n')[0]))
                 }
                 return out
             },
@@ -138,7 +139,7 @@ async function showResults (items: MatchItem[], title: string, placeholder: stri
         try {
             await vscode.window.showTextDocument(item.uri, { selection: item.range, preview, preserveFocus: preview })
         } catch (e) {
-            void vscode.window.showErrorMessage(`SFTP: ${item.uri.path} 를 열 수 없습니다: ${errorMessage(e)}`)
+            void vscode.window.showErrorMessage(t('SFTP: cannot open {0}: {1}', item.uri.path, errorMessage(e)))
         }
     }
     qp.onDidAccept(() => {
@@ -159,13 +160,13 @@ async function searchText (ctx: CommandContext, clicked: unknown): Promise<void>
         return
     }
     const opts = searchOptions(root.path)
-    const out = await runOnServer(ctx, root, buildTextSearchCommand(query, opts), `서버에서 "${query.pattern}" 검색 중…`)
+    const out = await runOnServer(ctx, root, buildTextSearchCommand(query, opts), t('Searching the server for "{0}"…', query.pattern))
     if (out === undefined) {
         return
     }
     const { items, truncated } = parseTextSearchOutput(out, root.path, opts.maxResults)
     if (!items.length) {
-        void vscode.window.showInformationMessage(`SFTP: ${root.path} 에서 "${query.pattern}" 를 찾지 못했습니다.`)
+        void vscode.window.showInformationMessage(t('SFTP: "{1}" was not found in {0}.', root.path, query.pattern))
         return
     }
     const picks: MatchItem[] = []
@@ -185,8 +186,10 @@ async function searchText (ctx: CommandContext, clicked: unknown): Promise<void>
     const files = new Set(items.map(m => m.path)).size
     await showResults(
         picks,
-        `"${query.pattern}" — ${files}개 파일, ${items.length}개 줄${truncated ? ` (처음 ${opts.maxResults}개만)` : ''}`,
-        '결과 안에서 다시 걸러 보기',
+        truncated
+            ? t('"{0}" — {1} files, {2} lines (first {3} only)', query.pattern, files, items.length, opts.maxResults)
+            : t('"{0}" — {1} files, {2} lines', query.pattern, files, items.length),
+        t('Filter the results'),
     )
 }
 
@@ -200,13 +203,13 @@ async function searchFiles (ctx: CommandContext, clicked: unknown): Promise<void
         return
     }
     const opts = searchOptions(root.path)
-    const out = await runOnServer(ctx, root, buildFileSearchCommand(query, opts), `서버에서 파일 "${query.pattern}" 찾는 중…`)
+    const out = await runOnServer(ctx, root, buildFileSearchCommand(query, opts), t('Searching the server for files named "{0}"…', query.pattern))
     if (out === undefined) {
         return
     }
     const { items, truncated } = parseFileSearchOutput(out, root.path, opts.maxResults)
     if (!items.length) {
-        void vscode.window.showInformationMessage(`SFTP: ${root.path} 에서 이름이 "${query.pattern}" 인 파일을 찾지 못했습니다.`)
+        void vscode.window.showInformationMessage(t('SFTP: no file named "{1}" was found in {0}.', root.path, query.pattern))
         return
     }
     await showResults(
@@ -215,14 +218,16 @@ async function searchFiles (ctx: CommandContext, clicked: unknown): Promise<void
             description: posixPath.dirname(relativeTo(root.path, p)).replace(/^\.$/, ''),
             uri: root.with({ path: p }),
         })),
-        `파일 "${query.pattern}" — ${items.length}개${truncated ? ` (처음 ${opts.maxResults}개만)` : ''}`,
-        '결과 안에서 다시 걸러 보기',
+        truncated
+            ? t('Files "{0}" — {1} found (first {2} only)', query.pattern, items.length, opts.maxResults)
+            : t('Files "{0}" — {1} found', query.pattern, items.length),
+        t('Filter the results'),
     )
 }
 
 export function registerSearchCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {
     return [
-        reg('searchText', '서버에서 텍스트 검색', clicked => searchText(ctx, clicked)),
-        reg('searchFiles', '서버에서 파일 이름 검색', clicked => searchFiles(ctx, clicked)),
+        reg('searchText', t('Search text on server'), clicked => searchText(ctx, clicked)),
+        reg('searchFiles', t('Search file names on server'), clicked => searchFiles(ctx, clicked)),
     ]
 }

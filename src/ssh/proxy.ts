@@ -4,6 +4,7 @@
  * (SOCKS5 "domain" address type), so internal names work like with `socks5h`.
  */
 import { connect as netConnect, isIP, Socket } from 'net'
+import { t } from '../core/l10n'
 import { CancelledError } from '../core/util'
 
 export type ProxyType = 'socks5' | 'http'
@@ -19,33 +20,37 @@ export function parseProxySetting (raw: unknown): ProxySpec | string | undefined
         return undefined
     }
     if (typeof raw !== 'object') {
-        return 'proxy 항목이 객체가 아닙니다'
+        return t('proxy entry is not an object')
     }
     const r = raw as Record<string, unknown>
     const type = typeof r.type === 'string' ? r.type.toLowerCase() : ''
     if (type !== 'socks5' && type !== 'http') {
-        return `proxy.type 값이 올바르지 않습니다: ${String(r.type)} (socks5 / http)`
+        return t('Invalid proxy.type value: {0} (socks5 / http)', String(r.type))
     }
     const host = typeof r.host === 'string' ? r.host.trim() : ''
     if (!host) {
-        return 'proxy.host 가 비어 있습니다'
+        return t('proxy.host is empty')
     }
     const port = typeof r.port === 'number' ? r.port : type === 'socks5' ? 1080 : 8080
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        return `proxy.port 값이 올바르지 않습니다: ${String(r.port)}`
+        return t('Invalid proxy.port value: {0}', String(r.port))
     }
     return { type, host, port }
 }
 
-const SOCKS_ERRORS: Record<number, string> = {
-    1: '프록시 서버 오류',
-    2: '프록시 규칙상 허용되지 않음',
-    3: '네트워크에 도달할 수 없음',
-    4: '호스트에 도달할 수 없음',
-    5: '연결 거부',
-    6: 'TTL 만료',
-    7: '지원하지 않는 명령',
-    8: '지원하지 않는 주소 형식',
+/** SOCKS5 reply codes (RFC 1928 6). A function, not a table: translations exist only after activation. */
+function socksError (code: number): string | undefined {
+    switch (code) {
+        case 1: return t('general proxy server failure')
+        case 2: return t('not allowed by the proxy rules')
+        case 3: return t('network unreachable')
+        case 4: return t('host unreachable')
+        case 5: return t('connection refused')
+        case 6: return t('TTL expired')
+        case 7: return t('command not supported')
+        case 8: return t('address type not supported')
+        default: return undefined
+    }
 }
 
 export function socks5ConnectRequest (host: string, port: number): Buffer {
@@ -59,7 +64,7 @@ export function socks5ConnectRequest (host: string, port: number): Buffer {
     } else {
         const name = Buffer.from(host, 'utf8')
         if (name.length > 255) {
-            throw new Error('호스트 이름이 너무 깁니다')
+            throw new Error(t('Host name is too long'))
         }
         addr = Buffer.concat([Buffer.from([0x03, name.length]), name])
     }
@@ -85,7 +90,7 @@ export function socks5ReplyLength (buf: Buffer): number {
     const atyp = buf[3]
     const len = atyp === 0x01 ? 10 : atyp === 0x04 ? 22 : atyp === 0x03 ? 7 + buf[4] : -1
     if (len < 0) {
-        throw new Error(`프록시 응답 형식이 올바르지 않습니다 (주소 형식 ${atyp})`)
+        throw new Error(t('Invalid proxy response format (address type {0})', atyp))
     }
     return buf.length >= len ? len : 0
 }
@@ -95,14 +100,14 @@ export function httpConnectResponse (buf: Buffer): { headerLength: number, statu
     const end = buf.indexOf('\r\n\r\n')
     if (end < 0) {
         if (buf.length > 16384) {
-            throw new Error('프록시 응답 헤더가 너무 깁니다')
+            throw new Error(t('Proxy response header is too long'))
         }
         return undefined
     }
     const line = buf.subarray(0, buf.indexOf('\r\n')).toString('latin1')
     const m = /^HTTP\/\d(?:\.\d)?\s+(\d{3})\s*(.*)$/.exec(line)
     if (!m) {
-        throw new Error(`HTTP 프록시 응답이 올바르지 않습니다: ${line.slice(0, 80)}`)
+        throw new Error(t('Invalid HTTP proxy response: {0}', line.slice(0, 80)))
     }
     return { headerLength: end + 4, status: parseInt(m[1], 10), statusText: m[2] }
 }
@@ -138,10 +143,10 @@ export function connectViaProxy (proxy: ProxySpec, host: string, port: number, s
                 resolve(sock)
             }
         }
-        const onAbort = () => done(new CancelledError('연결이 취소되었습니다'))
+        const onAbort = () => done(new CancelledError(t('Connection cancelled')))
         signal?.addEventListener('abort', onAbort, { once: true })
 
-        const where = `${proxy.type} 프록시 ${proxy.host}:${proxy.port}`
+        const where = t('{0} proxy {1}:{2}', proxy.type, proxy.host, proxy.port)
         const onData = (d: Buffer) => {
             buf = Buffer.concat([buf, d])
             try {
@@ -151,10 +156,10 @@ export function connectViaProxy (proxy: ProxySpec, host: string, port: number, s
                             return
                         }
                         if (buf[0] !== 0x05) {
-                            throw new Error(`${where} 가 SOCKS5 프록시가 아닙니다`)
+                            throw new Error(t('{0} is not a SOCKS5 proxy', where))
                         }
                         if (buf[1] !== 0x00) {
-                            throw new Error(`${where} 가 인증을 요구합니다 (아이디/비밀번호 인증 프록시는 아직 지원하지 않습니다)`)
+                            throw new Error(t('{0} requires authentication (proxies with username/password authentication are not supported yet)', where))
                         }
                         buf = buf.subarray(2)
                         stage = 'reply'
@@ -166,7 +171,7 @@ export function connectViaProxy (proxy: ProxySpec, host: string, port: number, s
                             return
                         }
                         if (buf[1] !== 0x00) {
-                            throw new Error(`${where} 에서 ${host}:${port} 로 연결 실패: ${SOCKS_ERRORS[buf[1]] ?? `코드 ${buf[1]}`}`)
+                            throw new Error(t('{0} could not connect to {1}:{2}: {3}', where, host, port, socksError(buf[1]) ?? t('code {0}', buf[1])))
                         }
                         buf = buf.subarray(len)
                         done()
@@ -177,8 +182,8 @@ export function connectViaProxy (proxy: ProxySpec, host: string, port: number, s
                         return
                     }
                     if (res.status !== 200) {
-                        throw new Error(`${where} 가 ${host}:${port} 연결을 거부했습니다: ${res.status} ${res.statusText}` +
-                            (res.status === 407 ? ' (인증이 필요한 프록시는 아직 지원하지 않습니다)' : ''))
+                        throw new Error(t('{0} refused the connection to {1}:{2}: {3} {4}', where, host, port, res.status, res.statusText) +
+                            (res.status === 407 ? ` ${t('(proxies that require authentication are not supported yet)')}` : ''))
                     }
                     buf = buf.subarray(res.headerLength)
                     done()
@@ -199,7 +204,7 @@ export function connectViaProxy (proxy: ProxySpec, host: string, port: number, s
                 sock.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`)
             }
         })
-        sock.once('error', e => done(new Error(`${where} 에 연결할 수 없습니다: ${e.message}`, { cause: e })))
-        sock.once('close', () => done(new Error(`${where} 가 연결을 닫았습니다 (${stage})`)))
+        sock.once('error', e => done(new Error(t('Cannot connect to {0}: {1}', where, e.message), { cause: e })))
+        sock.once('close', () => done(new Error(t('{0} closed the connection ({1})', where, stage))))
     })
 }

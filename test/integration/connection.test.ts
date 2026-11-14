@@ -166,7 +166,7 @@ describe('host key verification', () => {
     it('stops when the user rejects an unknown key', async () => {
         const ui = new FakeUi()
         ui.hostKeyDecision = 'reject'
-        await assert.rejects(connect(profile({ user: 'pw' }), deps(ui)), /신뢰하지 않아/)
+        await assert.rejects(connect(profile({ user: 'pw' }), deps(ui)), /host key was not trusted/)
         assert.equal(server.events.filter(e => e.startsWith('auth:')).length, 0, 'no credentials sent')
     })
 })
@@ -192,7 +192,7 @@ describe('password authentication', () => {
         await secrets.set(passwordKey('pw', '127.0.0.1', server.port), 'stale')
         const ui = new FakeUi()
         ui.passwords.push(undefined) // cancel the prompt → nothing left to try
-        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets)), /인증에 실패/)
+        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets)), /Authentication failed/)
         assert.ok(ui.calls.includes('password:pw:saved-failed'), 'prompt says the saved password failed')
         assert.equal(await secrets.get(passwordKey('pw', '127.0.0.1', server.port)), undefined)
     })
@@ -265,7 +265,7 @@ describe('saving typed secrets', () => {
         const ui = new FakeUi()
         ui.acceptOffers = true
         ui.passwords.push({ value: 'a', remember: true }, { value: 'b', remember: true }, { value: 'c', remember: true }, { value: 'secret', remember: true })
-        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets)), /인증에 실패/)
+        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets)), /Authentication failed/)
         assert.equal(ui.calls.filter(x => x.startsWith('password')).length, 3)
         assert.equal(await secrets.get(pwKey()), undefined)
         assert.equal(ui.offers.length, 0)

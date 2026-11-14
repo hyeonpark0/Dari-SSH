@@ -3,6 +3,7 @@
  * Sections: my hosts (settings) and ~/.ssh/config; groups from the `group` path ("Prod/Web").
  */
 import * as vscode from 'vscode'
+import { t } from '../core/l10n'
 import { describeProfile, HostProfile } from '../config/profile'
 import { ProfileStore } from '../config/profileStore'
 import { ConnectionManager } from '../ssh/connectionManager'
@@ -92,7 +93,7 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
             }
             const sections: Node[] = []
             if (mine.length) {
-                sections.push(new SectionNode('내 호스트', 'settings', mine))
+                sections.push(new SectionNode(t('My hosts'), 'settings', mine))
             }
             sections.push(new SectionNode('~/.ssh/config', 'sshConfig', fromConfig))
             return sections
@@ -119,7 +120,7 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
             const item = new vscode.TreeItem(describeForward(f.spec, f.actualPort), vscode.TreeItemCollapsibleState.None)
             item.id = `forward:${node.profile.id}:${f.id}`
             item.contextValue = f.spec.type === 'remote' ? 'forward.remote' : 'forward.local'
-            const parts = [f.state === 'starting' ? '시작 중' : f.state === 'error' ? '오류' : `연결 ${f.connections}`]
+            const parts = [f.state === 'starting' ? t('Starting') : f.state === 'error' ? t('Error') : t('Connections: {0}', f.connections)]
             if (f.spec.description) {
                 parts.push(f.spec.description)
             }
@@ -127,7 +128,7 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
             item.tooltip = [
                 describeForward(f.spec, f.actualPort),
                 f.spec.description,
-                f.fromProfile ? '(호스트 설정에서 자동 시작)' : undefined,
+                f.fromProfile ? t('(started automatically from host settings)') : undefined,
             ].filter(Boolean).join('\n')
             item.iconPath = new vscode.ThemeIcon(f.state === 'error' ? 'error' : 'arrow-swap', f.state === 'active' ? new vscode.ThemeColor('charts.blue') : undefined)
             return item
@@ -152,7 +153,7 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
         const hasForwards = this.forwardsOf(p).length > 0
         const item = new vscode.TreeItem(p.name, hasForwards ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None)
         item.id = `host:${p.source}:${p.id}`
-        item.description = describeProfile(p) + (connected ? '  ● 연결됨' : '')
+        item.description = connected ? t('{0}  ● connected', describeProfile(p)) : describeProfile(p)
         item.contextValue = `host.${p.source}${connected ? '.connected' : ''}`
         item.iconPath = new vscode.ThemeIcon(
             p.icon ?? (connected ? 'vm-running' : 'vm'),
@@ -161,15 +162,15 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
         const tip = new vscode.MarkdownString()
         tip.appendMarkdown(`**${p.name}**\n\n`)
         tip.appendText(`${describeProfile(p)}\n`)
-        tip.appendText(`인증: ${p.auth}${p.privateKeys.length ? ` (키: ${p.privateKeys.join(', ')})` : ''}\n`)
+        tip.appendText((p.privateKeys.length ? t('Authentication: {0} (keys: {1})', p.auth, p.privateKeys.join(', ')) : t('Authentication: {0}', p.auth)) + '\n')
         if (p.remotePath) {
-            tip.appendText(`원격 경로: ${p.remotePath}\n`)
+            tip.appendText(t('Remote path: {0}', p.remotePath) + '\n')
         }
         if (p.source === 'sshConfig') {
-            tip.appendText('~/.ssh/config에서 가져옴 (읽기 전용)\n')
+            tip.appendText(t('Imported from ~/.ssh/config (read-only)') + '\n')
         }
         if (p.unsupported.length) {
-            tip.appendText(`아직 지원하지 않는 설정: ${p.unsupported.join(', ')}\n`)
+            tip.appendText(t('Settings not supported yet: {0}', p.unsupported.join(', ')) + '\n')
         }
         item.tooltip = tip
         return item

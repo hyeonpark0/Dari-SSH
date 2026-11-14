@@ -174,7 +174,7 @@ describe('jump hosts (CONN-02/03)', () => {
         assert.ok(server.events.includes(`tcpip:127.0.0.1:${server.port}`), 'tunnel opened through the bastion')
         assert.ok(server.events.includes('auth:pw:password'), 'target authenticated through the tunnel')
         assert.ok(messages.some(x => x.includes('[bastion]')), 'bastion messages are relayed')
-        assert.ok(messages.some(x => x.includes(`점프 호스트 bastion 에서 127.0.0.1:${server.port} 로 연결 중`)))
+        assert.ok(messages.some(x => x.includes(`Connecting to 127.0.0.1:${server.port} through jump host bastion`)))
 
         const ch = await conn.openShell({ term: 'xterm', cols: 80, rows: 24 })
         let out = ''
@@ -216,8 +216,8 @@ describe('jump hosts (CONN-02/03)', () => {
         const started = Date.now()
         await assert.rejects(conn.connect(), (e: unknown) => {
             const msg = (e as Error).message
-            assert.match(msg, /blackhole\.invalid:\d+ 로 연결할 수 없습니다/)
-            assert.match(msg, /응답이 없습니다/)
+            assert.match(msg, /cannot connect to blackhole\.invalid:\d+/)
+            assert.match(msg, /no response for/)
             assert.match(msg, /nc -vz/)
             return true
         })
@@ -250,14 +250,14 @@ describe('jump hosts (CONN-02/03)', () => {
         const shown: string[] = []
         conn.onMessage(m => shown.push(m))
         await conn.connect()
-        assert.equal(lines.filter(l => l.includes('인증 성공 (key)')).length, 1, 'logged once')
-        assert.ok(shown.some(m => m.includes('[bastion] 인증 성공 (key)')), 'still shown in the terminal')
+        assert.equal(lines.filter(l => l.includes('Authenticated (key)')).length, 1, 'logged once')
+        assert.ok(shown.some(m => m.includes('[bastion] Authenticated (key)')), 'still shown in the terminal')
         conn.unref()
     })
 
     it('fails clearly when the jump host is unknown', async () => {
         const m = manager([])
-        assert.throws(() => m.acquire(profile('t', { jumpHosts: ['not a host!'] })), /찾을 수 없습니다/)
+        assert.throws(() => m.acquire(profile('t', { jumpHosts: ['not a host!'] })), /not found/)
     })
 })
 
@@ -291,7 +291,7 @@ describe('ProxyCommand (CONN-04)', () => {
 
     it('refuses shell operators', async () => {
         const p = profile('proxied3', { proxyCommand: 'nc %h %p | tee log' })
-        await assert.rejects(manager([p]).acquire(p).connect(), /연산자/)
+        await assert.rejects(manager([p]).acquire(p).connect(), /shell operators/)
     })
 })
 
@@ -342,7 +342,7 @@ describe('port forwarding (FWD-01…05)', () => {
             { type: 'local', bindHost: '127.0.0.1', bindPort: busyPort, targetHost: '127.0.0.1', targetPort: echoPort },
         ])
         await until(() => ui.errors.length === 1, 'error for the busy port')
-        assert.match(ui.errors[0], /이미 다른 프로그램이 사용 중/)
+        assert.match(ui.errors[0], /already in use by another program/)
         const list = conn.forwards.list()
         assert.equal(list.length, 1)
         assert.equal(list[0].fromProfile, true)

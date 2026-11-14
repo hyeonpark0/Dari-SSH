@@ -13,6 +13,7 @@ import { Duplex } from 'stream'
 import { Client, ClientChannel, SFTPWrapper, TcpConnectionDetails, utils as sshUtils } from 'ssh2'
 import { Emitter, Event } from '../core/event'
 import { Logger, stripAnsi } from '../core/log'
+import { t } from '../core/l10n'
 import { CancelledError, errorMessage, isCancelled, TimeoutError, withTimeout } from '../core/util'
 import { describeProfile, expandPath, HostProfile, resolveUsername } from '../config/profile'
 import { passphraseKey, passwordKey, SecretStore } from '../config/secrets'
@@ -149,20 +150,20 @@ const OPEN_FAILURE = { ADMINISTRATIVELY_PROHIBITED: 1, CONNECT_FAILED: 2 } as co
  */
 export function jumpFailureMessage (e: unknown, hopName: string, p: Pick<HostProfile, 'host' | 'port' | 'readyTimeout'>): string {
     const target = `${p.host}:${p.port}`
-    const head = `점프 호스트 ${hopName} 에서 ${target} 로 연결할 수 없습니다`
-    const check = `점프 호스트에서 접속되는지 확인하세요: nc -vz ${p.host} ${p.port}`
+    const head = t('Jump host {0} cannot connect to {1}', hopName, target)
+    const check = t('Check that it is reachable from the jump host: nc -vz {0} {1}', p.host, p.port)
     if (e instanceof TimeoutError) {
-        return `${head}: ${Math.round(p.readyTimeout / 1000)}초 동안 응답이 없습니다.\n` +
-            `점프 호스트에서 이 주소로 가는 연결이 방화벽 등에 막힌 것 같습니다. 주소는 점프 호스트 기준(보통 내부 IP)이어야 합니다. ${check}`
+        return t('{0}: no response for {1} seconds.', head, Math.round(p.readyTimeout / 1000)) + '\n' +
+            t('Connections from the jump host to this address seem to be blocked (e.g. by a firewall). The address must be as seen from the jump host (usually an internal IP). {0}', check)
     }
     const reason = (e as { reason?: unknown })?.reason
     if (reason === OPEN_FAILURE.ADMINISTRATIVELY_PROHIBITED) {
-        return `${head}: 점프 호스트가 포워딩을 거부했습니다.\n` +
-            `점프 호스트 sshd 설정에서 AllowTcpForwarding 이 꺼져 있거나(AllowTcpForwarding no) 이 계정의 포워딩이 제한되어 있습니다.`
+        return t('{0}: the jump host refused to forward the connection.', head) + '\n' +
+            t('AllowTcpForwarding is turned off in the sshd configuration of the jump host (AllowTcpForwarding no), or forwarding is restricted for this account.')
     }
     if (reason === OPEN_FAILURE.CONNECT_FAILED || /refused/i.test(errorMessage(e))) {
         return `${head}: ${errorMessage(e).replace(/^\(SSH\) Channel open failure: /, '')}.\n` +
-            `점프 호스트에서 이 주소·포트에 열린 SSH 서버가 없습니다. 주소는 점프 호스트 기준(보통 내부 IP)이어야 합니다. ${check}`
+            t('No SSH server is listening on this address and port as seen from the jump host. The address must be as seen from the jump host (usually an internal IP). {0}', check)
     }
     return `${head}: ${errorMessage(e)}.\n${check}`
 }
@@ -280,7 +281,7 @@ export class SshConnection {
                 if (this.refCount <= 1) {
                     this.attemptAbort?.abort()
                 }
-                reject(new CancelledError('연결이 취소되었습니다'))
+                reject(new CancelledError(t('Connection cancelled')))
             }
             if (signal.aborted) {
                 onAbort()
@@ -298,18 +299,18 @@ export class SshConnection {
         this.setState('connecting')
         try {
             for (const u of p.unsupported) {
-                this.message(`${WARN} '${u}' 설정은 아직 지원하지 않아 무시합니다`)
+                this.message(`${WARN} ${t('Setting "{0}" is not supported yet and is ignored', u)}`)
             }
 
             let username = resolveUsername(p.user, this.deps.env)
             if (!username) {
                 username = await this.deps.ui.askUsername(p)
                 if (!username) {
-                    throw new CancelledError('사용자 이름 입력이 취소되었습니다')
+                    throw new CancelledError(t('Username entry cancelled'))
                 }
             }
             if (signal.aborted) {
-                throw new CancelledError('연결이 취소되었습니다')
+                throw new CancelledError(t('Connection cancelled'))
             }
             this._username = username
             await this.prepareAuth(username)
@@ -339,7 +340,7 @@ export class SshConnection {
                 sub.dispose()
             }
             const target = `${p.host}:${p.port}`
-            this.message(`점프 호스트 ${via.profile.name} 에서 ${target} 로 연결 중…`)
+            this.message(t('Connecting to {1} through jump host {0}…', via.profile.name, target))
             try {
                 // The hop's sshd connects to the target itself; if packets are dropped it may never answer,
                 // so bound the wait by the profile's connection timeout (and let Ctrl+C cancel it).
@@ -355,19 +356,19 @@ export class SshConnection {
             const command = expandProxyCommandTokens(p.proxyCommand, { host: p.host, port: p.port, user: username })
             const argv = parseProxyCommand(command)
             if (!await this.deps.ui.confirmProxyCommand(p, command)) {
-                throw new CancelledError('ProxyCommand 실행을 취소했습니다')
+                throw new CancelledError(t('ProxyCommand cancelled'))
             }
             this.message(`ProxyCommand: ${command}`)
             this.proxyProcess = await spawnProxyCommand(argv, line => this.message(`[proxy] ${line}`))
             return this.proxyProcess.stream
         }
         if (p.proxy) {
-            this.message(`${p.proxy.type.toUpperCase()} 프록시 ${p.proxy.host}:${p.proxy.port} 경유`)
+            this.message(t('Through {0} proxy {1}:{2}', p.proxy.type.toUpperCase(), p.proxy.host, p.proxy.port))
             try {
                 return await withTimeout(connectViaProxy(p.proxy, p.host, p.port, signal), p.readyTimeout, signal, s => s.destroy())
             } catch (e) {
                 if (e instanceof TimeoutError) {
-                    throw new Error(`프록시 ${p.proxy.host}:${p.proxy.port} 가 ${Math.round(p.readyTimeout / 1000)}초 동안 응답하지 않습니다`, { cause: e })
+                    throw new Error(t('Proxy {0}:{1} has not responded for {2} seconds', p.proxy.host, p.proxy.port, Math.round(p.readyTimeout / 1000)), { cause: e })
                 }
                 throw e
             }
@@ -406,7 +407,7 @@ export class SshConnection {
                     return
                 }
                 signal.addEventListener('abort', () => {
-                    fail(new CancelledError('연결이 취소되었습니다'))
+                    fail(new CancelledError(t('Connection cancelled')))
                     client.end()
                 }, { once: true })
             }
@@ -419,7 +420,7 @@ export class SshConnection {
 
             client.on('ready', () => {
                 settled = true
-                this.message(`인증 성공 (${username})`)
+                this.message(t('Authenticated ({0})', username))
                 void this.settlePendingSecrets()
                 resolve()
             })
@@ -438,9 +439,9 @@ export class SshConnection {
                         // Same as Tabby: a stored password that no longer works is forgotten (DATA-20)
                         void this.deps.secrets.delete(passwordKey(username, p.host, p.port))
                     }
-                    fail(new Error('인증에 실패했습니다 (사용 가능한 인증 방법을 모두 시도했습니다)'))
+                    fail(new Error(t('Authentication failed (all available authentication methods were tried)')))
                 } else if (err.level === 'client-timeout') {
-                    fail(new Error(`연결 시간이 초과되었습니다 (${p.readyTimeout / 1000}초)`))
+                    fail(new Error(t('Connection timed out ({0} seconds)', p.readyTimeout / 1000)))
                 } else {
                     fail(err)
                 }
@@ -451,20 +452,20 @@ export class SshConnection {
             })
 
             client.on('close', () => {
-                fail(new Error('서버가 연결을 닫았습니다'))
+                fail(new Error(t('The server closed the connection')))
                 if (this.client === client) {
                     this.client = undefined
                     this.sftpPromise = undefined
                     this.stopProxyProcess()
                     this.forwards.stopAll()
                     if (this._state === 'connected') {
-                        this.message('연결이 종료되었습니다')
+                        this.message(t('Connection closed'))
                     }
                     this.setState('disconnected')
                 }
             })
 
-            this.message(`${describeProfile({ ...p, user: username })} 에 연결 중…`)
+            this.message(t('Connecting to {0}…', describeProfile({ ...p, user: username })))
             client.connect({
                 host: p.host,
                 port: p.port,
@@ -477,7 +478,7 @@ export class SshConnection {
                 ...this.agentForwardConfig(),
                 hostVerifier: (key: Buffer, verify: (valid: boolean) => void) => {
                     this.verifyHostKey(key).then(verify, (e: unknown) => {
-                        this.hostKeyRejected = `호스트 키 확인 실패: ${errorMessage(e)}`
+                        this.hostKeyRejected = t('Host key verification failed: {0}', errorMessage(e))
                         verify(false)
                     })
                 },
@@ -504,7 +505,7 @@ export class SshConnection {
             try {
                 if (s.remember) {
                     await this.deps.secrets.set(s.offer.secretKey, s.value)
-                    this.message(s.offer.kind === 'password' ? '비밀번호를 OS 키체인에 저장했습니다' : '키 암호를 OS 키체인에 저장했습니다')
+                    this.message(s.offer.kind === 'password' ? t('Password saved in the OS keychain') : t('Key passphrase saved in the OS keychain'))
                 } else if (await this.deps.ui.offerToSave(this.profile, s.offer)) {
                     await this.deps.secrets.set(s.offer.secretKey, s.value)
                     this.deps.logger.info(`${s.offer.kind} saved for ${s.offer.label}`)
@@ -520,7 +521,7 @@ export class SshConnection {
     private async verifyHostKey (blob: Buffer): Promise<boolean> {
         const p = this.profile
         const info = describeHostKey(blob)
-        this.message(`호스트 키: ${info.type} ${info.fingerprint}`)
+        this.message(t('Host key: {0} {1}', info.type, info.fingerprint))
         if (!this.deps.verifyHostKeys()) {
             this.deps.logger.warn('host key verification is disabled (dari.verifyHostKeys = false)')
             return true
@@ -538,19 +539,19 @@ export class SshConnection {
         if (status !== 'unknown') {
             // A changed or revoked key is never accepted from here, whatever the UI returned (CONN-13)
             this.hostKeyRejected = status === 'changed'
-                ? '호스트 키가 known_hosts에 저장된 키와 다릅니다. 연결을 거부했습니다.'
-                : '폐기(revoked)된 호스트 키입니다. 연결을 거부했습니다.'
+                ? t('The host key does not match the key saved in known_hosts. The connection was rejected.')
+                : t('The host key has been revoked. The connection was rejected.')
             return false
         }
         if (decision === 'reject') {
-            this.hostKeyRejected = '호스트 키를 신뢰하지 않아 연결을 취소했습니다'
+            this.hostKeyRejected = t('Connection cancelled because the host key was not trusted')
             return false
         }
         if (decision === 'trust') {
             const where = await this.deps.knownHosts.add(p.host, p.port, info.type, info.base64)
             this.message(where === 'file'
-                ? `호스트 키를 ${this.deps.knownHosts.filePath}에 저장했습니다`
-                : `${WARN} known_hosts 파일에 쓸 수 없어 확장 저장소에 호스트 키를 저장했습니다`)
+                ? t('Host key saved to {0}', this.deps.knownHosts.filePath)
+                : `${WARN} ${t('Cannot write to the known_hosts file; the host key was saved in the extension storage instead')}`)
         }
         return true
     }
@@ -579,10 +580,10 @@ export class SshConnection {
         }
         const agent = this.detectAgent()
         if (!agent) {
-            this.message(`${WARN} 에이전트 포워딩을 켰지만 실행 중인 SSH 에이전트를 찾지 못해 포워딩하지 않습니다`)
+            this.message(`${WARN} ${t('Agent forwarding is enabled, but no running SSH agent was found, so the agent is not forwarded')}`)
             return {}
         }
-        this.message('SSH 에이전트 포워딩 사용')
+        this.message(t('Using SSH agent forwarding'))
         return { agent, agentForward: true }
     }
 
@@ -597,7 +598,7 @@ export class SshConnection {
             if (agent) {
                 methods.push({ type: 'agent', agent })
             } else if (auth === 'agent') {
-                this.message(`${WARN} 에이전트 인증을 선택했지만 실행 중인 SSH 에이전트를 찾지 못했습니다`)
+                this.message(`${WARN} ${t('Agent authentication is selected, but no running SSH agent was found')}`)
             }
         }
 
@@ -653,7 +654,7 @@ export class SshConnection {
                 this.remainingMethods,
                 { partialSuccess, remainingMethods: methodsLeft },
                 sshAuthType,
-                (t): AuthMethod | null => (t === 'keyboard-interactive' ? { type: 'keyboard-interactive' } : null),
+                (type): AuthMethod | null => (type === 'keyboard-interactive' ? { type: 'keyboard-interactive' } : null),
             )
             this.remainingMethods = plan.remainingMethods
             if (plan.allowedMethods.length) {
@@ -683,14 +684,14 @@ export class SshConnection {
                 return { type: 'none', username }
 
             case 'agent':
-                this.message('SSH 에이전트로 인증 시도')
+                this.message(t('Trying the SSH agent'))
                 return { type: 'agent', username, agent: method.agent }
 
             case 'publickey':
                 return this.buildPublicKeyAuth(username, method.path)
 
             case 'saved-password':
-                this.message('저장된 비밀번호 사용')
+                this.message(t('Using the saved password'))
                 this.triedSavedPassword = true
                 return { type: 'password', username, password: method.password }
 
@@ -721,7 +722,7 @@ export class SshConnection {
                         round++
                         // First round: answer password prompts with the stored password, like Tabby
                         if (round === 1 && method.savedPassword !== undefined && prompts.length > 0 && prompts.every(isPasswordPrompt)) {
-                            this.message('저장된 비밀번호로 keyboard-interactive 응답')
+                            this.message(t('Answering keyboard-interactive with the saved password'))
                             this.triedSavedPassword = true
                             finish(prompts.map(() => method.savedPassword!))
                             return
@@ -744,7 +745,7 @@ export class SshConnection {
         try {
             contents = await fsp.readFile(keyPath)
         } catch (e) {
-            this.message(`${WARN} 개인 키를 읽을 수 없습니다: ${keyPath} (${errorMessage(e)})`)
+            this.message(`${WARN} ${t('Cannot read private key: {0} ({1})', keyPath, errorMessage(e))}`)
             return null
         }
 
@@ -752,14 +753,14 @@ export class SshConnection {
         if (!(parsed instanceof Error)) {
             const key = Array.isArray(parsed) ? parsed[0] : parsed
             if (!key.isPrivateKey()) {
-                this.message(`${WARN} ${keyPath} 는 공개 키입니다. 개인 키 파일을 지정하세요`)
+                this.message(`${WARN} ${t('{0} is a public key. Specify a private key file', keyPath)}`)
                 return null
             }
-            this.message(`개인 키로 인증 시도: ${keyPath}`)
+            this.message(t('Trying private key: {0}', keyPath))
             return { type: 'publickey', username, key: contents }
         }
         if (!isEncryptedKeyError(parsed.message)) {
-            this.message(`${ERR} 개인 키 형식을 읽을 수 없습니다: ${keyPath} (${parsed.message})`)
+            this.message(`${ERR} ${t('Unrecognized private key format: {0} ({1})', keyPath, parsed.message)}`)
             return null
         }
 
@@ -769,7 +770,7 @@ export class SshConnection {
         if (stored !== undefined) {
             parsed = sshUtils.parseKey(contents, stored)
             if (!(parsed instanceof Error)) {
-                this.message(`개인 키로 인증 시도: ${keyPath} (저장된 암호)`)
+                this.message(t('Trying private key: {0} (saved passphrase)', keyPath))
                 return { type: 'publickey', username, key: contents, passphrase: stored }
             }
             await this.deps.secrets.delete(secretKey)
@@ -779,7 +780,7 @@ export class SshConnection {
         while (true) {
             const answer = await this.deps.ui.askPassphrase(this.profile, keyPath, retry)
             if (!answer) {
-                this.message(`${WARN} 키 암호 입력을 취소해 ${keyPath} 를 건너뜁니다`)
+                this.message(`${WARN} ${t('Passphrase entry cancelled; skipping {0}', keyPath)}`)
                 return null
             }
             parsed = sshUtils.parseKey(contents, answer.value)
@@ -790,7 +791,7 @@ export class SshConnection {
                 } else if (!this.pendingSecrets.some(s => s.offer.secretKey === secretKey)) {
                     this.pendingSecrets.push({ offer: { kind: 'passphrase', secretKey, label: keyPath }, value: answer.value, remember: false })
                 }
-                this.message(`개인 키로 인증 시도: ${keyPath}`)
+                this.message(t('Trying private key: {0}', keyPath))
                 return { type: 'publickey', username, key: contents, passphrase: answer.value }
             }
             retry = true
@@ -801,7 +802,7 @@ export class SshConnection {
 
     private requireClient (): Client {
         if (!this.client || this._state !== 'connected') {
-            throw new Error('연결되어 있지 않습니다')
+            throw new Error(t('Not connected'))
         }
         return this.client
     }
@@ -811,7 +812,7 @@ export class SshConnection {
         return new Promise((resolve, reject) => {
             client.shell({ term: opts.term, cols: opts.cols, rows: opts.rows, width: 0, height: 0 }, (err, channel) => {
                 if (err) {
-                    reject(new Error(`셸 채널을 열 수 없습니다: ${err.message}`))
+                    reject(new Error(t('Cannot open a shell channel: {0}', err.message)))
                 } else {
                     resolve(channel)
                 }
@@ -833,7 +834,7 @@ export class SshConnection {
             }
             client.exec(command, (err, channel) => {
                 if (err) {
-                    reject(new Error(`명령을 실행할 수 없습니다: ${err.message}`))
+                    reject(new Error(t('Cannot run the command: {0}', err.message)))
                     return
                 }
                 const out: Buffer[] = []
@@ -846,7 +847,7 @@ export class SshConnection {
                     if (!settled) {
                         settled = true
                         channel.close()
-                        reject(new CancelledError('명령 실행을 취소했습니다'))
+                        reject(new CancelledError(t('Command cancelled')))
                     }
                 }
                 opts.signal?.addEventListener('abort', onAbort, { once: true })
@@ -891,7 +892,7 @@ export class SshConnection {
             const promise = new Promise<SFTPWrapper>((resolve, reject) => {
                 client.sftp((err, sftp) => {
                     if (err) {
-                        reject(new Error(`SFTP를 열 수 없습니다 (서버에 SFTP 서브시스템이 없을 수 있습니다): ${err.message}`))
+                        reject(new Error(t('Cannot open SFTP (the server may not have the SFTP subsystem): {0}', err.message)))
                         return
                     }
                     sftp.on('close', () => {

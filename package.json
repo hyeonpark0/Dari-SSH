@@ -1,7 +1,7 @@
 {
   "name": "dari-ssh",
   "displayName": "Dari SSH",
-  "description": "서버 설치 없이 SSH 터미널과 SFTP 원격 파일 편집 (Tabby 기반 설계)",
+  "description": "%description%",
   "version": "0.5.0",
   "publisher": "idevel",
   "license": "MIT",
@@ -27,6 +27,7 @@
     "remote"
   ],
   "main": "./dist/extension.js",
+  "l10n": "./l10n",
   "activationEvents": [
     "onFileSystem:sftp"
   ],
@@ -41,7 +42,7 @@
       "activitybar": [
         {
           "id": "dari",
-          "title": "SSH",
+          "title": "%viewsContainers.dari.title%",
           "icon": "media/ssh.svg"
         }
       ]
@@ -50,7 +51,7 @@
       "dari": [
         {
           "id": "dari.hosts",
-          "name": "호스트",
+          "name": "%views.dari.hosts.name%",
           "icon": "media/ssh.svg",
           "contextualTitle": "SSH"
         }
@@ -59,198 +60,198 @@
     "viewsWelcome": [
       {
         "view": "dari.hosts",
-        "contents": "등록된 SSH 호스트가 없습니다.\n[$(add) 호스트 추가](command:dari.addHost)\n[$(plug) 빠른 연결 (user@host)](command:dari.connect)\n~/.ssh/config 의 호스트는 자동으로 표시됩니다. 서버에는 아무것도 설치하지 않습니다.\n[설정 열기](command:dari.openSettings)"
+        "contents": "%viewsWelcome.hosts%"
       }
     ],
     "commands": [
       {
         "command": "dari.connect",
-        "title": "연결… (터미널 열기)",
+        "title": "%command.connect.title%",
         "category": "SSH",
         "icon": "$(plug)"
       },
       {
         "command": "dari.newTerminal",
-        "title": "터미널 열기",
+        "title": "%command.newTerminal.title%",
         "category": "SSH",
         "icon": "$(terminal)"
       },
       {
         "command": "dari.addHost",
-        "title": "호스트 추가",
+        "title": "%command.addHost.title%",
         "category": "SSH",
         "icon": "$(add)"
       },
       {
         "command": "dari.editHostJson",
-        "title": "settings.json에서 편집",
+        "title": "%command.editHostJson.title%",
         "category": "SSH",
         "icon": "$(edit)"
       },
       {
         "command": "dari.deleteHost",
-        "title": "호스트 삭제",
+        "title": "%command.deleteHost.title%",
         "category": "SSH",
         "icon": "$(trash)"
       },
       {
         "command": "dari.openRemoteFolder",
-        "title": "원격 폴더 열기",
+        "title": "%command.openRemoteFolder.title%",
         "category": "SSH",
         "icon": "$(folder-opened)"
       },
       {
         "command": "dari.openRemoteFile",
-        "title": "원격 파일 열기",
+        "title": "%command.openRemoteFile.title%",
         "category": "SSH",
         "icon": "$(go-to-file)"
       },
       {
         "command": "dari.disconnect",
-        "title": "연결 끊기",
+        "title": "%command.disconnect.title%",
         "category": "SSH",
         "icon": "$(debug-disconnect)"
       },
       {
         "command": "dari.disconnectAll",
-        "title": "모든 연결 끊기",
+        "title": "%command.disconnectAll.title%",
         "category": "SSH",
         "icon": "$(close-all)"
       },
       {
         "command": "dari.setPassword",
-        "title": "비밀번호 저장",
+        "title": "%command.setPassword.title%",
         "category": "SSH",
         "icon": "$(key)"
       },
       {
         "command": "dari.forgetPassword",
-        "title": "저장된 비밀번호 삭제",
+        "title": "%command.forgetPassword.title%",
         "category": "SSH"
       },
       {
         "command": "dari.showLog",
-        "title": "로그 보기",
+        "title": "%command.showLog.title%",
         "category": "SSH",
         "icon": "$(output)"
       },
       {
         "command": "dari.refresh",
-        "title": "호스트 목록 새로고침",
+        "title": "%command.refresh.title%",
         "category": "SSH",
         "icon": "$(refresh)"
       },
       {
         "command": "dari.openSettings",
-        "title": "설정 열기",
+        "title": "%command.openSettings.title%",
         "category": "SSH",
         "icon": "$(gear)"
       },
       {
         "command": "dari.editHost",
-        "title": "호스트 편집…",
+        "title": "%command.editHost.title%",
         "category": "SSH",
         "icon": "$(settings-edit)"
       },
       {
         "command": "dari.copyToMyHosts",
-        "title": "내 호스트로 복사",
+        "title": "%command.copyToMyHosts.title%",
         "category": "SSH",
         "icon": "$(copy)"
       },
       {
         "command": "dari.addForward",
-        "title": "포트 포워딩 추가…",
+        "title": "%command.addForward.title%",
         "category": "SSH",
         "icon": "$(arrow-swap)"
       },
       {
         "command": "dari.startForwards",
-        "title": "포워딩만 연결 (터미널 없이)",
+        "title": "%command.startForwards.title%",
         "category": "SSH",
         "icon": "$(plug)"
       },
       {
         "command": "dari.stopForward",
-        "title": "포워딩 중지",
+        "title": "%command.stopForward.title%",
         "category": "SSH",
         "icon": "$(debug-stop)"
       },
       {
         "command": "dari.openForwardInBrowser",
-        "title": "브라우저에서 열기",
+        "title": "%command.openForwardInBrowser.title%",
         "category": "SSH",
         "icon": "$(link-external)"
       },
       {
         "command": "dari.download",
-        "title": "내 PC로 다운로드…",
+        "title": "%command.download.title%",
         "category": "SSH",
         "icon": "$(cloud-download)"
       },
       {
         "command": "dari.upload",
-        "title": "파일 업로드…",
+        "title": "%command.upload.title%",
         "category": "SSH",
         "icon": "$(cloud-upload)"
       },
       {
         "command": "dari.uploadFolder",
-        "title": "폴더 업로드…",
+        "title": "%command.uploadFolder.title%",
         "category": "SSH",
         "icon": "$(cloud-upload)"
       },
       {
         "command": "dari.chmod",
-        "title": "권한 변경 (chmod)…",
+        "title": "%command.chmod.title%",
         "category": "SSH",
         "icon": "$(lock)"
       },
       {
         "command": "dari.copyRemotePath",
-        "title": "원격 경로 복사",
+        "title": "%command.copyRemotePath.title%",
         "category": "SSH",
         "icon": "$(clippy)"
       },
       {
         "command": "dari.openTerminalHere",
-        "title": "여기서 SSH 터미널 열기",
+        "title": "%command.openTerminalHere.title%",
         "category": "SSH",
         "icon": "$(terminal)"
       },
       {
         "command": "dari.terminalReconnect",
-        "title": "다시 연결",
+        "title": "%command.terminalReconnect.title%",
         "category": "SSH",
         "icon": "$(debug-restart)"
       },
       {
         "command": "dari.terminalCopyCwd",
-        "title": "현재 원격 경로 복사",
+        "title": "%command.terminalCopyCwd.title%",
         "category": "SSH",
         "icon": "$(clippy)"
       },
       {
         "command": "dari.terminalOpenCwd",
-        "title": "현재 원격 경로를 탐색기에 열기",
+        "title": "%command.terminalOpenCwd.title%",
         "category": "SSH",
         "icon": "$(folder-opened)"
       },
       {
         "command": "dari.searchText",
-        "title": "서버에서 텍스트 검색…",
+        "title": "%command.searchText.title%",
         "category": "SFTP",
         "icon": "$(search)"
       },
       {
         "command": "dari.searchFiles",
-        "title": "서버에서 파일 이름 검색…",
+        "title": "%command.searchFiles.title%",
         "category": "SFTP",
         "icon": "$(go-to-file)"
       },
       {
         "command": "dari.showConnections",
-        "title": "연결된 호스트 보기",
+        "title": "%command.showConnections.title%",
         "category": "SSH",
         "icon": "$(remote)"
       }
@@ -516,13 +517,13 @@
       ]
     },
     "configuration": {
-      "title": "Dari SSH",
+      "title": "%config.title%",
       "properties": {
         "dari.hosts": {
           "type": "array",
           "scope": "application",
           "default": [],
-          "markdownDescription": "SSH 호스트 목록. 비밀번호는 여기에 쓰지 마세요 — 접속할 때 입력하면 OS 키체인에 저장됩니다. 보안상 사용자 설정에서만 읽습니다(작업 영역 설정은 무시).",
+          "markdownDescription": "%config.hosts.description%",
           "items": {
             "type": "object",
             "required": [
@@ -533,19 +534,19 @@
             "properties": {
               "id": {
                 "type": "string",
-                "description": "고유 id (자동 생성). sftp://<id>/경로 에 사용됩니다."
+                "description": "%config.hosts.items.id.description%"
               },
               "name": {
                 "type": "string",
-                "description": "표시 이름"
+                "description": "%config.hosts.items.name.description%"
               },
               "group": {
                 "type": "string",
-                "description": "그룹 경로, 예: \"운영/웹\""
+                "description": "%config.hosts.items.group.description%"
               },
               "host": {
                 "type": "string",
-                "description": "서버 주소"
+                "description": "%config.hosts.items.host.description%"
               },
               "port": {
                 "type": "integer",
@@ -555,7 +556,7 @@
               },
               "user": {
                 "type": "string",
-                "description": "사용자 이름. 비우면 접속할 때 묻습니다. $USER 처럼 환경 변수 사용 가능"
+                "description": "%config.hosts.items.user.description%"
               },
               "auth": {
                 "type": "string",
@@ -568,11 +569,11 @@
                 ],
                 "default": "auto",
                 "enumDescriptions": [
-                  "에이전트 → 개인 키 → 비밀번호 순서로 시도",
-                  "비밀번호",
-                  "개인 키",
-                  "SSH 에이전트",
-                  "대화형 (OTP 등)"
+                  "%config.hosts.items.auth.enumDescriptions.auto%",
+                  "%config.hosts.items.auth.enumDescriptions.password%",
+                  "%config.hosts.items.auth.enumDescriptions.publicKey%",
+                  "%config.hosts.items.auth.enumDescriptions.agent%",
+                  "%config.hosts.items.auth.enumDescriptions.keyboardInteractive%"
                 ]
               },
               "privateKeys": {
@@ -580,21 +581,21 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "개인 키 경로. ~, %h(호스트), %r(사용자) 사용 가능. 비우면 ~/.ssh/id_ed25519, id_ecdsa, id_rsa 를 찾습니다"
+                "description": "%config.hosts.items.privateKeys.description%"
               },
               "remotePath": {
                 "type": "string",
-                "description": "터미널 시작 디렉터리이자 \"원격 폴더 열기\" 기본 경로"
+                "description": "%config.hosts.items.remotePath.description%"
               },
               "term": {
                 "type": "string",
                 "default": "xterm-256color",
-                "description": "원격에 알릴 $TERM 값"
+                "description": "%config.hosts.items.term.description%"
               },
               "keepaliveInterval": {
                 "type": "integer",
                 "default": 5000,
-                "description": "keepalive 간격 (ms), 0 = 끔"
+                "description": "%config.hosts.items.keepaliveInterval.description%"
               },
               "keepaliveCountMax": {
                 "type": "integer",
@@ -603,25 +604,25 @@
               "readyTimeout": {
                 "type": "integer",
                 "default": 20000,
-                "description": "연결 시간 제한 (ms)"
+                "description": "%config.hosts.items.readyTimeout.description%"
               },
               "skipBanner": {
                 "type": "boolean",
                 "default": false,
-                "description": "서버 배너(MOTD) 숨기기"
+                "description": "%config.hosts.items.skipBanner.description%"
               },
               "reuseConnection": {
                 "type": "boolean",
                 "default": true,
-                "description": "터미널·파일 탐색이 연결 하나를 같이 사용"
+                "description": "%config.hosts.items.reuseConnection.description%"
               },
               "icon": {
                 "type": "string",
-                "description": "codicon 이름, 예: server, database"
+                "description": "%config.hosts.items.icon.description%"
               },
               "color": {
                 "type": "string",
-                "description": "ThemeColor id, 예: terminal.ansiGreen"
+                "description": "%config.hosts.items.color.description%"
               },
               "jumpHost": {
                 "anyOf": [
@@ -635,15 +636,15 @@
                     }
                   }
                 ],
-                "markdownDescription": "점프 호스트 (OpenSSH `ProxyJump`). 다른 호스트의 이름·id 또는 `user@host:port`. 여러 단계는 `\"a,b\"` 또는 배열 (먼저 접속할 호스트부터)."
+                "markdownDescription": "%config.hosts.items.jumpHost.description%"
               },
               "proxyCommand": {
                 "type": "string",
-                "markdownDescription": "접속 대신 실행할 명령 (OpenSSH `ProxyCommand`). `%h` `%p` `%r` 사용 가능. 셸 연산자(`&&`, `|`)는 쓸 수 없고, 처음 실행할 때 확인을 받습니다."
+                "markdownDescription": "%config.hosts.items.proxyCommand.description%"
               },
               "forwards": {
                 "type": "array",
-                "description": "접속할 때 자동으로 시작할 포트 포워딩",
+                "description": "%config.hosts.items.forwards.description%",
                 "items": {
                   "type": "object",
                   "required": [
@@ -659,25 +660,25 @@
                         "Dynamic"
                       ],
                       "enumDescriptions": [
-                        "내 PC 포트 → 서버에서 대상으로 (-L)",
-                        "서버 포트 → 내 PC에서 대상으로 (-R)",
-                        "내 PC에 SOCKS5 프록시 (-D)"
+                        "%config.hosts.items.forwards.items.type.enumDescriptions.Local%",
+                        "%config.hosts.items.forwards.items.type.enumDescriptions.Remote%",
+                        "%config.hosts.items.forwards.items.type.enumDescriptions.Dynamic%"
                       ]
                     },
                     "host": {
                       "type": "string",
                       "default": "127.0.0.1",
-                      "description": "열 주소 (Local/Dynamic: 내 PC, Remote: 서버). 0.0.0.0 이면 다른 PC에서도 접속 가능"
+                      "description": "%config.hosts.items.forwards.items.host.description%"
                     },
                     "port": {
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 65535,
-                      "description": "열 포트 (0 = 자동)"
+                      "description": "%config.hosts.items.forwards.items.port.description%"
                     },
                     "targetAddress": {
                       "type": "string",
-                      "description": "연결할 대상 주소 (Local: 서버 기준, Remote: 내 PC 기준)"
+                      "description": "%config.hosts.items.forwards.items.targetAddress.description%"
                     },
                     "targetPort": {
                       "type": "integer",
@@ -692,7 +693,7 @@
               },
               "loginScripts": {
                 "type": "array",
-                "markdownDescription": "로그인 스크립트: 출력에 `expect` 가 나오면 `send` 를 입력합니다. `expect` 가 비어 있으면 접속 직후 바로 보냅니다. `\\n`, `\\e` 같은 이스케이프 사용 가능.",
+                "markdownDescription": "%config.hosts.items.loginScripts.description%",
                 "items": {
                   "type": "object",
                   "required": [
@@ -712,7 +713,7 @@
                     "optional": {
                       "type": "boolean",
                       "default": false,
-                      "description": "바로 다음 출력에 없으면 건너뛰기"
+                      "description": "%config.hosts.items.loginScripts.items.optional.description%"
                     }
                   }
                 }
@@ -726,16 +727,16 @@
                   "delete"
                 ],
                 "default": "backspace",
-                "description": "Backspace 키가 보낼 값 (원격에서 ^H 나 ^? 가 찍히면 바꿔 보세요)"
+                "description": "%config.hosts.items.backspace.description%"
               },
               "dynamicTitle": {
                 "type": "boolean",
                 "default": false,
-                "description": "원격 셸이 터미널 탭 제목을 바꾸도록 허용"
+                "description": "%config.hosts.items.dynamicTitle.description%"
               },
               "proxy": {
                 "type": "object",
-                "markdownDescription": "SOCKS5 / HTTP CONNECT 프록시를 거쳐 접속. 호스트 이름은 프록시가 찾습니다. 인증이 필요한 프록시는 아직 지원하지 않습니다.",
+                "markdownDescription": "%config.hosts.items.proxy.description%",
                 "required": [
                   "type",
                   "host"
@@ -755,14 +756,14 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 65535,
-                    "description": "기본: socks5 1080, http 8080"
+                    "description": "%config.hosts.items.proxy.port.description%"
                   }
                 }
               },
               "agentForward": {
                 "type": "boolean",
                 "default": false,
-                "markdownDescription": "내 SSH 에이전트를 서버에 포워딩 (OpenSSH `ForwardAgent`). 서버에서 내 키로 `git pull` 등을 할 수 있습니다. **믿을 수 있는 서버에서만** 켜세요."
+                "markdownDescription": "%config.hosts.items.agentForward.description%"
               },
               "onSessionEnd": {
                 "type": "string",
@@ -774,12 +775,12 @@
                 ],
                 "default": "auto",
                 "enumDescriptions": [
-                  "exit 하면 탭을 닫고, 연결이 끊기면 [Enter] 다시 연결 안내",
-                  "exit 해도 탭을 남겨 둠",
-                  "연결이 끊기면 탭을 닫음",
-                  "연결이 끊기면 자동으로 다시 연결 (1·2·5·10·20초 간격, 최대 5번)"
+                  "%config.hosts.items.onSessionEnd.enumDescriptions.auto%",
+                  "%config.hosts.items.onSessionEnd.enumDescriptions.keep%",
+                  "%config.hosts.items.onSessionEnd.enumDescriptions.close%",
+                  "%config.hosts.items.onSessionEnd.enumDescriptions.reconnect%"
                 ],
-                "description": "터미널 세션이 끝났을 때 동작"
+                "description": "%config.hosts.items.onSessionEnd.description%"
               }
             }
           }
@@ -788,37 +789,37 @@
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "markdownDescription": "접속할 때 `~/.ssh/known_hosts` 로 서버 호스트 키를 확인합니다. 끄면 중간자 공격을 막을 수 없습니다."
+          "markdownDescription": "%config.verifyHostKeys.description%"
         },
         "dari.importSshConfig": {
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "markdownDescription": "`~/.ssh/config` 의 호스트를 목록에 표시합니다 (읽기 전용)."
+          "markdownDescription": "%config.importSshConfig.description%"
         },
         "dari.sshConfigPath": {
           "type": "string",
           "default": "",
           "scope": "application",
-          "markdownDescription": "OpenSSH 설정 파일 경로. 비우면 `~/.ssh/config`."
+          "markdownDescription": "%config.sshConfigPath.description%"
         },
         "dari.agentPath": {
           "type": "string",
           "default": "",
           "scope": "application",
-          "markdownDescription": "SSH 에이전트 소켓/파이프 경로, 또는 `pageant`. 비우면 자동 감지 (Windows OpenSSH 에이전트 파이프, `SSH_AUTH_SOCK`)."
+          "markdownDescription": "%config.agentPath.description%"
         },
         "dari.sftp.watchInterval": {
           "type": "integer",
           "default": 5,
           "minimum": 0,
-          "markdownDescription": "원격 파일 변경 확인 주기(초). 열린 파일과 열린 원격 폴더의 바로 아래 항목을 확인합니다. `0` 이면 끔. 연결되어 있을 때만 확인합니다."
+          "markdownDescription": "%config.sftp.watchInterval.description%"
         },
         "dari.sftp.largeFileWarningMB": {
           "type": "integer",
           "default": 50,
           "minimum": 0,
-          "markdownDescription": "이 크기(MB)보다 큰 원격 파일은 열기 전에 확인합니다. `0` 이면 묻지 않음."
+          "markdownDescription": "%config.sftp.largeFileWarningMB.description%"
         },
         "dari.sftp.cacheSeconds": {
           "type": "integer",
@@ -826,7 +827,7 @@
           "minimum": 0,
           "maximum": 60,
           "scope": "application",
-          "markdownDescription": "탐색기가 같은 폴더·파일 정보를 다시 물을 때 이 시간(초) 동안은 서버에 묻지 않고 기억한 값을 씁니다. 에디터에 열린 파일은 항상 서버에서 확인합니다. `0` 이면 끔."
+          "markdownDescription": "%config.sftp.cacheSeconds.description%"
         },
         "dari.search.exclude": {
           "type": "array",
@@ -838,7 +839,7 @@
             "node_modules"
           ],
           "scope": "application",
-          "markdownDescription": "서버 검색(텍스트·파일 이름)에서 건너뛸 폴더 이름."
+          "markdownDescription": "%config.search.exclude.description%"
         },
         "dari.search.maxResults": {
           "type": "integer",
@@ -846,7 +847,7 @@
           "minimum": 10,
           "maximum": 20000,
           "scope": "application",
-          "markdownDescription": "서버 검색 결과 최대 개수."
+          "markdownDescription": "%config.search.maxResults.description%"
         },
         "dari.recentHostsCount": {
           "type": "integer",
@@ -854,7 +855,7 @@
           "minimum": 0,
           "maximum": 20,
           "scope": "application",
-          "markdownDescription": "호스트 선택 목록 위에 보여 줄 최근 접속 호스트 수. `0` 이면 표시하지 않음."
+          "markdownDescription": "%config.recentHostsCount.description%"
         }
       }
     },
@@ -862,7 +863,7 @@
       "profiles": [
         {
           "id": "dari.terminal",
-          "title": "SSH",
+          "title": "%terminal.profile.title%",
           "icon": "remote"
         }
       ]

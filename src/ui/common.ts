@@ -4,6 +4,7 @@
  */
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
+import { t } from '../core/l10n'
 import { Logger } from '../core/log'
 import { errorMessage, isCancelled } from '../core/util'
 import { AuthMode, describeProfile, HostProfile } from '../config/profile'
@@ -88,12 +89,15 @@ export interface CommandContext {
     holds: ConnectionHolds
 }
 
-export const AUTH_LABELS: Record<AuthMode, { label: string, detail: string }> = {
-    auto: { label: '$(lightbulb) 자동', detail: '에이전트 → 개인 키 → 비밀번호 순서로 시도 (권장)' },
-    password: { label: '$(symbol-key) 비밀번호', detail: '비밀번호만 사용' },
-    publicKey: { label: '$(key) 개인 키', detail: '지정한 개인 키 파일 사용' },
-    agent: { label: '$(person) SSH 에이전트', detail: 'ssh-agent / Windows OpenSSH 에이전트' },
-    keyboardInteractive: { label: '$(keyboard) 대화형 (OTP)', detail: '서버가 묻는 질문에 답하는 방식 (2단계 인증 등)' },
+/** Quick pick labels per auth mode (a function: translations are only available after activation). */
+export function authLabels (): Record<AuthMode, { label: string, detail: string }> {
+    return {
+        auto: { label: t('$(lightbulb) Automatic'), detail: t('Tries agent → private key → password, in that order (recommended)') },
+        password: { label: t('$(symbol-key) Password'), detail: t('Password only') },
+        publicKey: { label: t('$(key) Private key'), detail: t('Uses the specified private key files') },
+        agent: { label: t('$(person) SSH agent'), detail: t('ssh-agent / Windows OpenSSH agent') },
+        keyboardInteractive: { label: t('$(keyboard) Interactive (OTP)'), detail: t('Answers questions asked by the server (two-factor authentication, etc.)') },
+    }
 }
 
 interface HostPick extends vscode.QuickPickItem {
@@ -115,16 +119,16 @@ export async function pickHost (ctx: CommandContext, title: string, opts: { allo
     const rest = hosts.filter(h => !recentIds.includes(h.id))
     const base: HostPick[] = recent.length
         ? [
-            { label: '최근', kind: vscode.QuickPickItemKind.Separator },
+            { label: t('Recent'), kind: vscode.QuickPickItemKind.Separator },
             ...recent.map(toItem),
-            { label: '전체', kind: vscode.QuickPickItemKind.Separator },
+            { label: t('All'), kind: vscode.QuickPickItemKind.Separator },
             ...rest.map(toItem),
         ]
         : rest.map(toItem)
 
     const qp = vscode.window.createQuickPick<HostPick>()
     qp.title = title
-    qp.placeholder = opts.allowQuick ? '호스트를 고르거나 user@host:port 를 입력하세요' : '호스트를 고르세요'
+    qp.placeholder = opts.allowQuick ? t('Pick a host or type user@host:port') : t('Pick a host')
     qp.matchOnDescription = true
     qp.items = base
     if (opts.allowQuick) {
@@ -132,7 +136,7 @@ export async function pickHost (ctx: CommandContext, title: string, opts: { allo
             const target = parseQuickConnect(value)
             const exact = hosts.some(h => describeProfile(h) === value.trim())
             qp.items = target && !exact
-                ? [{ label: `$(plug) 빠른 연결: ${value.trim()}`, description: '저장하지 않고 바로 연결', quick: value.trim(), alwaysShow: true }, ...base]
+                ? [{ label: t('$(plug) Quick connect: {0}', value.trim()), description: t('Connect right away without saving'), quick: value.trim(), alwaysShow: true }, ...base]
                 : base
         })
     }
@@ -181,17 +185,19 @@ export async function hostArg (ctx: CommandContext, arg: unknown, title: string,
     return resolveHost(ctx, arg) ?? pickHost(ctx, title, { allowQuick })
 }
 
-/** Error notification with "다시 시도" (UI-32) and "로그 보기". */
+/** Error notification with "Retry" (UI-32) and "Show log". */
 export function reportError (ctx: CommandContext, what: string, e: unknown, retry?: () => void): void {
     if (isCancelled(e)) {
         return
     }
     ctx.logger.error(`${what}: ${errorMessage(e)}`)
-    const actions = retry ? ['다시 시도', '로그 보기'] : ['로그 보기']
-    void vscode.window.showErrorMessage(`SSH: ${what} — ${errorMessage(e)}`, ...actions).then(pick => {
-        if (pick === '다시 시도') {
+    const retryLabel = t('Retry')
+    const showLog = t('Show log')
+    const actions = retry ? [retryLabel, showLog] : [showLog]
+    void vscode.window.showErrorMessage(t('SSH: {0} — {1}', what, errorMessage(e)), ...actions).then(pick => {
+        if (pick === retryLabel) {
             retry?.()
-        } else if (pick === '로그 보기') {
+        } else if (pick === showLog) {
             ctx.showLog()
         }
     })
@@ -203,7 +209,7 @@ export async function connectWithProgress (conn: SshConnection): Promise<void> {
         return
     }
     await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: `SSH: ${conn.profile.name} 연결 중…`, cancellable: true },
+        { location: vscode.ProgressLocation.Notification, title: t('SSH: Connecting to {0}…', conn.profile.name), cancellable: true },
         (_progress, token) => {
             const abort = new AbortController()
             token.onCancellationRequested(() => abort.abort())
@@ -217,10 +223,10 @@ export async function ensurePersistent (ctx: CommandContext, profile: HostProfil
     if (profile.source !== 'quick') {
         return profile
     }
-    const save = '호스트로 저장'
+    const save = t('Save as host')
     const pick = await vscode.window.showWarningMessage(
-        '빠른 연결 호스트는 창을 다시 로드하면 사라져서, 작업 영역 폴더로 열면 다시 열 수 없습니다.',
-        { modal: true, detail: '호스트 목록에 저장한 뒤 엽니다.' },
+        t('Quick connect hosts disappear when the window reloads, so a workspace folder opened from one cannot be reopened.'),
+        { modal: true, detail: t('The host will be saved to the host list, then opened.') },
         save,
     )
     if (pick !== save) {
@@ -241,10 +247,10 @@ export async function askRemotePath (ctx: CommandContext, profile: HostProfile, 
     const initial = start ?? profile.remotePath ?? await ctx.fs.homeDirectory(profile.id)
     const value = await vscode.window.showInputBox({
         title,
-        prompt: '원격 경로 (절대 경로)',
+        prompt: t('Remote path (absolute)'),
         value: initial,
         ignoreFocusOut: true,
-        validateInput: v => (v.trim().startsWith('/') ? undefined : '/ 로 시작하는 절대 경로를 입력하세요'),
+        validateInput: v => (v.trim().startsWith('/') ? undefined : t('Enter an absolute path starting with /')),
     })
     return value === undefined ? undefined : posixPath.normalize(value.trim())
 }
@@ -254,13 +260,13 @@ export async function addRemoteFolder (ctx: CommandContext, profile: HostProfile
     const uri = sftpUri(profile.id, remote)
     const stat = await ctx.fs.stat(uri)
     if (!(stat.type & vscode.FileType.Directory)) {
-        throw new Error(`${remote} 는 폴더가 아닙니다`)
+        throw new Error(t('{0} is not a folder', remote))
     }
     const folders = vscode.workspace.workspaceFolders ?? []
     if (!folders.some(f => f.uri.toString() === uri.toString())) {
         const ok = vscode.workspace.updateWorkspaceFolders(folders.length, 0, { uri, name: `${profile.name}: ${remote}` })
         if (!ok) {
-            throw new Error('작업 영역에 폴더를 추가하지 못했습니다')
+            throw new Error(t('Could not add the folder to the workspace'))
         }
     }
     void ctx.recent.add(profile.id)

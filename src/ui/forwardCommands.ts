@@ -2,17 +2,20 @@
  * Port forwarding commands (FWD-06…12). Replaces Tabby's SSHPortForwardingModal.
  */
 import * as vscode from 'vscode'
+import { t } from '../core/l10n'
 import { DEFAULT_BIND_HOST, describeForward, ForwardSpec, ForwardType, forwardToSetting } from '../forward/spec'
 import { HostProfile } from '../config/profile'
 import { CommandContext, connectWithProgress, hostArg, parseTarget } from './common'
 import type { Register } from './commands'
 import { ForwardNode } from './hostTree'
 
-const TYPE_PICKS: { label: string, detail: string, type: ForwardType }[] = [
-    { label: '$(arrow-right) Local (-L)', detail: '내 PC의 포트로 접속하면 → 서버에서 대상(예: DB)으로 연결', type: 'local' },
-    { label: '$(arrow-left) Remote (-R)', detail: '서버의 포트로 접속하면 → 내 PC에서 대상(예: 개발 서버)으로 연결', type: 'remote' },
-    { label: '$(globe) Dynamic (-D)', detail: '내 PC에 SOCKS5 프록시를 열어 서버를 거쳐 인터넷/내부망에 접속', type: 'dynamic' },
-]
+function typePicks (): { label: string, detail: string, type: ForwardType }[] {
+    return [
+        { label: '$(arrow-right) Local (-L)', detail: t('Connections to a port on your PC → go from the server to the target (e.g. a database)'), type: 'local' },
+        { label: '$(arrow-left) Remote (-R)', detail: t('Connections to a port on the server → go from your PC to the target (e.g. a dev server)'), type: 'remote' },
+        { label: '$(globe) Dynamic (-D)', detail: t('Opens a SOCKS5 proxy on your PC to reach the internet/internal network through the server'), type: 'dynamic' },
+    ]
+}
 
 function portInput (title: string, prompt: string, value?: string): Thenable<string | undefined> {
     return vscode.window.showInputBox({
@@ -20,20 +23,20 @@ function portInput (title: string, prompt: string, value?: string): Thenable<str
         prompt,
         value,
         ignoreFocusOut: true,
-        validateInput: v => (/^\d+$/.test(v.trim()) && +v <= 65535 ? undefined : '0~65535 숫자 (0 = 빈 포트 자동 선택)'),
+        validateInput: v => (/^\d+$/.test(v.trim()) && +v <= 65535 ? undefined : t('A number from 0 to 65535 (0 = pick a free port automatically)')),
     })
 }
 
 /** Asks for a forward definition (type, ports, target, bind address). */
 export async function askForwardSpec (profile: HostProfile): Promise<ForwardSpec | undefined> {
-    const title = (n: number) => `SSH: ${profile.name} — 포트 포워딩 추가 (${n}/4)`
-    const typePick = await vscode.window.showQuickPick(TYPE_PICKS, { title: title(1), placeHolder: '포워딩 종류', ignoreFocusOut: true })
+    const title = (n: number) => t('SSH: {0} — add port forward ({1}/4)', profile.name, n)
+    const typePick = await vscode.window.showQuickPick(typePicks(), { title: title(1), placeHolder: t('Forward type'), ignoreFocusOut: true })
     if (!typePick) {
         return undefined
     }
     const type = typePick.type
 
-    const bindPortStr = await portInput(title(2), type === 'remote' ? '서버에서 열 포트' : '내 PC에서 열 포트', type === 'dynamic' ? '1080' : undefined)
+    const bindPortStr = await portInput(title(2), type === 'remote' ? t('Port to open on the server') : t('Port to open on your PC'), type === 'dynamic' ? '1080' : undefined)
     if (bindPortStr === undefined) {
         return undefined
     }
@@ -45,28 +48,31 @@ export async function askForwardSpec (profile: HostProfile): Promise<ForwardSpec
         const target = await vscode.window.showInputBox({
             title: title(3),
             prompt: type === 'local'
-                ? '서버 입장에서 연결할 대상 host:port (예: localhost:5432, db.internal:3306)'
-                : '내 PC 입장에서 연결할 대상 host:port (예: localhost:3000)',
+                ? t('Target host:port as seen from the server (e.g. localhost:5432, db.internal:3306)')
+                : t('Target host:port as seen from your PC (e.g. localhost:3000)'),
             ignoreFocusOut: true,
-            validateInput: v => (parseTarget(v) ? undefined : 'host:port 형식으로 입력하세요'),
+            validateInput: v => (parseTarget(v) ? undefined : t('Enter it as host:port')),
         })
         if (target === undefined) {
             return undefined
         }
-        const t = parseTarget(target)!
-        targetHost = t.host
-        targetPort = t.port
+        const tgt = parseTarget(target)!
+        targetHost = tgt.host
+        targetPort = tgt.port
     }
 
-    const where = type === 'remote' ? '서버' : '내 PC'
     const bindPick = await vscode.window.showQuickPick([
-        { label: `$(lock) ${where}에서만 접속 (127.0.0.1)`, detail: '권장', host: DEFAULT_BIND_HOST },
         {
-            label: `$(warning) 모든 네트워크에 공개 (0.0.0.0)`,
-            detail: type === 'remote' ? '다른 PC에서도 서버 포트로 접속 가능 (sshd GatewayPorts 필요)' : '같은 네트워크의 다른 PC도 이 포트로 접속할 수 있습니다',
+            label: type === 'remote' ? t('$(lock) Only from the server (127.0.0.1)') : t('$(lock) Only from your PC (127.0.0.1)'),
+            detail: t('Recommended'),
+            host: DEFAULT_BIND_HOST,
+        },
+        {
+            label: t('$(warning) Open to all networks (0.0.0.0)'),
+            detail: type === 'remote' ? t('Other PCs can also connect to the server port (requires sshd GatewayPorts)') : t('Other PCs on the same network can also connect to this port'),
             host: '0.0.0.0',
         },
-    ], { title: title(4), placeHolder: '누가 이 포트에 접속할 수 있나요?', ignoreFocusOut: true })
+    ], { title: title(4), placeHolder: t('Who can connect to this port?'), ignoreFocusOut: true })
     if (!bindPick) {
         return undefined
     }
@@ -74,7 +80,7 @@ export async function askForwardSpec (profile: HostProfile): Promise<ForwardSpec
 }
 
 async function addForward (ctx: CommandContext, arg: unknown): Promise<void> {
-    const profile = await hostArg(ctx, arg, 'SSH: 포트 포워딩 추가')
+    const profile = await hostArg(ctx, arg, t('SSH: Add port forward'))
     if (!profile) {
         return
     }
@@ -86,16 +92,18 @@ async function addForward (ctx: CommandContext, arg: unknown): Promise<void> {
     await connectWithProgress(conn)
     const started = await conn.forwards.start(spec)
     const label = describeForward(spec, started.actualPort)
-    const actions = profile.source === 'settings' ? ['호스트 설정에 저장'] : []
+    const saveToHost = t('Save to host settings')
+    const openBrowser = t('Open in browser')
+    const actions = profile.source === 'settings' ? [saveToHost] : []
     if (spec.type === 'local') {
-        actions.push('브라우저에서 열기')
+        actions.push(openBrowser)
     }
-    const pick = await vscode.window.showInformationMessage(`SSH ${profile.name}: 포워딩 시작 — ${label}`, ...actions)
-    if (pick === '호스트 설정에 저장') {
+    const pick = await vscode.window.showInformationMessage(t('SSH {0}: forward started — {1}', profile.name, label), ...actions)
+    if (pick === saveToHost) {
         const raw = ctx.store.rawHost(profile.id)
         const existing = Array.isArray(raw?.forwards) ? raw!.forwards as unknown[] : []
         await ctx.store.updateHost(profile.id, { forwards: [...existing, forwardToSetting(spec)] })
-    } else if (pick === '브라우저에서 열기') {
+    } else if (pick === openBrowser) {
         await openInBrowser(started.actualPort ?? spec.bindPort)
     }
 }
@@ -106,13 +114,13 @@ async function openInBrowser (port: number): Promise<void> {
 
 /** Connect just for the host's configured forwards (FWD-08). */
 async function startForwards (ctx: CommandContext, arg: unknown): Promise<void> {
-    const profile = await hostArg(ctx, arg, 'SSH: 포워딩만 연결', false)
+    const profile = await hostArg(ctx, arg, t('SSH: Connect forwards only'), false)
     if (!profile) {
         return
     }
     if (!profile.forwards.length) {
-        const add = '포워딩 추가'
-        const pick = await vscode.window.showInformationMessage(`SSH: ${profile.name} 에는 설정된 포트 포워딩이 없습니다.`, add)
+        const add = t('Add forward')
+        const pick = await vscode.window.showInformationMessage(t('SSH: {0} has no port forwards configured.', profile.name), add)
         if (pick === add) {
             await addForward(ctx, arg)
         }
@@ -138,10 +146,10 @@ async function stopForward (ctx: CommandContext, arg: unknown): Promise<void> {
 
 export function registerForwardCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {
     return [
-        reg('addForward', '포트 포워딩 추가', arg => addForward(ctx, arg)),
-        reg('startForwards', '포워딩 연결', arg => startForwards(ctx, arg)),
-        reg('stopForward', '포워딩 중지', arg => stopForward(ctx, arg)),
-        reg('openForwardInBrowser', '브라우저에서 열기', async arg => {
+        reg('addForward', t('Add port forward'), arg => addForward(ctx, arg)),
+        reg('startForwards', t('Connect forwards'), arg => startForwards(ctx, arg)),
+        reg('stopForward', t('Stop forward'), arg => stopForward(ctx, arg)),
+        reg('openForwardInBrowser', t('Open in browser'), async arg => {
             if (arg instanceof ForwardNode) {
                 await openInBrowser(arg.forward.actualPort ?? arg.forward.spec.bindPort)
             }

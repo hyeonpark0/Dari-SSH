@@ -65,6 +65,17 @@ export async function run (): Promise<void> {
             assert.equal(typeof api.openTerminal, 'function')
         })
 
+        await step(`messages use the display language (${vscode.env.language})`, async () => {
+            // vscode.l10n here resolves against this extension's bundles (the suite runs as its tests)
+            const message = vscode.l10n.t('Connection cancelled')
+            if (process.env.DARI_E2E_LOCALE === 'ko') {
+                assert.equal(vscode.env.language, 'ko')
+                assert.equal(message, '연결이 취소되었습니다')
+            } else {
+                assert.equal(message, 'Connection cancelled')
+            }
+        })
+
         await step('all commands are registered', async () => {
             const commands = await vscode.commands.getCommands(true)
             for (const id of ['connect', 'newTerminal', 'addHost', 'editHostJson', 'deleteHost', 'openRemoteFolder', 'openRemoteFile',

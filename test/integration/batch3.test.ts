@@ -122,7 +122,7 @@ describe('proxy connections (CONN-05/06)', () => {
         const { conn, messages } = connection({ host: 'sshserver.internal', proxy: { type: 'socks5', host: '127.0.0.1', port: socksPort } })
         await conn.connect()
         assert.deepEqual(proxyLog, [`socks:sshserver.internal:${server.port}`])
-        assert.ok(messages.some(m => m.includes(`SOCKS5 프록시 127.0.0.1:${socksPort} 경유`)))
+        assert.ok(messages.some(m => m.includes(`Through SOCKS5 proxy 127.0.0.1:${socksPort}`)))
         const ch = await conn.openShell({ term: 'xterm', cols: 80, rows: 24 })
         let out = ''
         ch.on('data', (d: Buffer) => {
@@ -143,12 +143,12 @@ describe('proxy connections (CONN-05/06)', () => {
 
     it('reports proxy refusals and unreachable proxies clearly', async () => {
         await assert.rejects(connection({ host: 'forbidden', proxy: { type: 'http', host: '127.0.0.1', port: httpPort } }).conn.connect(), /403 Forbidden/)
-        await assert.rejects(connection({ port: 1, proxy: { type: 'socks5', host: '127.0.0.1', port: socksPort } }).conn.connect(), /연결 실패: 연결 거부/)
+        await assert.rejects(connection({ port: 1, proxy: { type: 'socks5', host: '127.0.0.1', port: socksPort } }).conn.connect(), /could not connect to .*: connection refused/)
         const dead = net.createServer()
         await new Promise<void>(r => dead.listen(0, '127.0.0.1', r))
         const deadPort = (dead.address() as net.AddressInfo).port
         await new Promise<void>(r => dead.close(() => r()))
-        await assert.rejects(connection({ proxy: { type: 'socks5', host: '127.0.0.1', port: deadPort } }).conn.connect(), /프록시 127\.0\.0\.1:\d+ 에 연결할 수 없습니다/)
+        await assert.rejects(connection({ proxy: { type: 'socks5', host: '127.0.0.1', port: deadPort } }).conn.connect(), /Cannot connect to socks5 proxy 127\.0\.0\.1:\d+/)
     })
 })
 
@@ -156,7 +156,7 @@ describe('agent forwarding (CONN-34)', () => {
     it('forwards the agent when enabled: the server reaches the local agent through the connection', async () => {
         const { conn, messages } = connection({ agentForward: true }, agentPath)
         await conn.connect()
-        assert.ok(messages.some(m => m.includes('SSH 에이전트 포워딩 사용')))
+        assert.ok(messages.some(m => m.includes('Using SSH agent forwarding')))
         const ch = await conn.openShell({ term: 'xterm', cols: 80, rows: 24 })
         await until(() => server.events.includes('auth-agent-req'), 'agent forwarding requested with the shell')
         await until(() => server.events.includes('agent-reply:PONG'), 'server talked to the local agent')
@@ -179,7 +179,7 @@ describe('agent forwarding (CONN-34)', () => {
     it('warns and connects without forwarding when no agent is running', async () => {
         const { conn, messages } = connection({ agentForward: true }, undefined)
         await conn.connect()
-        assert.ok(messages.some(m => m.includes('에이전트를 찾지 못해 포워딩하지 않습니다')))
+        assert.ok(messages.some(m => m.includes('no running SSH agent was found, so the agent is not forwarded')))
         conn.disconnect()
     })
 })

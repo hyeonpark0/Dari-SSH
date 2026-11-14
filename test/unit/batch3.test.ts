@@ -30,7 +30,7 @@ describe('proxy settings and protocol helpers (CONN-05/06)', () => {
         assert.equal(socks5ReplyLength(Buffer.from([5, 0, 0, 1, 1, 2])), 0)
         assert.equal(socks5ReplyLength(Buffer.from([5, 0, 0, 1, 1, 2, 3, 4, 0, 22])), 10)
         assert.equal(socks5ReplyLength(Buffer.from([5, 0, 0, 3, 2, 0x61, 0x62, 0, 22, 99])), 9)
-        assert.throws(() => socks5ReplyLength(Buffer.from([5, 0, 0, 9, 0])), /형식/)
+        assert.throws(() => socks5ReplyLength(Buffer.from([5, 0, 0, 9, 0])), /Invalid proxy response format/)
     })
 
     it('parses HTTP CONNECT responses', () => {
@@ -39,7 +39,7 @@ describe('proxy settings and protocol helpers (CONN-05/06)', () => {
         assert.equal(ok.status, 200)
         assert.equal(ok.headerLength, 'HTTP/1.1 200 Connection established\r\nX: y\r\n\r\n'.length)
         assert.equal(httpConnectResponse(Buffer.from('HTTP/1.0 407 Proxy Authentication Required\r\n\r\n'))!.status, 407)
-        assert.throws(() => httpConnectResponse(Buffer.from('garbage\r\n\r\n')), /올바르지/)
+        assert.throws(() => httpConnectResponse(Buffer.from('garbage\r\n\r\n')), /Invalid HTTP proxy response/)
     })
 
     it('profile accepts proxy, agentForward, onSessionEnd', () => {
