@@ -1,0 +1,164 @@
+import { describe, it } from 'node:test'
+import * as assert from 'node:assert/strict'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { describeProfile, expandPath, normalizeProfile, resolveUsername } from '../../src/config/profile'
+import { parseQuickConnect } from '../../src/config/quickConnect'
+import { parseSshConfigHosts, sshConfigHostId } from '../../src/config/sshConfigImport'
+import { passphraseKey, passwordKey } from '../../src/config/secrets'
+import { keysToMigrate, MIGRATED_KEYS } from '../../src/config/legacySettings'
+
+describe('parseQuickConnect (TEST-01)', () => {
+    const cases: [string, ReturnType<typeof parseQuickConnect>][] = [
+        ['example.com', { user: undefined, host: 'example.com', port: 22 }],
+        ['root@10.0.0.1', { user: 'root', host: '10.0.0.1', port: 22 }],
+        ['me@host:2222', { user: 'me', host: 'host', port: 2222 }],
+        ['host:2222', { user: undefined, host: 'host', port: 2222 }],
+        ['[::1]:2200', { user: undefined, host: '::1', port: 2200 }],
+        ['u@[fe80::1]', { user: 'u', host: 'fe80::1', port: 22 }],
+        ['::1', { user: undefined, host: '::1', port: 22 }],
+        ['a@b@host', { user: 'a@b', host: 'host', port: 22 }],
+        ['  spaced@host  ', { user: 'spaced', host: 'host', port: 22 }],
+    ]
+    for (const [input, expected] of cases) {
+        it(`parses ${JSON.stringify(input)}`, () => {
+            assert.deepEqual(parseQuickConnect(input), expected)
+        })
+    }
+    for (const bad of ['', 'host:abc', 'host:0', 'host:70000', '[::1', 'user@', 'two words', '[::1]x']) {
+        it(`rejects ${JSON.stringify(bad)}`, () => {
+            assert.equal(parseQuickConnect(bad), null)
+        })
+    }
+})
+
+describe('normalizeProfile (TEST-03)', () => {
+    it('fills defaults', () => {
+        const r = normalizeProfile({ id: 'a', host: ' h ' }, 'settings')
+        assert.deepEqual(r.errors, [])
+        assert.equal(r.profile!.host, 'h')
+        assert.equal(r.profile!.port, 22)
+        assert.equal(r.profile!.auth, 'auto')
+        assert.equal(r.profile!.term, 'xterm-256color')
+        assert.equal(r.profile!.keepaliveInterval, 5000)
+        assert.equal(r.profile!.reuseConnection, true)
+        assert.equal(r.profile!.name, 'h')
+    })
+
+    it('reports invalid entries', () => {
+        assert.match(normalizeProfile({ id: 'a' }, 'settings').errors.join(), /host/)
+        assert.match(normalizeProfile({ id: 'a', host: 'h', port: 0 }, 'settings').errors.join(), /port/)
+        assert.match(normalizeProfile({ id: 'a', host: 'h', auth: 'magic' }, 'settings').errors.join(), /auth/)
+        assert.match(normalizeProfile({ host: 'h' }, 'settings').errors.join(), /id/)
+        assert.ok(normalizeProfile('nope', 'settings').errors.length)
+    })
+
+    it('flags plaintext passwords and not-yet-supported fields', () => {
+        const r = normalizeProfile({ id: 'a', host: 'h', password: 'pw', x11: true, forwards: [] }, 'settings')
+        assert.equal(r.plaintextPassword, 'pw')
+        assert.deepEqual(r.profile!.unsupported, ['x11'])
+    })
+
+    it('builds a default name with user and port', () => {
+        assert.equal(normalizeProfile({ id: 'a', host: 'h', user: 'u', port: 2222 }, 'settings').profile!.name, 'u@h:2222')
+    })
+})
+
+describe('profile helpers', () => {
+    it('expandPath handles ~, %h, %r, %%', () => {
+        const ctx = { home: '/home/me', host: 'srv', user: 'bob' }
+        assert.equal(expandPath('~/.ssh/id_%h_%r', ctx), '/home/me/.ssh/id_srv_bob')
+        assert.equal(expandPath('~', ctx), '/home/me')
+        assert.equal(expandPath('/keys/100%%', ctx), '/keys/100%')
+        assert.equal(expandPath('/abs/key', ctx), '/abs/key')
+    })
+
+    it('resolveUsername reads $VARS', () => {
+        assert.equal(resolveUsername('$MYUSER', { MYUSER: 'alice' }), 'alice')
+        assert.equal(resolveUsername('$MISSING', {}), undefined)
+        assert.equal(resolveUsername('bob', {}), 'bob')
+        assert.equal(resolveUsername(undefined, {}), undefined)
+    })
+
+    it('describeProfile brackets IPv6 and hides port 22', () => {
+        assert.equal(describeProfile({ user: 'u', host: '::1', port: 2222 }), 'u@[::1]:2222')
+        assert.equal(describeProfile({ host: 'h', port: 22 }), 'h')
+    })
+
+    it('secret keys are scoped by user/host/port and key content', () => {
+        assert.equal(passwordKey('u', 'h', 22), 'dari:password:u@h:22')
+        assert.notEqual(passwordKey('u', 'h', 22), passwordKey('u', 'h', 2222))
+        assert.equal(passphraseKey('KEY'), passphraseKey(Buffer.from('KEY')))
+        assert.notEqual(passphraseKey('KEY'), passphraseKey('KEY2'))
+    })
+})
+
+describe('parseSshConfigHosts (TEST-04)', () => {
+    it('maps fields, merges Host * defaults and skips patterns', () => {
+        // OpenSSH: the first value obtained wins, so `Host *` defaults go last
+        const hosts = parseSshConfigHosts([
+            'Host web web2',
+            '  HostName 1.2.3.4',
+            '  User me',
+            '  Port 2200',
+            '  IdentityFile ~/.ssh/a',
+            '  IdentityFile ~/.ssh/b',
+            '  ConnectTimeout 7',
+            'Host bastion',
+            '  ProxyJump other',
+            'Host *.internal',
+            '  User x',
+            'Host *',
+            '  ServerAliveInterval 30',
+            '  User defaultuser',
+        ].join('\n'))
+        assert.deepEqual(hosts.map(h => h.name), ['web', 'web2', 'bastion'])
+        const web = hosts[0]
+        assert.equal(web.host, '1.2.3.4')
+        assert.equal(web.user, 'me')
+        assert.equal(web.port, 2200)
+        assert.deepEqual(web.privateKeys, ['~/.ssh/a', '~/.ssh/b'])
+        assert.equal(web.keepaliveInterval, 30000)
+        assert.equal(web.readyTimeout, 7000)
+        assert.equal(web.source, 'sshConfig')
+        assert.equal(hosts[2].host, 'bastion')
+        assert.equal(hosts[2].user, 'defaultuser')
+        assert.deepEqual(hosts[2].jumpHosts, ['other'])
+    })
+
+    it('never runs `Match exec` commands', () => {
+        const marker = path.join(os.tmpdir(), `dari-matchexec-${process.pid}`)
+        fs.rmSync(marker, { force: true })
+        const cmd = process.platform === 'win32' ? `cmd /c type nul > "${marker}"` : `touch "${marker}"`
+        parseSshConfigHosts(`Match exec "${cmd}"\n  User evil\nHost h\n  HostName h.example\n`)
+        assert.equal(fs.existsSync(marker), false)
+    })
+
+    it('makes URI-safe, distinct ids', () => {
+        const a = sshConfigHostId('My Server')
+        const b = sshConfigHostId('my-server')
+        assert.match(a, /^cfg-[a-z0-9-]+$/)
+        assert.notEqual(a, b)
+        assert.equal(a, sshConfigHostId('My Server'))
+    })
+})
+
+describe('legacy settings migration (sshTool.* → dari.*)', () => {
+    it('copies only keys set under the old prefix and still unset under the new one', () => {
+        const legacy: Record<string, unknown> = { hosts: [{ id: 'a', host: 'h' }], verifyHostKeys: false, agentPath: 'pageant' }
+        const current: Record<string, unknown> = { agentPath: 'pipe' }
+        assert.deepEqual(keysToMigrate(k => legacy[k], k => current[k]), ['hosts', 'verifyHostKeys'])
+    })
+
+    it('does nothing when there are no legacy settings', () => {
+        assert.deepEqual(keysToMigrate(() => undefined, () => undefined), [])
+    })
+
+    it('covers every contributed setting', () => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const pkg = require('../../../package.json') as { contributes: { configuration: { properties: Record<string, unknown> } } }
+        const contributed = Object.keys(pkg.contributes.configuration.properties).map(k => k.replace(/^dari./, '')).sort()
+        assert.deepEqual([...MIGRATED_KEYS].sort(), contributed)
+    })
+})

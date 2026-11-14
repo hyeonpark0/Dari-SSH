@@ -1,0 +1,416 @@
+import { after, before, beforeEach, describe, it } from 'node:test'
+import * as assert from 'node:assert/strict'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { utils } from 'ssh2'
+import { nullLogger } from '../../src/core/log'
+import { CancelledError } from '../../src/core/util'
+import { HostProfile, PROFILE_DEFAULTS } from '../../src/config/profile'
+import { MemorySecretStore, passphraseKey, passwordKey } from '../../src/config/secrets'
+import { ConnectionDeps, ConnectionUi, HostKeyDecision, HostKeyQuestion, PasswordRetry, SaveOffer, SecretAnswer, SshConnection } from '../../src/ssh/connection'
+import { ConnectionManager } from '../../src/ssh/connectionManager'
+import { KnownHostsStore } from '../../src/ssh/knownHosts'
+import { startTestServer, TestServer } from './testServer'
+
+export class FakeUi implements ConnectionUi {
+    calls: string[] = []
+    usernames: (string | undefined)[] = []
+    passwords: (SecretAnswer | undefined)[] = []
+    passphrases: (SecretAnswer | undefined)[] = []
+    kiAnswers: (string[] | undefined)[] = []
+    hostKeyDecision: HostKeyDecision = 'trust'
+    hostKeyQuestions: HostKeyQuestion[] = []
+
+    async askUsername (): Promise<string | undefined> {
+        this.calls.push('username')
+        return this.usernames.shift()
+    }
+
+    async askPassword (_p: HostProfile, user: string, retry: PasswordRetry): Promise<SecretAnswer | undefined> {
+        this.calls.push(`password:${user}:${retry}`)
+        return this.passwords.shift()
+    }
+
+    async askPassphrase (_p: HostProfile, _keyPath: string, retry: boolean): Promise<SecretAnswer | undefined> {
+        this.calls.push(`passphrase:${retry}`)
+        return this.passphrases.shift()
+    }
+
+    async askKeyboardInteractive (_p: HostProfile, _name: string, _instr: string, prompts: { prompt: string }[]): Promise<string[] | undefined> {
+        this.calls.push(`ki:${prompts.map(p => p.prompt).join('|')}`)
+        return this.kiAnswers.shift()
+    }
+
+    async confirmHostKey (_p: HostProfile, q: HostKeyQuestion): Promise<HostKeyDecision> {
+        this.calls.push(`hostkey:${q.status}`)
+        this.hostKeyQuestions.push(q)
+        return this.hostKeyDecision
+    }
+
+    proxyCommands: string[] = []
+    allowProxy = true
+    errors: string[] = []
+
+    async confirmProxyCommand (_p: HostProfile, command: string): Promise<boolean> {
+        this.proxyCommands.push(command)
+        return this.allowProxy
+    }
+
+    showError (message: string): void {
+        this.errors.push(message)
+    }
+
+    offers: SaveOffer[] = []
+    acceptOffers = false
+
+    async offerToSave (_p: HostProfile, offer: SaveOffer): Promise<boolean> {
+        this.offers.push(offer)
+        return this.acceptOffers
+    }
+}
+
+async function until (check: () => boolean | Promise<boolean>, what: string): Promise<void> {
+    for (let i = 0; i < 100; i++) {
+        if (await check()) {
+            return
+        }
+        await new Promise(r => setTimeout(r, 10))
+    }
+    throw new Error(`timed out: ${what}`)
+}
+
+let server: TestServer
+let tmp: string
+
+function profile (over: Partial<HostProfile>): HostProfile {
+    return {
+        ...PROFILE_DEFAULTS,
+        id: 'test',
+        name: 'test',
+        host: '127.0.0.1',
+        port: server.port,
+        privateKeys: [],
+        readyTimeout: 5000,
+        source: 'settings',
+        unsupported: [],
+        ...over,
+    } as HostProfile
+}
+
+function deps (ui: FakeUi, secrets = new MemorySecretStore(), knownHostsFile = path.join(tmp, `known_hosts_${Math.random()}`)): ConnectionDeps {
+    return {
+        ui,
+        secrets,
+        knownHosts: new KnownHostsStore(knownHostsFile),
+        logger: nullLogger,
+        verifyHostKeys: () => true,
+        homedir: path.join(tmp, 'emptyhome'), // no default ~/.ssh keys
+        env: {},
+        platform: 'linux', // skip Windows agent pipe detection on the test machine
+        agentPath: () => undefined,
+    }
+}
+
+async function connect (p: HostProfile, d: ConnectionDeps): Promise<SshConnection> {
+    const c = new SshConnection(p, d)
+    await c.connect()
+    return c
+}
+
+before(async () => {
+    server = await startTestServer()
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-client-'))
+})
+
+after(async () => {
+    await server.close()
+    fs.rmSync(tmp, { recursive: true, force: true })
+})
+
+beforeEach(() => {
+    server.events.length = 0
+})
+
+describe('host key verification', () => {
+    it('asks for an unknown key, stores it on trust, and does not ask again', async () => {
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: false })
+        const khFile = path.join(tmp, 'kh_trust')
+        const d = deps(ui, new MemorySecretStore(), khFile)
+        const c = await connect(profile({ user: 'pw', auth: 'password' }), d)
+        c.disconnect()
+        assert.deepEqual(ui.calls.filter(x => x.startsWith('hostkey')), ['hostkey:unknown'])
+        assert.match(ui.hostKeyQuestions[0].fingerprint, /^SHA256:/)
+        const line = fs.readFileSync(khFile, 'utf8')
+        assert.ok(line.startsWith(`[127.0.0.1]:${server.port} ssh-ed25519 `), line)
+
+        const ui2 = new FakeUi()
+        ui2.passwords.push({ value: 'secret', remember: false })
+        const c2 = await connect(profile({ user: 'pw', auth: 'password' }), deps(ui2, new MemorySecretStore(), khFile))
+        c2.disconnect()
+        assert.equal(ui2.calls.filter(x => x.startsWith('hostkey')).length, 0)
+    })
+
+    it('rejects a changed key even if the UI would trust it', async () => {
+        const khFile = path.join(tmp, 'kh_changed')
+        const other = utils.generateKeyPairSync('ed25519')
+        const otherBlob = (utils.parseKey(other.public) as { getPublicSSH(): Buffer }).getPublicSSH().toString('base64')
+        fs.writeFileSync(khFile, `[127.0.0.1]:${server.port} ssh-ed25519 ${otherBlob}\n`)
+        const ui = new FakeUi()
+        ui.hostKeyDecision = 'trust'
+        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui, new MemorySecretStore(), khFile)), /known_hosts/)
+        assert.deepEqual(ui.calls, ['hostkey:changed'])
+    })
+
+    it('stops when the user rejects an unknown key', async () => {
+        const ui = new FakeUi()
+        ui.hostKeyDecision = 'reject'
+        await assert.rejects(connect(profile({ user: 'pw' }), deps(ui)), /신뢰하지 않아/)
+        assert.equal(server.events.filter(e => e.startsWith('auth:')).length, 0, 'no credentials sent')
+    })
+})
+
+describe('password authentication', () => {
+    it('prompts, remembers, and reuses the saved password next time', async () => {
+        const secrets = new MemorySecretStore()
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: true })
+        const d = deps(ui, secrets)
+        const c = await connect(profile({ user: 'pw', auth: 'password' }), d)
+        c.disconnect()
+        assert.equal(await secrets.get(passwordKey('pw', '127.0.0.1', server.port)), 'secret')
+
+        const ui2 = new FakeUi()
+        const c2 = await connect(profile({ user: 'pw', auth: 'password' }), { ...d, ui: ui2 })
+        c2.disconnect()
+        assert.deepEqual(ui2.calls.filter(x => !x.startsWith('hostkey')), [])
+    })
+
+    it('asks again after a wrong password and forgets a saved password that stopped working', async () => {
+        const secrets = new MemorySecretStore()
+        await secrets.set(passwordKey('pw', '127.0.0.1', server.port), 'stale')
+        const ui = new FakeUi()
+        ui.passwords.push(undefined) // cancel the prompt → nothing left to try
+        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets)), /인증에 실패/)
+        assert.ok(ui.calls.includes('password:pw:saved-failed'), 'prompt says the saved password failed')
+        assert.equal(await secrets.get(passwordKey('pw', '127.0.0.1', server.port)), undefined)
+    })
+
+    it('asks for the user name when the profile has none', async () => {
+        const ui = new FakeUi()
+        ui.usernames.push('pw')
+        ui.passwords.push({ value: 'secret', remember: false })
+        const c = await connect(profile({ user: undefined }), deps(ui))
+        assert.equal(c.username, 'pw')
+        c.disconnect()
+    })
+
+    it('throws CancelledError when the user name prompt is cancelled', async () => {
+        const ui = new FakeUi()
+        ui.usernames.push(undefined)
+        await assert.rejects(connect(profile({ user: undefined }), deps(ui)), (e: unknown) => e instanceof CancelledError)
+    })
+})
+
+describe('saving typed secrets', () => {
+    const pwKey = () => passwordKey('pw', '127.0.0.1', server.port)
+
+    it('offers to save a typed password after login and saves it when accepted', async () => {
+        const secrets = new MemorySecretStore()
+        const ui = new FakeUi()
+        ui.acceptOffers = true
+        ui.passwords.push({ value: 'secret', remember: false })
+        const c = await connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets))
+        c.disconnect()
+        await until(async () => (await secrets.get(pwKey())) === 'secret', 'password saved')
+        assert.equal(ui.offers.length, 1)
+        assert.equal(ui.offers[0].kind, 'password')
+        assert.equal(ui.offers[0].secretKey, pwKey())
+        assert.equal(ui.offers[0].label, `pw@127.0.0.1:${server.port}`)
+    })
+
+    it('does not save when the offer is declined', async () => {
+        const secrets = new MemorySecretStore()
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: false })
+        const c = await connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets))
+        c.disconnect()
+        await until(() => ui.offers.length === 1, 'offer shown')
+        assert.equal(await secrets.get(pwKey()), undefined)
+    })
+
+    it('does not offer when the save toggle was on (saved directly)', async () => {
+        const secrets = new MemorySecretStore()
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: true })
+        const c = await connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets))
+        c.disconnect()
+        await until(async () => (await secrets.get(pwKey())) === 'secret', 'password saved')
+        assert.equal(ui.offers.length, 0)
+    })
+
+    it('lets the user retype a wrong password and saves only the one that worked', async () => {
+        const secrets = new MemorySecretStore()
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'typo', remember: true }, { value: 'secret', remember: true })
+        const c = await connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets))
+        c.disconnect()
+        assert.deepEqual(ui.calls.filter(x => x.startsWith('password')), ['password:pw:undefined', 'password:pw:wrong'])
+        await until(async () => (await secrets.get(pwKey())) === 'secret', 'right password saved')
+    })
+
+    it('gives up after three wrong passwords and saves nothing', async () => {
+        const secrets = new MemorySecretStore()
+        const ui = new FakeUi()
+        ui.acceptOffers = true
+        ui.passwords.push({ value: 'a', remember: true }, { value: 'b', remember: true }, { value: 'c', remember: true }, { value: 'secret', remember: true })
+        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets)), /인증에 실패/)
+        assert.equal(ui.calls.filter(x => x.startsWith('password')).length, 3)
+        assert.equal(await secrets.get(pwKey()), undefined)
+        assert.equal(ui.offers.length, 0)
+    })
+
+    it('offers to save a typed key passphrase after login', async () => {
+        const keyFile = path.join(tmp, 'id_enc_offer')
+        fs.writeFileSync(keyFile, server.encryptedClientKey.private)
+        const secrets = new MemorySecretStore()
+        const ui = new FakeUi()
+        ui.acceptOffers = true
+        ui.passphrases.push({ value: 'keypass', remember: false })
+        const c = await connect(profile({ user: 'key', privateKeys: [keyFile] }), deps(ui, secrets))
+        c.disconnect()
+        const key = passphraseKey(fs.readFileSync(keyFile))
+        await until(async () => (await secrets.get(key)) === 'keypass', 'passphrase saved')
+        assert.deepEqual(ui.offers.map(o => [o.kind, o.label]), [['passphrase', keyFile]])
+    })
+})
+
+describe('public key authentication', () => {
+    it('uses an unencrypted key without prompting', async () => {
+        const keyFile = path.join(tmp, 'id_plain')
+        fs.writeFileSync(keyFile, server.clientKey.private)
+        const ui = new FakeUi()
+        const c = await connect(profile({ user: 'key', privateKeys: [keyFile] }), deps(ui))
+        c.disconnect()
+        assert.deepEqual(ui.calls.filter(x => !x.startsWith('hostkey')), [])
+    })
+
+    it('expands ~ in key paths', async () => {
+        const home = path.join(tmp, 'home_tilde')
+        fs.mkdirSync(path.join(home, '.ssh'), { recursive: true })
+        fs.writeFileSync(path.join(home, '.ssh', 'mykey'), server.clientKey.private)
+        const ui = new FakeUi()
+        const c = await connect(profile({ user: 'key', privateKeys: ['~/.ssh/mykey'] }), { ...deps(ui), homedir: home })
+        c.disconnect()
+    })
+
+    it('finds default keys in ~/.ssh when none are configured', async () => {
+        const home = path.join(tmp, 'home_default')
+        fs.mkdirSync(path.join(home, '.ssh'), { recursive: true })
+        fs.writeFileSync(path.join(home, '.ssh', 'id_ed25519'), server.clientKey.private)
+        const c = await connect(profile({ user: 'key' }), { ...deps(new FakeUi()), homedir: home })
+        c.disconnect()
+    })
+
+    it('asks for a passphrase until it is right, then remembers it', async () => {
+        const keyFile = path.join(tmp, 'id_enc')
+        fs.writeFileSync(keyFile, server.encryptedClientKey.private)
+        const secrets = new MemorySecretStore()
+        const ui = new FakeUi()
+        ui.passphrases.push({ value: 'wrong', remember: true }, { value: 'keypass', remember: true })
+        const d = deps(ui, secrets)
+        const c = await connect(profile({ user: 'key', privateKeys: [keyFile] }), d)
+        c.disconnect()
+        assert.deepEqual(ui.calls.filter(x => x.startsWith('passphrase')), ['passphrase:false', 'passphrase:true'])
+        assert.equal(await secrets.get(passphraseKey(fs.readFileSync(keyFile))), 'keypass')
+
+        const ui2 = new FakeUi()
+        const c2 = await connect(profile({ user: 'key', privateKeys: [keyFile] }), { ...d, ui: ui2 })
+        c2.disconnect()
+        assert.equal(ui2.calls.filter(x => x.startsWith('passphrase')).length, 0)
+    })
+
+    it('skips a .pub file listed as a private key and falls through to the next method', async () => {
+        const pubFile = path.join(tmp, 'id_plain.pub')
+        fs.writeFileSync(pubFile, server.clientKey.public)
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: false })
+        const c = await connect(profile({ user: 'pw', privateKeys: [pubFile] }), deps(ui))
+        c.disconnect()
+    })
+})
+
+describe('keyboard-interactive', () => {
+    it('shows the server prompts and sends the answers', async () => {
+        const ui = new FakeUi()
+        ui.kiAnswers.push(['123456'])
+        const c = await connect(profile({ user: 'ki' }), deps(ui))
+        c.disconnect()
+        assert.ok(ui.calls.includes('ki:Verification code: '))
+    })
+
+    it('handles two-factor (publickey, then keyboard-interactive)', async () => {
+        const keyFile = path.join(tmp, 'id_2fa')
+        fs.writeFileSync(keyFile, server.clientKey.private)
+        const ui = new FakeUi()
+        ui.kiAnswers.push(['123456'])
+        const c = await connect(profile({ user: 'twofa', privateKeys: [keyFile] }), deps(ui))
+        c.disconnect()
+        const auth = server.events.filter(e => e.startsWith('auth:twofa'))
+        assert.ok(auth.includes('auth:twofa:publickey'))
+        assert.ok(auth.includes('auth:twofa:keyboard-interactive'))
+    })
+})
+
+describe('connection sharing', () => {
+    it('concurrent connect() calls share one attempt', async () => {
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: false })
+        const c = new SshConnection(profile({ user: 'pw', auth: 'password' }), deps(ui))
+        await Promise.all([c.connect(), c.connect(), c.connect()])
+        assert.equal(ui.calls.filter(x => x.startsWith('password')).length, 1)
+        assert.equal(ui.calls.filter(x => x.startsWith('hostkey')).length, 1)
+        c.disconnect()
+    })
+
+    it('manager reuses a connection and closes it when the last reference is released', async () => {
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: false })
+        const { logger: _l, ...rest } = deps(ui)
+        const manager = new ConnectionManager(rest, nullLogger)
+        const p = profile({ user: 'pw', auth: 'password' })
+        const a = manager.acquire(p)
+        const b = manager.acquire(p)
+        assert.equal(a, b)
+        await a.connect()
+        assert.equal(manager.isConnected(p.id), true)
+        a.unref()
+        assert.equal(a.state, 'connected')
+        b.unref()
+        assert.equal(a.state, 'disconnected')
+        assert.equal(manager.get(p.id), undefined)
+    })
+})
+
+describe('shell channel', () => {
+    it('requests a PTY with the profile term and size, relays data and window changes', async () => {
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: false })
+        const c = await connect(profile({ user: 'pw', auth: 'password' }), deps(ui))
+        const ch = await c.openShell({ term: 'xterm-256color', cols: 120, rows: 40 })
+        let out = ''
+        ch.on('data', (d: Buffer) => {
+            out += d.toString('utf8')
+        })
+        ch.setWindow(30, 100, 0, 0)
+        ch.write('한글 ok\r')
+        const closed = new Promise<void>(resolve => ch.on('close', () => resolve()))
+        ch.write('exit\r')
+        await closed
+        assert.match(out, /TERM=xterm-256color SIZE=120x40/)
+        assert.match(out, /echo:한글 ok/)
+        assert.ok(server.events.includes('window:100x30'))
+        c.disconnect()
+    })
+})
