@@ -1,0 +1,12 @@
+
+# <type>(<scope>)!: <subject>          ← max 72 chars, imperative, lowercase, no period
+#
+# Explain WHAT changed and WHY (not how). Wrap at 72 characters.
+#
+# BREAKING CHANGE: <what breaks and how to migrate>
+# Refs: #<issue>
+#
+# type : feat fix perf refactor docs test build ci chore style revert
+# scope: core config ssh auth transport forward terminal sftp ui
+#        e2e docker deps release repo   (optional, comma-separated)
+# Use with: git config commit.template .gitmessage
