@@ -1,5 +1,7 @@
 # Dari SSH (VS Code 확장)
 
+[English](README.md)
+
 **서버에 아무것도 설치하지 않고** SSH 터미널과 원격 파일 편집을 VS Code 안에서 사용합니다.
 [Tabby](https://github.com/Eugeny/tabby)의 SSH 기능 설계를 참고해 만들었습니다.
 
@@ -151,6 +153,10 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
 - 웹 VS Code(vscode.dev)에서는 동작하지 않습니다(TCP 연결 불가).
 - 아직 지원하지 않음: X11 포워딩, 인증이 필요한 프록시. 해당 설정이 있으면 접속할 때 경고를 표시합니다.
 - `~/.ssh/config` 는 `Include` 까지 읽지만 `Match` 블록 조건은 일부만 반영됩니다.
+
+## 언어
+
+UI는 VS Code 표시 언어를 따릅니다. 한국어로 쓰려면 "Korean Language Pack for Visual Studio Code"를 설치한 뒤 "Configure Display Language"에서 한국어를 선택하세요.
 
 ## 개발
 

@@ -1,0 +1,176 @@
+# Dari SSH
+
+[한국어](README.ko.md)
+
+SSH terminals and remote file editing inside VS Code, **with nothing to install on the server**.
+The SSH feature design is based on [Tabby](https://github.com/Eugeny/tabby).
+
+- SSH terminal: the regular VS Code terminal (Unicode input, resizing, multiple terminals over one connection)
+- Remote file editing: open a remote folder in the Explorer via `sftp://` and edit and save files in the VS Code editor
+- Host management: your hosts and `~/.ssh/config` hosts in the sidebar
+- Authentication: password / private key (with passphrase) / SSH agent / keyboard-interactive (OTP, two-factor authentication)
+- Jump hosts (ProxyJump, multiple hops) / ProxyCommand / SOCKS5 and HTTP proxies
+- Agent forwarding, optional automatic reconnect on disconnect
+- Port forwarding: Local (-L) / Remote (-R) / Dynamic SOCKS5 (-D), with status in the sidebar
+- Explorer context menu: download / upload / change permissions / copy remote path / open a terminal here
+- Files changed on the server are detected and reloaded in the editor; files you cannot write to open read-only
+- Search directly on the server: text (`grep`) / file names (`find`) — fast, because no files are downloaded
+- Connected hosts shown in the status bar
+- Passwords and key passphrases are stored in the OS keychain (VS Code SecretStorage); host keys are verified against `~/.ssh/known_hosts`
+
+Unlike Remote-SSH, no VS Code Server is installed on the server. All the server needs is SSH and SFTP (included with OpenSSH by default).
+
+## Quick Start
+
+1. Click the **SSH** icon in the Activity Bar on the left.
+2. Use **+ (Add Host)** to enter the address, user, port and authentication method. Or use **Quick Connect** to type `user@host:port` directly.
+3. Buttons next to each host:
+   - **Open Terminal**: SSH terminal
+   - **Open Remote Folder**: adds a server folder to the Explorer → open files to edit and save them
+4. The first time you connect to a server, a dialog asks you to confirm its host key fingerprint. Click **Trust and save** to record it in `~/.ssh/known_hosts`.
+
+### Saving passwords
+
+- Below the password box you will see `☐ Save password`. Click the **○ button at the top right** of the box to switch it to `☑ Save password`; after a successful login the password is stored in the OS keychain and you are not asked again.
+- If you log in without turning it on, a notification at the bottom right asks **"save the password for …? [Save] [Don't save]"**. If you choose "Don't save", you are not asked again for that host (you can still save it later: right-click the host → "Save Password").
+- If you mistype the password, you can retry up to 3 times. Only a password that actually logged in successfully is saved.
+- Passphrases for encrypted private keys are saved the same way.
+
+## Settings example (`settings.json`)
+
+```jsonc
+{
+  "dari.hosts": [
+    {
+      "id": "6f1c2a4e-…",            // generated automatically (used in sftp://<id>/path)
+      "name": "web-1",
+      "group": "Prod/Web",            // sidebar folder
+      "host": "10.0.0.11",
+      "port": 22,
+      "user": "deploy",              // if empty, you are asked when connecting; environment variables such as "$USER" work
+      "auth": "publicKey",           // auto | password | publicKey | agent | keyboardInteractive
+      "privateKeys": ["~/.ssh/id_ed25519"],
+      "remotePath": "/var/www",      // terminal start directory and default path for "Open Remote Folder"
+      "icon": "server",              // codicon name
+      "color": "terminal.ansiGreen"
+    }
+  ],
+  "dari.verifyHostKeys": true,
+  "dari.importSshConfig": true
+}
+```
+
+- **Do not put passwords in `settings.json`.** If a `password` entry is present, you are prompted to move it to the OS keychain.
+- For security, this extension reads its settings **from user settings only**. Values in a project's `.vscode/settings.json` are ignored.
+- When `auth` is `auto` (the default), methods are tried in the same order as Tabby: SSH agent → private key → saved password → keyboard-interactive → password prompt.
+- If `privateKeys` is empty, `~/.ssh/id_ed25519`, `id_ecdsa` and `id_rsa` are looked up and used.
+
+## Jump hosts / ProxyCommand
+
+```jsonc
+{ "name": "bastion", "host": "bastion.example.com", "user": "admin", "id": "…" },
+{ "name": "db-server", "host": "10.0.0.20", "user": "deploy", "jumpHost": "bastion", "id": "…" }
+```
+
+- Set `jumpHost` to the **name or id** of another host, or to `user@host:port`. For multiple hops use `"a,b"` (the first host to connect to comes first).
+- `ProxyJump` and `ProxyCommand` in `~/.ssh/config` are used as well.
+- Several servers behind the same jump host share a single connection to that jump host.
+- Proxy: `"proxy": { "type": "socks5", "host": "127.0.0.1", "port": 1080 }` or `"type": "http"`. Host names are resolved by the proxy, so internal names work too.
+- `proxyCommand` runs a program on this machine, so **you are asked to confirm the first time it runs**. Shell operators (`&&`, `|`) are not allowed.
+
+## Port forwarding
+
+Right-click a host → **Add Port Forward…**, choose the type, port and target, and the forward starts right away; its status (number of connections) is shown under the host. Choose "Save to host settings" to start it automatically on the next connection.
+
+| Type | Meaning | Example |
+|---|---|---|
+| Local (-L) | Connect to a port on your PC → goes from the server to the target | Your PC `localhost:15432` → `db:5432` on the server side |
+| Remote (-R) | Connect to a port on the server → goes from your PC to the target | Server `localhost:8080` → your PC `localhost:3000` |
+| Dynamic (-D) | SOCKS5 proxy on your PC | Set your browser proxy to `127.0.0.1:1080` |
+
+```jsonc
+"forwards": [
+  { "type": "Local", "port": 15432, "targetAddress": "db.internal", "targetPort": 5432, "description": "Postgres" },
+  { "type": "Dynamic", "port": 1080 }
+]
+```
+
+- By default, forwards listen on `127.0.0.1` only, so only this machine can connect. To expose a forward to other machines, use `"host": "0.0.0.0"` (a warning is shown).
+- To use forwarding without a terminal, right-click the host → **Start Forwards Only (No Terminal)**.
+
+## Terminal
+
+- Right-click a terminal tab: **Reconnect**, **Open Current Remote Path in Explorer**, **Copy Current Remote Path**
+- Choose **SSH** from the menu next to `+` in the terminal panel to pick a host and open it right away.
+- Login scripts: automatically type input when a given string appears in the output (e.g. a password after `sudo su -`)
+  ```jsonc
+  "loginScripts": [ { "expect": "$ ", "send": "sudo -i" }, { "expect": "password for", "send": "…" } ]
+  ```
+- When the connection ends (`onSessionEnd`): `auto` (default) / `keep` / `close` / `reconnect` (reconnects automatically after 1, 2, 5, 10 and 20 seconds when the connection drops)
+- Agent forwarding (`agentForward: true`, or `ForwardAgent yes` in `~/.ssh/config`): lets the server use your keys. Enable it only for servers you trust.
+- If Backspace shows up as `^H` / `^?` on the remote host, edit the host and change **Backspace key**.
+- **Current path tracking**: if the remote shell reports its current directory via OSC 7, the "current remote path" commands follow it. Example for bash:
+  ```bash
+  PROMPT_COMMAND='printf "\033]7;file://%s%s\007" "$HOSTNAME" "$PWD"'
+  ```
+
+## Search on the server
+
+In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).
+
+- These run `find` and `grep` on the server, so unlike VS Code search (Ctrl+Shift+F) files are not downloaded one by one. Nothing needs to be installed on the server (GNU, BSD and BusyBox all work).
+- Text: type it as is for plain text, or wrap it in `/regex/` for a regular expression. If it contains any uppercase letter, the search is case-sensitive.
+- File names: `config` → files whose name contains config; wildcards such as `*.log` also work.
+- Picking a result opens the file at that line. `.git` and `node_modules` are skipped (setting `dari.search.exclude`). Files larger than 10 MB and binary files are excluded from text search.
+- Not available for SFTP-only accounts (servers that block command execution).
+
+## Commands (`SSH:` in the Command Palette)
+
+| Command | Description |
+|---|---|
+| Connect… (Open Terminal) | Pick a host or type `user@host:port` |
+| Open Remote Folder / Open Remote File | Open in the Explorer or editor via `sftp://` |
+| Add Host / Edit Host… / Edit in settings.json / Delete Host | Host management |
+| Copy to My Hosts | Turn a `~/.ssh/config` host into an editable host of your own |
+| Add Port Forward… / Start Forwards Only (No Terminal) | Port forwarding |
+| Disconnect / Disconnect All / Show Connected Hosts | You can also click the host name in the status bar |
+| Search Text on Server… / Search File Names on Server… (`SFTP:`) | `grep` / `find` on the server |
+| Save Password / Delete Saved Password | OS keychain |
+| Show Log | Output panel "Dari SSH" |
+
+## Limitations
+
+These follow from installing nothing on the server.
+
+- The **Source Control (Git) view** does not recognize remote repositories. Use `git` in the terminal.
+- **Language features** (IntelliSense, Go to Definition, etc.) are limited, because most language extensions support local files only. Editor features such as syntax highlighting, find/replace and multi-cursor work as usual.
+- **Searching a whole folder (Ctrl+Shift+F)** is slow, because each file has to be fetched over SFTP. Use **Search Text on Server…** instead.
+- To keep the Explorer responsive, folder listings are cached for 3 seconds (`dari.sftp.cacheSeconds`). Files open in an editor are always checked against the server.
+- File features are not available on servers without SFTP (some Dropbear-based devices). The terminal still works.
+- Server-side change detection periodically (every 5 seconds by default) checks only open files and the **direct children** of open remote folders. Changes in subfolders appear when you refresh the Explorer.
+- Reloading the window closes SSH terminals (remote folders reconnect automatically when reopened).
+- Quick Connect hosts disappear from the list when the window is reloaded.
+- Does not work in VS Code for the Web (vscode.dev), which cannot open TCP connections.
+- Not supported yet: X11 forwarding, proxies that require authentication. A warning is shown when connecting if such settings are present.
+- `~/.ssh/config` is read including `Include` directives, but `Match` block conditions are only partially applied.
+
+## Language
+
+The UI follows VS Code's display language. English and Korean are included. To use Korean, install the "Korean Language Pack for Visual Studio Code" and select Korean with the "Configure Display Language" command.
+
+## Development
+
+```bash
+npm install
+npm run build        # dist/extension.js
+npm test             # unit + integration tests (built-in SSH/SFTP test server, no Docker needed)
+npm run test:e2e     # E2E tests that launch the extension in an installed VS Code
+npm run package      # create a .vsix
+```
+
+Commit messages follow the [Conventional Commits](https://www.conventionalcommits.org/) format, in English. Run `npm run hooks:install` once to enable the commit check hook. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full rules.
+
+Design documents (Korean): [Tabby code analysis](docs/tabby-analysis.md) · [Settings mapping](docs/settings-mapping.md) · [Development backlog](docs/development-backlog.md) · [Manual test checklist](docs/manual-test-checklist.md)
+
+Open this folder in VS Code and press F5 (Run Extension) to launch a development window.
+No telemetry is collected.
