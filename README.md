@@ -1,0 +1,156 @@
+# Dari SSH (VS Code 확장)
+
+**서버에 아무것도 설치하지 않고** SSH 터미널과 원격 파일 편집을 VS Code 안에서 사용합니다.
+[Tabby](https://github.com/Eugeny/tabby)의 SSH 기능 설계를 참고해 만들었습니다.
+
+- SSH 터미널: VS Code 터미널 그대로 (한글, 창 크기 변경, 같은 연결로 터미널 여러 개)
+- 원격 파일 편집: `sftp://` 로 원격 폴더를 탐색기에 열고 VS Code 에디터로 수정·저장
+- 호스트 관리: 사이드바에 내 호스트 + `~/.ssh/config` 호스트 표시
+- 인증: 비밀번호 / 개인 키(암호 포함) / SSH 에이전트 / 대화형(OTP, 2단계 인증)
+- 점프 호스트(ProxyJump, 여러 단계) / ProxyCommand / SOCKS5·HTTP 프록시
+- 에이전트 포워딩, 끊기면 자동 다시 연결(선택)
+- 포트 포워딩: Local(-L) / Remote(-R) / Dynamic SOCKS5(-D), 사이드바에서 상태 확인
+- 탐색기 우클릭: 다운로드 / 업로드 / 권한 변경 / 원격 경로 복사 / 여기서 터미널 열기
+- 서버에서 바뀐 파일을 자동 감지해 에디터에 반영
+- 비밀번호·키 암호는 OS 키체인(VS Code SecretStorage)에 저장, 호스트 키는 `~/.ssh/known_hosts` 로 확인
+
+Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서버에 필요한 것은 SSH와 SFTP(OpenSSH 기본 포함)뿐입니다.
+
+## 빠른 시작
+
+1. 왼쪽 Activity Bar의 **SSH** 아이콘을 누릅니다.
+2. **+ (호스트 추가)** 로 주소·사용자·포트·인증 방식을 입력합니다. 또는 **빠른 연결**에서 `user@host:port` 를 바로 입력합니다.
+3. 호스트 옆 버튼
+   - **터미널 열기**: SSH 터미널
+   - **원격 폴더 열기**: 서버 폴더를 탐색기에 추가 → 파일을 열어 편집·저장
+4. 처음 접속하는 서버는 호스트 키 지문을 확인하는 창이 뜹니다. **신뢰하고 저장**을 누르면 `~/.ssh/known_hosts` 에 기록됩니다.
+
+### 비밀번호 저장
+
+- 비밀번호 입력창 아래에 `☐ 비밀번호 저장` 이 보입니다. 입력창 **오른쪽 위 ○ 버튼**을 누르면 `☑ 비밀번호 저장` 으로 바뀌고, 로그인에 성공하면 OS 키체인에 저장되어 다음부터 묻지 않습니다.
+- 켜지 않고 로그인하면 오른쪽 아래에 **"비밀번호를 저장할까요? [저장] [저장 안 함]"** 알림이 뜹니다. "저장 안 함"을 누르면 그 호스트는 다시 묻지 않습니다 (나중에 호스트 우클릭 → "비밀번호 저장"으로 저장 가능).
+- 비밀번호를 틀리면 3번까지 다시 입력할 수 있습니다. 실제로 로그인에 성공한 비밀번호만 저장됩니다.
+- 암호가 걸린 개인 키의 암호도 같은 방식으로 저장합니다.
+
+## 설정 예시 (`settings.json`)
+
+```jsonc
+{
+  "dari.hosts": [
+    {
+      "id": "6f1c2a4e-…",            // 자동 생성 (sftp://<id>/경로 에 사용)
+      "name": "웹서버-1",
+      "group": "운영/웹",            // 사이드바 폴더
+      "host": "10.0.0.11",
+      "port": 22,
+      "user": "deploy",              // 비우면 접속할 때 묻습니다. "$USER" 처럼 환경 변수 가능
+      "auth": "publicKey",           // auto | password | publicKey | agent | keyboardInteractive
+      "privateKeys": ["~/.ssh/id_ed25519"],
+      "remotePath": "/var/www",      // 터미널 시작 위치이자 "원격 폴더 열기" 기본 경로
+      "icon": "server",              // codicon 이름
+      "color": "terminal.ansiGreen"
+    }
+  ],
+  "dari.verifyHostKeys": true,
+  "dari.importSshConfig": true
+}
+```
+
+- **비밀번호를 `settings.json`에 쓰지 마세요.** `password` 항목이 있으면 OS 키체인으로 옮기라는 안내가 뜹니다.
+- 보안을 위해 이 확장의 설정은 **사용자 설정에서만** 읽습니다. 프로젝트의 `.vscode/settings.json` 에 넣은 값은 무시됩니다.
+- `auth`가 `auto`(기본)이면 Tabby와 같은 순서로 시도합니다: SSH 에이전트 → 개인 키 → 저장된 비밀번호 → 대화형 → 비밀번호 입력.
+- `privateKeys`가 비어 있으면 `~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa` 를 찾아 사용합니다.
+
+## 점프 호스트 / ProxyCommand
+
+```jsonc
+{ "name": "bastion", "host": "bastion.example.com", "user": "admin", "id": "…" },
+{ "name": "db-server", "host": "10.0.0.20", "user": "deploy", "jumpHost": "bastion", "id": "…" }
+```
+
+- `jumpHost` 에는 다른 호스트의 **이름 또는 id**, 또는 `user@host:port` 를 씁니다. 여러 단계는 `"a,b"` (먼저 접속할 호스트부터).
+- `~/.ssh/config` 의 `ProxyJump`, `ProxyCommand` 도 그대로 사용합니다.
+- 같은 점프 호스트를 쓰는 서버 여러 대는 점프 호스트 연결 하나를 같이 씁니다.
+- 프록시: `"proxy": { "type": "socks5", "host": "127.0.0.1", "port": 1080 }` 또는 `"type": "http"`. 호스트 이름은 프록시가 찾으므로 내부 이름도 됩니다.
+- `proxyCommand` 는 이 PC에서 프로그램을 실행하므로 **처음 실행할 때 확인 창**이 뜹니다. 셸 연산자(`&&`, `|`)는 쓸 수 없습니다.
+
+## 포트 포워딩
+
+호스트 우클릭 → **포트 포워딩 추가** 에서 종류·포트·대상을 고르면 바로 시작되고, 호스트 아래에 상태(연결 수)가 표시됩니다. "호스트 설정에 저장"을 누르면 다음 접속 때 자동으로 시작합니다.
+
+| 종류 | 의미 | 예 |
+|---|---|---|
+| Local (-L) | 내 PC 포트로 접속 → 서버에서 대상으로 | 내 PC `localhost:15432` → 서버 쪽 `db:5432` |
+| Remote (-R) | 서버 포트로 접속 → 내 PC에서 대상으로 | 서버 `localhost:8080` → 내 PC `localhost:3000` |
+| Dynamic (-D) | 내 PC에 SOCKS5 프록시 | 브라우저 프록시를 `127.0.0.1:1080` 으로 |
+
+```jsonc
+"forwards": [
+  { "type": "Local", "port": 15432, "targetAddress": "db.internal", "targetPort": 5432, "description": "Postgres" },
+  { "type": "Dynamic", "port": 1080 }
+]
+```
+
+- 기본으로 `127.0.0.1` 에만 열어 이 PC에서만 접속할 수 있습니다. 다른 PC에 공개하려면 `"host": "0.0.0.0"` (경고 표시).
+- 터미널 없이 포워딩만 쓰려면 호스트 우클릭 → **포워딩만 연결**.
+
+## 터미널
+
+- 터미널 탭 우클릭: **다시 연결**, **현재 원격 경로를 탐색기에 열기**, **현재 원격 경로 복사**
+- 터미널 패널의 `+` 옆 메뉴에서 **SSH** 를 고르면 호스트를 골라 바로 엽니다.
+- 로그인 스크립트: 출력에 특정 문자열이 나오면 자동 입력 (`sudo su -` 후 비밀번호 등)
+  ```jsonc
+  "loginScripts": [ { "expect": "$ ", "send": "sudo -i" }, { "expect": "password for", "send": "…" } ]
+  ```
+- 연결이 끝났을 때 (`onSessionEnd`): `auto`(기본) / `keep` / `close` / `reconnect` (끊기면 1·2·5·10·20초 간격으로 자동 재연결)
+- 에이전트 포워딩 (`agentForward: true`, `~/.ssh/config` 의 `ForwardAgent yes`): 서버에서 내 키를 씁니다. 믿을 수 있는 서버에서만 켜세요.
+- 원격에서 Backspace 가 `^H` / `^?` 로 찍히면 호스트 편집 → **Backspace 키** 를 바꿉니다.
+- **현재 경로 추적**: 원격 셸이 OSC 7 로 현재 경로를 알려 주면 "현재 원격 경로" 기능이 따라갑니다. bash 예:
+  ```bash
+  PROMPT_COMMAND='printf "\033]7;file://%s%s\007" "$HOSTNAME" "$PWD"'
+  ```
+
+## 명령 (명령 팔레트에서 `SSH:`)
+
+| 명령 | 설명 |
+|---|---|
+| 연결… (터미널 열기) | 호스트를 고르거나 `user@host:port` 입력 |
+| 원격 폴더 열기 / 원격 파일 열기 | `sftp://` 로 탐색기·에디터에 열기 |
+| 호스트 추가 / 호스트 편집… / settings.json에서 편집 / 호스트 삭제 | 호스트 관리 |
+| 내 호스트로 복사 | `~/.ssh/config` 호스트를 편집 가능한 내 호스트로 |
+| 포트 포워딩 추가… / 포워딩만 연결 | 포트 포워딩 |
+| 연결 끊기 / 모든 연결 끊기 | |
+| 비밀번호 저장 / 저장된 비밀번호 삭제 | OS 키체인 |
+| 로그 보기 | 출력 패널 "Dari SSH" |
+
+## 제한 사항
+
+서버에 아무것도 설치하지 않는 방식이라 생기는 제약입니다.
+
+- **Git 탭**은 원격 저장소를 인식하지 못합니다. 터미널에서 `git` 을 사용하세요.
+- **언어 기능**(자동완성, 정의로 이동 등)은 대부분의 언어 확장이 로컬 파일만 지원해 제한적입니다. 문법 강조·찾기/바꾸기·멀티 커서 등 에디터 기능은 그대로 동작합니다.
+- **폴더 전체 검색(Ctrl+Shift+F)** 은 파일을 SFTP로 하나씩 받아야 해서 느립니다.
+- SFTP가 없는 서버(일부 Dropbear 기반 장비)에서는 파일 기능을 쓸 수 없습니다. 터미널은 동작합니다.
+- 서버 쪽 변경 감지는 열린 파일과 열린 원격 폴더 **바로 아래** 항목만 주기적으로(기본 5초) 확인합니다. 하위 폴더 변경은 탐색기 새로고침으로 반영됩니다.
+- 창을 다시 로드하면 SSH 터미널은 닫힙니다(원격 폴더는 다시 열 때 자동 연결).
+- 빠른 연결 호스트는 창을 다시 로드하면 목록에서 사라집니다.
+- 웹 VS Code(vscode.dev)에서는 동작하지 않습니다(TCP 연결 불가).
+- 아직 지원하지 않음: X11 포워딩, 인증이 필요한 프록시. 해당 설정이 있으면 접속할 때 경고를 표시합니다.
+- `~/.ssh/config` 는 `Include` 까지 읽지만 `Match` 블록 조건은 일부만 반영됩니다.
+
+## 개발
+
+```bash
+npm install
+npm run build        # dist/extension.js
+npm test             # 단위 + 통합 테스트 (내장 SSH/SFTP 테스트 서버, Docker 불필요)
+npm run test:e2e     # 설치된 VS Code에서 확장을 띄워 E2E 테스트
+npm run package      # .vsix 생성
+```
+
+커밋 메시지는 영어 [Conventional Commits](https://www.conventionalcommits.org/) 형식을 따릅니다. 처음 한 번 `npm run hooks:install` 로 커밋 검사 훅을 켜 주세요. 자세한 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.
+
+설계 문서: [Tabby 코드 분석](docs/tabby-analysis.md) · [설정 변환](docs/settings-mapping.md) · [개발 목록](docs/development-backlog.md) · [수동 테스트 목록](docs/manual-test-checklist.md)
+
+VS Code에서 이 폴더를 열고 F5(Run Extension)로 개발용 창을 띄울 수 있습니다.
+원격 측정(telemetry)은 수집하지 않습니다.
