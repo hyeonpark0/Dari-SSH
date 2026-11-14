@@ -70,7 +70,8 @@ export async function run (): Promise<void> {
             for (const id of ['connect', 'newTerminal', 'addHost', 'editHostJson', 'deleteHost', 'openRemoteFolder', 'openRemoteFile',
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
-                'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd']) {
+                'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
+                'searchText', 'searchFiles', 'showConnections']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -97,6 +98,30 @@ export async function run (): Promise<void> {
             await vscode.workspace.fs.delete(uri('/home/sub'), { recursive: true })
             assert.equal(fs.existsSync(local('/home/sub')), false)
             await assert.rejects(Promise.resolve(vscode.workspace.fs.stat(uri('/home/missing'))), (e: unknown) => e instanceof vscode.FileSystemError && e.code === 'FileNotFound')
+        })
+
+        await step('directory listings are cached briefly and refreshed after our own writes (SFTP-17)', async () => {
+            fs.mkdirSync(local('/home/cached'))
+            fs.writeFileSync(local('/home/cached/one.txt'), '1')
+            const names = async () => (await vscode.workspace.fs.readDirectory(uri('/home/cached'))).map(([n]) => n).sort()
+            assert.deepEqual(await names(), ['one.txt'])
+            fs.writeFileSync(local('/home/cached/behind-our-back.txt'), 'x')
+            assert.deepEqual(await names(), ['one.txt'], 'served from the cache')
+            await vscode.workspace.fs.writeFile(uri('/home/cached/two.txt'), Buffer.from('2'))
+            assert.deepEqual(await names(), ['behind-our-back.txt', 'one.txt', 'two.txt'], 'our write invalidated the listing')
+        })
+
+        await step('files the user cannot write are reported read-only (SFTP-14)', async () => {
+            fs.writeFileSync(local('/home/locked.txt'), 'locked')
+            fs.chmodSync(local('/home/locked.txt'), 0o444)
+            try {
+                const locked = await vscode.workspace.fs.stat(uri('/home/locked.txt'))
+                assert.equal(locked.permissions, vscode.FilePermission.Readonly)
+                const normal = await vscode.workspace.fs.stat(uri('/home/readme.txt'))
+                assert.equal(normal.permissions, undefined)
+            } finally {
+                fs.chmodSync(local('/home/locked.txt'), 0o644)
+            }
         })
 
         await step('a remote file opens in the editor and saving writes it back', async () => {
