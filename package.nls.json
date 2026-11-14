@@ -32,6 +32,7 @@
   "command.upload.title": "Upload Files…",
   "command.uploadFolder.title": "Upload Folder…",
   "config.agentPath.description": "Path to the SSH agent socket/pipe, or `pageant`. If empty, it is detected automatically (Windows OpenSSH agent pipe, `SSH_AUTH_SOCK`).",
+  "config.hostDefaults.description": "Default values for every host in `#dari.hosts#` (user, port, authentication, keys, keepalive, terminal options…). A value set on the host itself always wins. Hosts from `~/.ssh/config` are not affected — use `Host *` there.",
   "config.hosts.description": "List of SSH hosts. Don't put passwords here — enter them when you connect and they are stored in the OS keychain. For security, this setting is read from user settings only (workspace settings are ignored).",
   "config.hosts.items.agentForward.description": "Forward your SSH agent to the server (OpenSSH `ForwardAgent`). This lets you run `git pull` and the like on the server with your keys. **Enable only for servers you trust.**",
   "config.hosts.items.auth.enumDescriptions.agent": "SSH agent",

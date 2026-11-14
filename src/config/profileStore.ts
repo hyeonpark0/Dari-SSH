@@ -10,7 +10,7 @@ import * as vscode from 'vscode'
 import { Logger } from '../core/log'
 import { t } from '../core/l10n'
 import { errorMessage, randomId } from '../core/util'
-import { expandPath, HostProfile, normalizeProfile, PROFILE_DEFAULTS } from './profile'
+import { applyHostDefaults, expandPath, HostProfile, newHostId, normalizeProfile, PROFILE_DEFAULTS } from './profile'
 import { QuickConnectTarget } from './quickConnect'
 import { passwordKey, SecretStore } from './secrets'
 import { parseSshConfigHosts } from './sshConfigImport'
@@ -89,8 +89,9 @@ export class ProfileStore implements vscode.Disposable {
         const plaintext: { index: number, host: HostProfile, password: string }[] = []
         const seen = new Set<string>()
         const hosts: HostProfile[] = []
+        const defaults = this.config().inspect<unknown>('hostDefaults')?.globalValue
         this.rawHosts().forEach((raw, index) => {
-            const r = normalizeProfile(raw, 'settings')
+            const r = normalizeProfile(applyHostDefaults(raw, defaults), 'settings')
             if (!r.profile) {
                 errors.push(`#${index + 1}: ${r.errors.join(', ')}`)
                 return
@@ -250,7 +251,8 @@ export class ProfileStore implements vscode.Disposable {
 
     /** Adds a host to user settings; returns its id. */
     async addHost (fields: Record<string, unknown>): Promise<string> {
-        const id = randomId()
+        const taken = new Set(this.all().map(h => h.id))
+        const id = newHostId(typeof fields.name === 'string' ? fields.name : String(fields.host ?? ''), x => taken.has(x), randomId)
         const entry = { id, ...fields }
         await this.config().update('hosts', [...this.rawHosts(), entry], vscode.ConfigurationTarget.Global)
         await this.reload()
