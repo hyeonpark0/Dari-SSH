@@ -21,6 +21,9 @@ docker network create dari-net
 docker run -d --name dari-target --network dari-net --network-alias target -p 127.0.0.1:2233:22 -e AUTHORIZED_KEY="$PUB" dari-openssh:test
 docker run -d --name dari-bastion --network dari-net -p 127.0.0.1:2232:22 -e AUTHORIZED_KEY="$PUB" dari-openssh:test
 docker run -d --name dari-bastion-nofwd --network dari-net -p 127.0.0.1:2234:22 -e AUTHORIZED_KEY="$PUB" dari-openssh:test -o AllowTcpForwarding=no
+# 시나리오 10: SFTP 없는 서버
+docker run -d --name dari-nosftp --network dari-net -p 127.0.0.1:2235:22 -e AUTHORIZED_KEY="$PUB" dari-openssh:test
+sleep 2 && docker exec dari-nosftp sh -c "sed -i '/^Subsystem/d' /etc/ssh/sshd_config && pkill -HUP sshd"
 cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpath -w $K/id_test)"
 ```
 
@@ -37,6 +40,7 @@ cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpat
 | 7 | (0.5.0) 서버 검색 `grep`/`find` (BusyBox), `id` 로 읽기 전용 판단 | 성공 | — |
 | 8 | (0.8.0) 실제 `sudo` 프롬프트 감지 후 비밀번호 입력 (이미지에 sudo 포함, 이전 이미지는 다시 빌드) | 성공 | — |
 | 9 | (0.10.0) X11 포워딩: 서버 `xdpyinfo` → 이 PC의 가짜 X 서버, 쿠키 교체 (이미지에 xauth·xdpyinfo, `X11Forwarding yes`) | 성공 | — |
+| 10 | (0.11.0) SFTP 없는 서버(`Subsystem` 줄 삭제) → 셸 명령으로 쓰기·읽기·권한·목록·이름 바꾸기 | 성공 | `ssh -s sftp`: subsystem request failed |
 
 ## VS Code에서 직접 해 보기
 
@@ -54,5 +58,5 @@ cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpat
 ## 정리
 
 ```bash
-docker rm -f dari-target dari-bastion dari-bastion-nofwd && docker network rm dari-net
+docker rm -f dari-target dari-bastion dari-bastion-nofwd dari-nosftp && docker network rm dari-net
 ```
