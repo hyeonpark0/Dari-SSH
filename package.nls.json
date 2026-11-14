@@ -29,6 +29,7 @@
   "command.terminalCopyCwd.title": "Copy Current Remote Path",
   "command.terminalOpenCwd.title": "Open Current Remote Path in Explorer",
   "command.terminalReconnect.title": "Reconnect",
+  "command.terminalSaveHost.title": "Save as Host",
   "command.upload.title": "Upload Files…",
   "command.uploadFolder.title": "Upload Folder…",
   "config.agentPath.description": "Path to the SSH agent socket/pipe, or `pageant`. If empty, it is detected automatically (Windows OpenSSH agent pipe, `SSH_AUTH_SOCK`).",

@@ -29,6 +29,7 @@
   "command.terminalCopyCwd.title": "현재 원격 경로 복사",
   "command.terminalOpenCwd.title": "현재 원격 경로를 탐색기에 열기",
   "command.terminalReconnect.title": "다시 연결",
+  "command.terminalSaveHost.title": "호스트로 저장",
   "command.upload.title": "파일 업로드…",
   "command.uploadFolder.title": "폴더 업로드…",
   "config.agentPath.description": "SSH 에이전트 소켓/파이프 경로, 또는 `pageant`. 비우면 자동 감지 (Windows OpenSSH 에이전트 파이프, `SSH_AUTH_SOCK`).",

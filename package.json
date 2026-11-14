@@ -254,6 +254,12 @@
         "title": "%command.showConnections.title%",
         "category": "SSH",
         "icon": "$(remote)"
+      },
+      {
+        "command": "dari.terminalSaveHost",
+        "title": "%command.terminalSaveHost.title%",
+        "category": "SSH",
+        "icon": "$(save)"
       }
     ],
     "menus": {
@@ -450,6 +456,11 @@
           "command": "dari.terminalCopyCwd",
           "when": "dari.isSshTerminal",
           "group": "dari@3"
+        },
+        {
+          "command": "dari.terminalSaveHost",
+          "when": "dari.isQuickSshTerminal",
+          "group": "dari@4"
         }
       ],
       "terminal/context": [
@@ -513,6 +524,10 @@
         {
           "command": "dari.openTerminalHere",
           "when": "resourceScheme == sftp"
+        },
+        {
+          "command": "dari.terminalSaveHost",
+          "when": "dari.isQuickSshTerminal"
         }
       ]
     },

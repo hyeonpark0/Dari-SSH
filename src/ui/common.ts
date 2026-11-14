@@ -233,12 +233,18 @@ export async function ensurePersistent (ctx: CommandContext, profile: HostProfil
     if (pick !== save) {
         return undefined
     }
+    return saveQuickHost(ctx, profile)
+}
+
+/** Saves a quick-connect host (user@host:port) to the host list (TERM-23). */
+export async function saveQuickHost (ctx: CommandContext, profile: HostProfile, loginUser?: string): Promise<HostProfile | undefined> {
     const fields: Record<string, unknown> = { name: profile.name, host: profile.host }
     if (profile.port !== 22) {
         fields.port = profile.port
     }
-    if (profile.user) {
-        fields.user = profile.user
+    const user = profile.user ?? loginUser
+    if (user) {
+        fields.user = user
     }
     const id = await ctx.store.addHost(fields)
     return ctx.store.get(id)
