@@ -29,6 +29,7 @@ export interface DariApi {
 }
 
 export async function activate (context: vscode.ExtensionContext): Promise<DariApi> {
+    const started = Date.now()
     // Before anything builds a message: translate through the l10n bundles of VS Code (DOC-02)
     setTranslator((message, ...args) => vscode.l10n.t(message, ...args))
     const channel = vscode.window.createOutputChannel('Dari SSH', { log: true })
@@ -121,7 +122,8 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         watchLostConnections(commandContext),
     )
 
-    logger.info(`Dari SSH activated (VS Code ${vscode.version})`)
+    // PKG-04: activation cost, visible in the output channel
+    logger.info(`Dari SSH activated in ${Date.now() - started} ms (VS Code ${vscode.version})`)
 
     return {
         openTerminal: hostId => {

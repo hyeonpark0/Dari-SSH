@@ -61,7 +61,9 @@ export async function run (): Promise<void> {
         await step('extension activates and returns its API', async () => {
             const ext = vscode.extensions.getExtension<DariApi>('idevel.dari-ssh')
             assert.ok(ext, 'extension found')
+            const started = Date.now()
             api = await ext.activate()
+            console.log(`    (activation took ${Date.now() - started} ms)`)
             assert.equal(typeof api.openTerminal, 'function')
         })
 
