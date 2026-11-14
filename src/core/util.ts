@@ -1,0 +1,126 @@
+import * as crypto from 'crypto'
+
+/**
+ * Quotes a string for a POSIX shell: wraps it in single quotes and escapes embedded ones.
+ * Used for every remote command we build from a path or user input (SEC-07).
+ */
+export function shellQuote (s: string): string {
+    return `'${s.replace(/'/g, `'\\''`)}'`
+}
+
+export function sha512Hex (data: string | Buffer): string {
+    return crypto.createHash('sha512').update(data).digest('hex')
+}
+
+export function randomId (): string {
+    return crypto.randomUUID()
+}
+
+/** Thrown when the user dismisses a prompt; callers treat it as "stop quietly", not as a failure. */
+export class CancelledError extends Error {
+    constructor (message = 'Cancelled') {
+        super(message)
+        this.name = 'CancelledError'
+    }
+}
+
+export function isCancelled (e: unknown): boolean {
+    return e instanceof CancelledError
+}
+
+export class TimeoutError extends Error {
+    constructor (message = 'Timed out') {
+        super(message)
+        this.name = 'TimeoutError'
+    }
+}
+
+/**
+ * Waits for `promise` at most `ms` (0 = no limit) and until `signal` aborts.
+ * A result that arrives after giving up is handed to `discard` (e.g. to close a late channel).
+ */
+export function withTimeout<T> (promise: Promise<T>, ms: number, signal?: AbortSignal, discard?: (late: T) => void): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        let settled = false
+        const finish = (fn: () => void) => {
+            if (!settled) {
+                settled = true
+                clearTimeout(timer)
+                signal?.removeEventListener('abort', onAbort)
+                fn()
+            }
+        }
+        const onAbort = () => finish(() => reject(new CancelledError('연결이 취소되었습니다')))
+        const timer = ms > 0 ? setTimeout(() => finish(() => reject(new TimeoutError())), ms) : undefined
+        if (signal?.aborted) {
+            onAbort()
+        } else {
+            signal?.addEventListener('abort', onAbort, { once: true })
+        }
+        promise.then(
+            v => (settled ? discard?.(v) : finish(() => resolve(v))),
+            e => finish(() => reject(e)),
+        )
+    })
+}
+
+export function errorMessage (e: unknown): string {
+    if (e instanceof Error) {
+        return e.message
+    }
+    return String(e)
+}
+
+/**
+ * Runs async tasks one at a time, in call order. Used so that several connections
+ * asking for credentials at once (e.g. a folder and a terminal on reload) get one
+ * input box after another instead of fighting over the single QuickInput (UI-28).
+ */
+export class SerialQueue {
+    private tail: Promise<unknown> = Promise.resolve()
+
+    run<T> (task: () => Promise<T>): Promise<T> {
+        const result = this.tail.then(task, task)
+        this.tail = result.catch(() => undefined)
+        return result
+    }
+}
+
+/** At most `limit` tasks run at once; the rest wait in call order (SFTP-22). */
+export class Semaphore {
+    private active = 0
+    private waiting: (() => void)[] = []
+
+    constructor (private readonly limit: number) { }
+
+    get running (): number {
+        return this.active
+    }
+
+    async run<T> (task: () => Promise<T>): Promise<T> {
+        if (this.active >= this.limit) {
+            await new Promise<void>(resolve => this.waiting.push(resolve))
+        }
+        this.active++
+        try {
+            return await task()
+        } finally {
+            this.active--
+            this.waiting.shift()?.()
+        }
+    }
+}
+
+/** Runs `fn` over `items` with at most `limit` in flight; keeps result order. */
+export async function mapLimit<T, R> (items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+    const results = new Array<R>(items.length)
+    let next = 0
+    const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+        while (next < items.length) {
+            const i = next++
+            results[i] = await fn(items[i])
+        }
+    })
+    await Promise.all(workers)
+    return results
+}
