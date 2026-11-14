@@ -119,9 +119,24 @@ Right-click a host → **Add Port Forward…**, choose the type, port and target
   ```bash
   PROMPT_COMMAND='printf "\033]7;file://%s%s\007" "$HOSTNAME" "$PWD"'
   ```
+  zsh (`~/.zshrc`): `precmd() { printf '\e]7;file://%s%s\a' "$HOST" "$PWD" }` · fish (`~/.config/fish/config.fish`): `function __osc7 --on-variable PWD; printf '\e]7;file://%s%s\a' (hostname) "$PWD"; end`
 - **Remember the last folder** (`rememberCwd: true`, also in Edit Host): new terminals start where the last terminal of that host was. Needs current path tracking.
 - **sudo password**: when `sudo` asks for the password of the user you logged in as and that host's password is saved, a notification offers to enter it. It is typed only when you click **Enter password**, and only if nothing happened in the terminal since. If sudo rejects it, it is not offered again in that terminal. Turn it off with `"dari.terminal.sudoPassword": "never"`.
 - **After a window reload**: SSH terminals cannot survive a reload, so the ones that were open are offered again (in the same folder when known). `"dari.terminal.restore"`: `ask` (default) / `always` / `never`.
+
+## Import from Tabby
+
+Hosts view → **…** → **Import from Tabby…** reads Tabby's `config.yaml` (found automatically, or pick the file) and adds its SSH profiles: groups, jump hosts, proxies, port forwards, login scripts, keys, algorithms and session options. Profiles already in your list are skipped. Passwords stay in Tabby — you are asked once on the first connection. If Tabby's config is encrypted (vault), turn that off in Tabby first.
+
+## Old devices (algorithms)
+
+Some routers and embedded devices only offer old algorithms. Add them per host (Edit Host → Connection, or settings), in OpenSSH syntax — `+` adds to the defaults, `-` removes, `^` puts first:
+
+```jsonc
+"algorithms": { "kex": "+diffie-hellman-group1-sha1", "serverHostKey": "+ssh-rsa", "cipher": "+aes128-cbc" }
+```
+
+`KexAlgorithms`, `HostKeyAlgorithms`, `Ciphers`, `MACs` and `Compression` in `~/.ssh/config` are read too. PuTTY keys (`.ppk`, version 2) work like OpenSSH keys.
 
 ## X11 forwarding
 
