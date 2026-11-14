@@ -847,6 +847,14 @@
           "maximum": 20000,
           "scope": "application",
           "markdownDescription": "서버 검색 결과 최대 개수."
+        },
+        "dari.recentHostsCount": {
+          "type": "integer",
+          "default": 5,
+          "minimum": 0,
+          "maximum": 20,
+          "scope": "application",
+          "markdownDescription": "호스트 선택 목록 위에 보여 줄 최근 접속 호스트 수. `0` 이면 표시하지 않음."
         }
       }
     },

@@ -17,18 +17,23 @@ import { ForwardNode, profileFromArg } from './hostTree'
 import { VscodeConnectionUi } from './prompts'
 
 const RECENT_KEY = 'dari.recentHosts'
-const RECENT_MAX = 5
+/** Stored ids; `dari.recentHostsCount` (default 5) decides how many are shown (DATA-14). */
+const RECENT_STORED = 20
 
 /** Recently used hosts, newest first (UI-13; Tabby kept these in localStorage). */
 export class RecentHosts {
-    constructor (private readonly state: vscode.Memento) { }
+    constructor (private readonly state: vscode.Memento, private readonly shown: () => number = () => 5) { }
 
     ids (): string[] {
+        return this.stored().slice(0, Math.max(0, this.shown()))
+    }
+
+    private stored (): string[] {
         return this.state.get<string[]>(RECENT_KEY, [])
     }
 
     async add (id: string): Promise<void> {
-        await this.state.update(RECENT_KEY, [id, ...this.ids().filter(x => x !== id)].slice(0, RECENT_MAX))
+        await this.state.update(RECENT_KEY, [id, ...this.stored().filter(x => x !== id)].slice(0, RECENT_STORED))
     }
 }
 

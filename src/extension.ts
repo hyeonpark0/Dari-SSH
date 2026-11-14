@@ -104,7 +104,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         logger,
         showLog: () => channel.show(true),
         ui,
-        recent: new RecentHosts(context.globalState),
+        recent: new RecentHosts(context.globalState, () => config().get<number>('recentHostsCount', 5)),
         holds,
     }
     context.subscriptions.push(
