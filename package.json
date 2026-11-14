@@ -2,7 +2,7 @@
   "name": "dari-ssh",
   "displayName": "Dari SSH",
   "description": "서버 설치 없이 SSH 터미널과 SFTP 원격 파일 편집 (Tabby 기반 설계)",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "idevel",
   "license": "MIT",
   "repository": {

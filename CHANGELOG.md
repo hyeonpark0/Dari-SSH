@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+- 서버에서 텍스트 검색 / 파일 이름 검색: 원격 폴더 우클릭 또는 명령 팔레트. 서버의 `grep`·`find` 를 실행해 파일을 내려받지 않음 (GNU·BusyBox 확인, `/정규식/`, 대소문자 자동 구분, `dari.search.exclude`·`dari.search.maxResults`)
+- 쓰기 권한이 없는 원격 파일은 읽기 전용으로 열림 (서버의 `id` 로 내 uid/그룹 확인, 실패하면 권한 비트로 판단)
+- 탐색기 속도: 폴더 목록·파일 정보를 짧게 기억 (`dari.sftp.cacheSeconds`, 기본 3초). 에디터에 열린 파일은 항상 서버에서 확인해 저장 충돌 감지는 그대로
+- 상태 표시줄에 연결된 호스트, 눌러서 터미널 열기·연결 끊기 ("연결된 호스트 보기")
+- 최근 접속 호스트 표시 개수 설정 `dari.recentHostsCount`
+- CI에 `npm audit` (런타임 의존성) 추가
+
 ## 0.4.0
 
 - 이름 확정: **Dari SSH** (확장 id `idevel.dari-ssh`, 설정 접두어 `dari.`)
