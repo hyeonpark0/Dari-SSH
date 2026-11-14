@@ -44,6 +44,7 @@ export interface HostForm {
     readyTimeout: string
     reuseConnection: boolean
     agentForward: boolean
+    x11: boolean
     term: string
     onSessionEnd: string
     backspace: string
@@ -86,6 +87,7 @@ export function hostToForm (raw: Record<string, unknown>): HostForm {
         readyTimeout: str(raw.readyTimeout),
         reuseConnection: raw.reuseConnection !== false,
         agentForward: raw.agentForward === true,
+        x11: raw.x11 === true,
         term: str(raw.term),
         onSessionEnd: str(raw.onSessionEnd) || 'auto',
         backspace: str(raw.backspace) || 'backspace',
@@ -183,6 +185,7 @@ export function formToPatch (form: HostForm, raw: Record<string, unknown>): { pa
     patch.readyTimeout = int('readyTimeout', 1000, 600000, PROFILE_DEFAULTS.readyTimeout)
     patch.reuseConnection = flag('reuseConnection', PROFILE_DEFAULTS.reuseConnection)
     patch.agentForward = flag('agentForward', PROFILE_DEFAULTS.agentForward)
+    patch.x11 = flag('x11', PROFILE_DEFAULTS.x11)
     patch.term = text('term') === PROFILE_DEFAULTS.term ? undefined : text('term')
     patch.onSessionEnd = choice('onSessionEnd', SESSION_END_MODES, PROFILE_DEFAULTS.onSessionEnd)
     patch.backspace = choice('backspace', BACKSPACE_MODES, PROFILE_DEFAULTS.backspace)

@@ -23,6 +23,8 @@ import { HostKeyStatus, KnownHostsStore } from './knownHosts'
 import { expandProxyCommandTokens, parseProxyCommand, ProxyProcess, spawnProxyCommand } from './transport'
 import { connectViaProxy } from './proxy'
 import { ForwardManager } from '../forward/forwarder'
+import { connect as netConnect } from 'net'
+import { defaultDisplay, fakeCookie, MIT_COOKIE, parseDisplay, readXauthCookie, X11Display, X11SetupRewriter } from './x11'
 
 export const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 const DEFAULT_KEY_FILES = ['id_ed25519', 'id_ecdsa', 'id_rsa']
@@ -94,6 +96,18 @@ export interface ConnectionDeps {
     platform: NodeJS.Platform
     /** Explicit agent socket/pipe (or "pageant"); auto-detected when undefined. */
     agentPath?: () => string | undefined
+    /** TERM-24: configured X display (dari.x11Display); $DISPLAY or the platform default when empty */
+    x11Display?: () => string | undefined
+    /** Real cookie of the local X server; defaults to running `xauth list` */
+    x11Cookie?: (display: string) => Promise<Buffer | undefined>
+}
+
+/** X11 forwarding state of one connection (the fake cookie the server knows) */
+interface X11Session {
+    display: X11Display
+    fake: Buffer
+    real?: Buffer
+    reportedFailure: boolean
 }
 
 export interface ExecResult {
@@ -176,6 +190,7 @@ export function isEncryptedKeyError (message: string): boolean {
 
 export class SshConnection {
     private client?: Client
+    private x11?: X11Session
     private sftpPromise?: Promise<SFTPWrapper>
     private connectPromise?: Promise<void>
     private refCount = 0
@@ -449,6 +464,7 @@ export class SshConnection {
                 }
             })
 
+            client.on('x11', (_info: unknown, accept: () => ClientChannel, reject: () => void) => this.handleX11(accept, reject))
             client.on('tcp connection', (info: TcpConnectionDetails, accept: () => ClientChannel, reject: () => void) => {
                 this.tcpConnectionEmitter.fire({ info, accept, reject })
             })
@@ -809,16 +825,94 @@ export class SshConnection {
         return this.client
     }
 
-    openShell (opts: { term: string, cols: number, rows: number }): Promise<ClientChannel> {
+    async openShell (opts: { term: string, cols: number, rows: number }): Promise<ClientChannel> {
         const client = this.requireClient()
-        return new Promise((resolve, reject) => {
-            client.shell({ term: opts.term, cols: opts.cols, rows: opts.rows, width: 0, height: 0 }, (err, channel) => {
-                if (err) {
-                    reject(new Error(t('Cannot open a shell channel: {0}', err.message)))
-                } else {
-                    resolve(channel)
+        const window = { term: opts.term, cols: opts.cols, rows: opts.rows, width: 0, height: 0 }
+        const shell = (options: Record<string, unknown>): Promise<ClientChannel> => new Promise((resolve, reject) => {
+            client.shell(window, options, (err, channel) => (err ? reject(err) : resolve(channel)))
+        })
+        const x11 = this.profile.x11 ? await this.prepareX11() : undefined
+        if (x11) {
+            try {
+                return await shell({ x11: { single: false, screen: x11.display.screen, protocol: MIT_COOKIE, cookie: x11.fake } })
+            } catch (e) {
+                if (!/x11/i.test(errorMessage(e))) {
+                    throw new Error(t('Cannot open a shell channel: {0}', errorMessage(e)), { cause: e })
                 }
-            })
+                this.message(`${WARN} ${t('The server refused X11 forwarding (sshd X11Forwarding is off, or xauth is not installed on the server). The terminal opens without it.')}`)
+            }
+        }
+        try {
+            return await shell({})
+        } catch (e) {
+            throw new Error(t('Cannot open a shell channel: {0}', errorMessage(e)), { cause: e })
+        }
+    }
+
+    /** TERM-24: display and cookies for X11 forwarding; one fake cookie per connection */
+    private async prepareX11 (): Promise<X11Session | undefined> {
+        if (this.x11) {
+            return this.x11
+        }
+        const text = this.deps.x11Display?.() || defaultDisplay(this.deps.env, this.deps.platform)
+        const display = parseDisplay(text, this.deps.platform)
+        if (!display) {
+            this.message(`${WARN} ${t('X11: cannot understand the display "{0}" (use e.g. localhost:0.0 in dari.x11Display)', text)}`)
+            return undefined
+        }
+        const real = await (this.deps.x11Cookie ?? readXauthCookie)(display.text).catch(() => undefined)
+        this.x11 = { display, fake: fakeCookie(), real, reportedFailure: false }
+        this.message(t('X11 forwarding to {0}', display.text))
+        return this.x11
+    }
+
+    /** A remote X client connects: relay it to the local X server, swapping the fake cookie */
+    private handleX11 (accept: () => ClientChannel, reject: () => void): void {
+        const x = this.x11
+        if (!x) {
+            reject()
+            return
+        }
+        const target = x.display.target
+        this.deps.logger.debug(`X11 connection from the server → ${x.display.text}`)
+        const sock = target.kind === 'tcp' ? netConnect(target.port, target.host) : netConnect(target.path)
+        sock.once('error', e => {
+            sock.destroy()
+            reject()
+            if (!x.reportedFailure) {
+                x.reportedFailure = true
+                this.deps.ui.showError(t('X11: cannot connect to the X server at {0} ({1}). Start an X server (VcXsrv, Xming, XQuartz) or set dari.x11Display.', x.display.text, e.message))
+            }
+        })
+        sock.once('connect', () => {
+            sock.removeAllListeners('error')
+            const channel = accept()
+            const rewriter = new X11SetupRewriter(x.fake, x.real)
+            const onSetup = (chunk: Buffer): void => {
+                const r = rewriter.feed(chunk)
+                this.deps.logger.debug(`X11 setup ${r.kind} (${chunk.length} bytes)`)
+                if (r.kind === 'more') {
+                    return
+                }
+                channel.off('data', onSetup)
+                if (r.kind === 'reject') {
+                    this.deps.logger.warn(`X11 connection refused: ${r.reason}`)
+                    channel.close()
+                    sock.destroy()
+                    return
+                }
+                sock.write(r.data)
+                channel.pipe(sock)
+            }
+            channel.on('data', onSetup)
+            sock.pipe(channel)
+            const end = (): void => {
+                sock.destroy()
+                channel.close()
+            }
+            sock.on('error', end)
+            sock.on('close', end)
+            channel.on('close', () => sock.destroy())
         })
     }
 
@@ -944,6 +1038,7 @@ export class SshConnection {
     disconnect (): void {
         const client = this.client
         this.client = undefined
+        this.x11 = undefined
         this.sftpPromise = undefined
         this.forwards.stopAll()
         this.stopProxyProcess()

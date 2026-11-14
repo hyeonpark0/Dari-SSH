@@ -68,6 +68,8 @@ export interface HostProfile {
     dynamicTitle: boolean
     /** TERM-15: start new terminals in the last directory the shell reported (OSC 7) */
     rememberCwd: boolean
+    /** TERM-24: forward X11 to the local X server */
+    x11: boolean
     source: ProfileSource
     /** Settings that were found but are not implemented yet; shown as a warning on connect. */
     unsupported: string[]
@@ -89,12 +91,14 @@ export const PROFILE_DEFAULTS = {
     backspace: 'backspace' as BackspaceMode,
     dynamicTitle: false,
     rememberCwd: false,
+    x11: false,
     agentForward: false,
     onSessionEnd: 'auto' as SessionEndMode,
 }
 
 /** Fields that exist in the settings schema but are not implemented in the MVP. */
-const NOT_YET_SUPPORTED = ['x11'] as const
+/** Setting names that are recognised but not implemented yet (warned about on connect) */
+const NOT_YET_SUPPORTED: readonly string[] = []
 
 export interface NormalizeResult {
     profile?: HostProfile
@@ -216,6 +220,7 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
         backspace,
         dynamicTitle: r.dynamicTitle === true,
         rememberCwd: r.rememberCwd === true,
+        x11: r.x11 === true,
         icon: str(r.icon),
         color: str(r.color),
         source,
@@ -266,7 +271,7 @@ export function resolveUsername (user: string | undefined, env: NodeJS.ProcessEn
 /** DATA-04: fields `dari.hostDefaults` may provide for every host in `dari.hosts`. */
 export const HOST_DEFAULT_KEYS = [
     'user', 'port', 'auth', 'privateKeys', 'keepaliveInterval', 'keepaliveCountMax', 'readyTimeout', 'term',
-    'skipBanner', 'reuseConnection', 'agentForward', 'onSessionEnd', 'backspace', 'dynamicTitle', 'rememberCwd', 'icon', 'color',
+    'skipBanner', 'reuseConnection', 'agentForward', 'onSessionEnd', 'backspace', 'dynamicTitle', 'rememberCwd', 'x11', 'icon', 'color',
 ] as const
 
 function isRecord (v: unknown): v is Record<string, unknown> {

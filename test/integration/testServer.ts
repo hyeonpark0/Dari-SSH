@@ -246,7 +246,7 @@ export async function startTestServer (): Promise<TestServer> {
                 }
                 return ctx.accept()
             }
-            if (ctx.method === 'password' && ctx.username === 'pw') {
+            if (ctx.method === 'password' && (ctx.username === 'pw' || ctx.username === 'nox11')) {
                 return ctx.password === 'secret' ? ctx.accept() : ctx.reject(['password', 'keyboard-interactive'])
             }
             if (ctx.method === 'keyboard-interactive' && (ctx.username === 'ki' || (ctx.username === 'twofa' && twofaStage.key))) {
@@ -254,7 +254,7 @@ export async function startTestServer (): Promise<TestServer> {
                     return answers[0] === '123456' ? ctx.accept() : ctx.reject()
                 })
             }
-            const methods = ctx.username === 'pw' ? ['password', 'keyboard-interactive']
+            const methods = ctx.username === 'pw' || ctx.username === 'nox11' ? ['password', 'keyboard-interactive']
                 : ctx.username === 'ki' ? ['keyboard-interactive']
                     : ['publickey']
             ctx.reject(methods as never)
@@ -332,6 +332,38 @@ export async function startTestServer (): Promise<TestServer> {
                     events.push(`window:${info.cols}x${info.rows}`)
                     acceptWc?.()
                 })
+                // X11 forwarding: user "nox11" is refused (like sshd X11Forwarding no). Typing "xclient" in the
+                // shell opens an X11 channel back with the cookie from the request ("xclient-bad": wrong cookie)
+                let x11Cookie: string | undefined
+                session.on('x11', (acceptX11, rejectX11, info) => {
+                    if (authUser === 'nox11') {
+                        rejectX11?.()
+                        return
+                    }
+                    acceptX11?.()
+                    // ssh2 hands the cookie over as the raw hex text of the request
+                    x11Cookie = Buffer.isBuffer(info.cookie) ? (info.cookie as Buffer).toString('latin1') : info.cookie
+                    events.push(`x11-req:${info.protocol}:${info.screen}`)
+                })
+                const openX11 = (good: boolean): void => {
+                    client.x11('127.0.0.1', 6010, (err, ch) => {
+                        if (err) {
+                            events.push(`x11:error:${err.message}`)
+                            return
+                        }
+                        const name = Buffer.from('MIT-MAGIC-COOKIE-1')
+                        const cookie = good && x11Cookie ? Buffer.from(x11Cookie, 'hex') : Buffer.alloc(16, 7)
+                        const head = Buffer.alloc(12)
+                        head.write('l', 0)
+                        head.writeUInt16LE(11, 2)
+                        head.writeUInt16LE(name.length, 6)
+                        head.writeUInt16LE(cookie.length, 8)
+                        const pad = (b: Buffer) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)])
+                        ch.write(Buffer.concat([head, pad(name), pad(cookie), Buffer.from('REQUEST')]))
+                        ch.on('data', (d: Buffer) => events.push(`x11:reply:${d.toString()}`))
+                        ch.on('close', () => events.push('x11:closed'))
+                    })
+                }
                 session.on('shell', acceptShell => {
                     const stream = acceptShell()
                     events.push(`shell:start:${term}:${size}`)
@@ -342,6 +374,9 @@ export async function startTestServer (): Promise<TestServer> {
                         events.push(`shell:data:${s}`)
                         buffer += s
                         stream.write(`echo:${s}`)
+                        if (buffer.endsWith('xclient\r') || buffer.endsWith('xclient-bad\r')) {
+                            openX11(buffer.endsWith('xclient\r'))
+                        }
                         if (buffer.endsWith('exit\r')) {
                             stream.exit(0)
                             stream.end()
