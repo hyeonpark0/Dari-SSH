@@ -272,7 +272,9 @@ export class ProfileStore implements vscode.Disposable {
         const host = this.settingsHosts.find(h => h.id === id)
         const raw = this.rawHosts().filter(h => (h as { id?: unknown })?.id !== id)
         await this.config().update('hosts', raw, vscode.ConfigurationTarget.Global)
-        if (host?.user) {
+        // DATA-21: forget its saved password, unless another host logs in to the same account
+        const shared = host && this.all().some(h => h.id !== id && h.user === host.user && h.host === host.host && h.port === host.port)
+        if (host?.user && !shared) {
             await this.secrets.delete(passwordKey(host.user, host.host, host.port))
         }
         await this.reload()
