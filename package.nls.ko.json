@@ -32,6 +32,7 @@
   "command.upload.title": "파일 업로드…",
   "command.uploadFolder.title": "폴더 업로드…",
   "config.agentPath.description": "SSH 에이전트 소켓/파이프 경로, 또는 `pageant`. 비우면 자동 감지 (Windows OpenSSH 에이전트 파이프, `SSH_AUTH_SOCK`).",
+  "config.hostDefaults.description": "`#dari.hosts#` 의 모든 호스트에 적용할 기본값 (사용자, 포트, 인증 방식, 키, keepalive, 터미널 옵션 등). 호스트에 직접 적은 값이 항상 우선합니다. `~/.ssh/config` 호스트에는 적용되지 않습니다 (그 파일의 `Host *` 를 쓰세요).",
   "config.hosts.description": "SSH 호스트 목록. 비밀번호는 여기에 쓰지 마세요 — 접속할 때 입력하면 OS 키체인에 저장됩니다. 보안상 사용자 설정에서만 읽습니다(작업 영역 설정은 무시).",
   "config.hosts.items.agentForward.description": "내 SSH 에이전트를 서버에 포워딩 (OpenSSH `ForwardAgent`). 서버에서 내 키로 `git pull` 등을 할 수 있습니다. **믿을 수 있는 서버에서만** 켜세요.",
   "config.hosts.items.auth.enumDescriptions.agent": "SSH 에이전트",

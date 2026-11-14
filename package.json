@@ -785,6 +785,113 @@
             }
           }
         },
+        "dari.hostDefaults": {
+          "type": "object",
+          "scope": "application",
+          "default": {},
+          "additionalProperties": false,
+          "markdownDescription": "%config.hostDefaults.description%",
+          "properties": {
+            "user": {
+              "type": "string",
+              "description": "%config.hosts.items.user.description%"
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "auth": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "password",
+                "publicKey",
+                "agent",
+                "keyboardInteractive"
+              ],
+              "enumDescriptions": [
+                "%config.hosts.items.auth.enumDescriptions.auto%",
+                "%config.hosts.items.auth.enumDescriptions.password%",
+                "%config.hosts.items.auth.enumDescriptions.publicKey%",
+                "%config.hosts.items.auth.enumDescriptions.agent%",
+                "%config.hosts.items.auth.enumDescriptions.keyboardInteractive%"
+              ]
+            },
+            "privateKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "%config.hosts.items.privateKeys.description%"
+            },
+            "keepaliveInterval": {
+              "type": "integer",
+              "description": "%config.hosts.items.keepaliveInterval.description%"
+            },
+            "keepaliveCountMax": {
+              "type": "integer"
+            },
+            "readyTimeout": {
+              "type": "integer",
+              "description": "%config.hosts.items.readyTimeout.description%"
+            },
+            "term": {
+              "type": "string",
+              "description": "%config.hosts.items.term.description%"
+            },
+            "skipBanner": {
+              "type": "boolean",
+              "description": "%config.hosts.items.skipBanner.description%"
+            },
+            "reuseConnection": {
+              "type": "boolean",
+              "description": "%config.hosts.items.reuseConnection.description%"
+            },
+            "agentForward": {
+              "type": "boolean",
+              "markdownDescription": "%config.hosts.items.agentForward.description%"
+            },
+            "onSessionEnd": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "keep",
+                "close",
+                "reconnect"
+              ],
+              "enumDescriptions": [
+                "%config.hosts.items.onSessionEnd.enumDescriptions.auto%",
+                "%config.hosts.items.onSessionEnd.enumDescriptions.keep%",
+                "%config.hosts.items.onSessionEnd.enumDescriptions.close%",
+                "%config.hosts.items.onSessionEnd.enumDescriptions.reconnect%"
+              ],
+              "description": "%config.hosts.items.onSessionEnd.description%"
+            },
+            "backspace": {
+              "type": "string",
+              "enum": [
+                "backspace",
+                "ctrl-h",
+                "ctrl-?",
+                "delete"
+              ],
+              "description": "%config.hosts.items.backspace.description%"
+            },
+            "dynamicTitle": {
+              "type": "boolean",
+              "description": "%config.hosts.items.dynamicTitle.description%"
+            },
+            "icon": {
+              "type": "string",
+              "description": "%config.hosts.items.icon.description%"
+            },
+            "color": {
+              "type": "string",
+              "description": "%config.hosts.items.color.description%"
+            }
+          }
+        },
         "dari.verifyHostKeys": {
           "type": "boolean",
           "default": true,
@@ -867,7 +974,18 @@
           "icon": "remote"
         }
       ]
-    }
+    },
+    "resourceLabelFormatters": [
+      {
+        "scheme": "sftp",
+        "formatting": {
+          "label": "${authority}:${path}",
+          "separator": "/",
+          "tildify": false,
+          "workspaceSuffix": "SSH"
+        }
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",

@@ -258,3 +258,41 @@ export function resolveUsername (user: string | undefined, env: NodeJS.ProcessEn
     }
     return user
 }
+
+/** DATA-04: fields `dari.hostDefaults` may provide for every host in `dari.hosts`. */
+export const HOST_DEFAULT_KEYS = [
+    'user', 'port', 'auth', 'privateKeys', 'keepaliveInterval', 'keepaliveCountMax', 'readyTimeout', 'term',
+    'skipBanner', 'reuseConnection', 'agentForward', 'onSessionEnd', 'backspace', 'dynamicTitle', 'icon', 'color',
+] as const
+
+function isRecord (v: unknown): v is Record<string, unknown> {
+    return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+/** Fills fields a host entry doesn't set from `dari.hostDefaults`; the host's own values always win. */
+export function applyHostDefaults (raw: unknown, defaults: unknown): unknown {
+    if (!isRecord(raw) || !isRecord(defaults)) {
+        return raw
+    }
+    const merged: Record<string, unknown> = { ...raw }
+    for (const key of HOST_DEFAULT_KEYS) {
+        if (merged[key] === undefined && defaults[key] !== undefined) {
+            merged[key] = defaults[key]
+        }
+    }
+    return merged
+}
+
+/**
+ * Id for a new host: a slug of its name plus a short random suffix (`web-1-3fa2`), so `sftp://` URIs
+ * and tab tooltips stay readable. Ids only need to be unique and URI-safe.
+ */
+export function newHostId (name: string, taken: (id: string) => boolean, random: () => string): string {
+    const slug = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24).replace(/-+$/, '') || 'host'
+    for (;;) {
+        const id = `${slug}-${random().replace(/[^a-z0-9]/gi, '').slice(0, 4).toLowerCase()}`
+        if (!taken(id)) {
+            return id
+        }
+    }
+}
