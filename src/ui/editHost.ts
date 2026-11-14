@@ -142,6 +142,11 @@ async function editField (ctx: CommandContext, p: HostProfile, key: string): Pro
             const pick = await vscode.window.showQuickPick([on, t('Turn off')], { title, placeHolder: t('Allow the remote shell to change the terminal tab title') })
             return pick ? { dynamicTitle: pick === on ? true : undefined } : undefined
         }
+        case 'rememberCwd': {
+            const on = t('Turn on')
+            const pick = await vscode.window.showQuickPick([on, t('Turn off')], { title, placeHolder: t('Start new terminals in the folder the last terminal was in (needs OSC 7)') })
+            return pick ? { rememberCwd: pick === on ? true : undefined } : undefined
+        }
         case 'forwards': {
             const items = p.forwards.map((f, i) => ({ label: describeForward(f), description: f.description, index: i }))
             const pick = await vscode.window.showQuickPick(items, { title, placeHolder: t('Pick the forwards to delete (to add one, right-click the host → Add port forward)'), canPickMany: true })
@@ -187,6 +192,7 @@ async function editHostProfile (ctx: CommandContext, start: HostProfile): Promis
             { key: 'onSessionEnd', label: t('When the connection ends'), description: p.onSessionEnd },
             { key: 'backspace', label: t('Backspace key'), description: p.backspace },
             { key: 'dynamicTitle', label: t('Automatic terminal title'), description: onOff(p.dynamicTitle) },
+            { key: 'rememberCwd', label: t('Remember the last folder'), description: onOff(p.rememberCwd) },
             { key: 'json', label: t('$(json) Edit in settings.json…'), description: t('Icon, color, login scripts, etc.') },
         ]
         const pick = await vscode.window.showQuickPick(fields, { title: t('SSH: Edit {0}', p.name), placeHolder: t('Item to change (Esc: done)') })

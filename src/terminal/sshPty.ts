@@ -14,6 +14,28 @@ import { SshConnection } from '../ssh/connection'
 import { LoginScriptRunner } from './loginScripts'
 import { OscScanner } from './osc'
 import { sessionEndAction } from './sessionEnd'
+import { SudoPrompt, SudoPromptDetector } from './sudoPrompt'
+
+/**
+ * Optional services the UI layer plugs in on activation (TERM-15/25/26). The pty itself only reports
+ * what happens; asking the user and storing state is done by src/ui/terminalSession.ts.
+ */
+export interface TerminalHooks {
+    /** sudo prints its password prompt; `activity` identifies this moment for typeSecretIfIdle() */
+    sudoPrompt?(pty: SshPseudoterminal, prompt: SudoPrompt, activity: number): void
+    /** A shell is open (first time or after a reconnect) */
+    shellOpened?(pty: SshPseudoterminal): void
+    /** The remote shell reported a new current directory (OSC 7) */
+    cwdChanged?(pty: SshPseudoterminal, cwd: string): void
+    /** Directory to start in for hosts with rememberCwd */
+    rememberedCwd?(profile: HostProfile): string | undefined
+}
+
+let hooks: TerminalHooks = {}
+
+export function setTerminalHooks (h: TerminalHooks): void {
+    hooks = h
+}
 
 const TAG = '\x1b[30;47m SSH \x1b[0m'
 const ERR = '\x1b[30;41m X \x1b[0m'
@@ -42,6 +64,9 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     /** Automatic reconnect attempts since the shell was last open */
     private reconnectAttempts = 0
     private reconnectTimer?: ReturnType<typeof setTimeout>
+    private sudo = new SudoPromptDetector()
+    /** Bumped on every input and output, so a stale offer can tell the terminal moved on */
+    private activity = 0
 
     constructor (
         readonly profile: HostProfile,
@@ -57,6 +82,24 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
 
     get isOpen (): boolean {
         return this.phase === 'open'
+    }
+
+    /** User name the current connection logged in with */
+    get loginUser (): string | undefined {
+        return this.conn?.username
+    }
+
+    /**
+     * Types a secret followed by Enter — only if nothing was typed or printed since `activity`
+     * (i.e. the prompt the user agreed to answer is still the last thing on screen).
+     */
+    typeSecretIfIdle (activity: number, secret: string): boolean {
+        if (this.phase !== 'open' || !this.channel || this.activity !== activity) {
+            return false
+        }
+        this.sudo.reset()
+        this.channel.write(secret + '\r')
+        return true
     }
 
     open (initialDimensions: vscode.TerminalDimensions | undefined): void {
@@ -110,7 +153,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             this.reconnectAttempts = 0
             this.attachChannel(channel)
 
-            const dir = this.initialPath ?? this.profile.remotePath
+            const dir = this.initialPath ?? (this.profile.rememberCwd ? hooks.rememberedCwd?.(this.profile) : undefined) ?? this.profile.remotePath
             if (dir) {
                 // Leading space keeps it out of shell history with HISTCONTROL=ignorespace (as Tabby does)
                 channel.write(` cd -- ${shellQuote(dir)}\n`)
@@ -123,6 +166,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             for (const data of this.pendingInput.splice(0)) {
                 channel.write(data)
             }
+            hooks.shellOpened?.(this)
         } catch (e) {
             if (this.isClosed()) {
                 return
@@ -143,9 +187,17 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     private onOutput (channel: ClientChannel, data: Buffer): void {
         const text = this.decoder.decode(data, { stream: true })
         this.write(text)
+        if (text) {
+            this.activity++
+        }
         const ev = this.osc.feed(text)
-        if (ev.cwd) {
+        if (ev.cwd && ev.cwd !== this._cwd) {
             this._cwd = ev.cwd
+            hooks.cwdChanged?.(this, ev.cwd)
+        }
+        const sudo = this.sudo.feed(text)
+        if (sudo) {
+            hooks.sudoPrompt?.(this, sudo, this.activity)
         }
         if (ev.title !== undefined && this.profile.dynamicTitle) {
             this.nameEmitter.fire(ev.title || this.profile.name)
@@ -263,6 +315,8 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     handleInput (data: string): void {
         switch (this.phase) {
             case 'open':
+                this.activity++
+                this.sudo.reset()
                 this.recentInput = (this.recentInput + data).slice(-32)
                 this.channel?.write(mapBackspace(data, this.profile.backspace))
                 return

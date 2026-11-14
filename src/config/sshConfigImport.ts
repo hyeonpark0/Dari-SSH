@@ -107,6 +107,7 @@ export function parseSshConfigHosts (text: string): HostProfile[] {
                 loginScripts: [],
                 backspace: PROFILE_DEFAULTS.backspace,
                 dynamicTitle: false,
+                rememberCwd: false,
                 agentForward: (first(c.forwardagent) ?? '').toLowerCase() === 'yes',
                 onSessionEnd: PROFILE_DEFAULTS.onSessionEnd,
                 source: 'sshConfig',
