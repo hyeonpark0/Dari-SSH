@@ -15,10 +15,12 @@ import { VscodeConnectionUi } from './ui/prompts'
 import { ConnectionHolds, RecentHosts } from './ui/common'
 import { registerTerminalProfile, trackActiveTerminal } from './ui/terminalCommands'
 import { createConnectionStatus } from './ui/statusBar'
+import { watchLostConnections } from './ui/connectionLost'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
 let manager: ConnectionManager | undefined
+let fileSystem: SftpFileSystemProvider | undefined
 
 /** Public API returned from activate() — used by the E2E tests and available to other extensions. */
 export interface DariApi {
@@ -75,6 +77,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
 
     // Register the file system before the first reload so sftp:// editors restored on startup resolve
     const fsProvider = new SftpFileSystemProvider(id => store.get(id), connections, logger)
+    fileSystem = fsProvider
     context.subscriptions.push(
         fsProvider,
         vscode.workspace.registerFileSystemProvider(SFTP_SCHEME, fsProvider, { isCaseSensitive: true }),
@@ -115,6 +118,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         registerTerminalProfile(commandContext),
         trackActiveTerminal(),
         createConnectionStatus(commandContext),
+        watchLostConnections(commandContext),
     )
 
     logger.info(`Dari SSH activated (VS Code ${vscode.version})`)
@@ -128,5 +132,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
 }
 
 export function deactivate (): void {
+    // Release first so shutting down is not reported as a lost connection
+    fileSystem?.releaseAll()
     manager?.disconnectAll()
 }

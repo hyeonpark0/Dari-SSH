@@ -253,6 +253,7 @@
     "SSH: connecting to {0} runs the following command on this PC (ProxyCommand)": "SSH: {0} 에 연결하려면 이 PC에서 다음 명령을 실행합니다 (ProxyCommand)",
     "SSH: save the password for {0}? Next time you will connect without being asked.": "SSH: {0} 비밀번호를 저장할까요? 다음부터 묻지 않고 접속합니다.",
     "SSH: save the private key passphrase? ({0})": "SSH: 개인 키 암호를 저장할까요? ({0})",
+    "SSH: the connection to {0} was lost. Its remote files cannot be read or saved until it reconnects.": "SSH: {0} 연결이 끊어졌습니다. 다시 연결할 때까지 이 호스트의 원격 파일을 읽거나 저장할 수 없습니다.",
     "SSH: {0} has no port forwards configured.": "SSH: {0} 에는 설정된 포트 포워딩이 없습니다.",
     "SSH: {0} hosts have their password stored in plain text in settings.json ({1}).": "SSH: settings.json에 비밀번호가 평문으로 저장된 호스트가 {0}개 있습니다 ({1}).",
     "SSH: {0} password": "SSH: {0} 비밀번호",
