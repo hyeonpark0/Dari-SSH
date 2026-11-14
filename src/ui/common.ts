@@ -88,6 +88,8 @@ export interface CommandContext {
     ui: VscodeConnectionUi
     recent: RecentHosts
     holds: ConnectionHolds
+    /** Root of the installed extension (Webview assets) */
+    extensionUri: vscode.Uri
 }
 
 /** Quick pick labels per auth mode (a function: translations are only available after activation). */

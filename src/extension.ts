@@ -114,6 +114,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         ui,
         recent: new RecentHosts(context.globalState, () => config().get<number>('recentHostsCount', 5)),
         holds,
+        extensionUri: context.extensionUri,
     }
     context.subscriptions.push(
         ...registerCommands(commandContext),

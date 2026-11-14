@@ -1,0 +1,246 @@
+/**
+ * UI-20: the host editor (Webview) works on a flat form of strings and booleans. These functions
+ * convert a `dari.hosts` settings entry to that form and back to a settings patch, with validation.
+ * No `vscode` import (unit tested).
+ *
+ * Patch semantics follow ProfileStore.updateHost: `undefined` removes the key, so values equal to
+ * the default are removed and settings.json stays short.
+ */
+import { t } from '../core/l10n'
+import { parseForwardSetting } from '../forward/spec'
+import { AUTH_MODES, BACKSPACE_MODES, normalizeProfile, PROFILE_DEFAULTS, SESSION_END_MODES } from './profile'
+
+export interface ForwardRow {
+    type: string
+    host: string
+    port: string
+    targetAddress: string
+    targetPort: string
+    description: string
+}
+
+export interface LoginScriptRow {
+    expect: string
+    send: string
+    optional: boolean
+}
+
+export interface HostForm {
+    name: string
+    group: string
+    host: string
+    port: string
+    user: string
+    auth: string
+    privateKeys: string
+    remotePath: string
+    jumpHost: string
+    proxyCommand: string
+    proxyType: string
+    proxyHost: string
+    proxyPort: string
+    keepaliveInterval: string
+    keepaliveCountMax: string
+    readyTimeout: string
+    reuseConnection: boolean
+    agentForward: boolean
+    term: string
+    onSessionEnd: string
+    backspace: string
+    dynamicTitle: boolean
+    rememberCwd: boolean
+    skipBanner: boolean
+    icon: string
+    color: string
+    forwards: ForwardRow[]
+    loginScripts: LoginScriptRow[]
+}
+
+export interface FieldError {
+    /** Form field, or `forwards.<row>` / `loginScripts.<row>`; empty for errors of the whole host */
+    field: string
+    message: string
+}
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
+const lines = (v: unknown): string => (Array.isArray(v) ? v.filter(x => typeof x === 'string').join('\n') : str(v))
+
+export function hostToForm (raw: Record<string, unknown>): HostForm {
+    const proxy = typeof raw.proxy === 'object' && raw.proxy !== null ? raw.proxy as Record<string, unknown> : {}
+    return {
+        name: str(raw.name),
+        group: str(raw.group),
+        host: str(raw.host),
+        port: str(raw.port),
+        user: str(raw.user),
+        auth: str(raw.auth) || 'auto',
+        privateKeys: lines(raw.privateKeys),
+        remotePath: str(raw.remotePath),
+        jumpHost: Array.isArray(raw.jumpHost) ? raw.jumpHost.filter(x => typeof x === 'string').join(', ') : str(raw.jumpHost),
+        proxyCommand: str(raw.proxyCommand),
+        proxyType: str(proxy.type).toLowerCase(),
+        proxyHost: str(proxy.host),
+        proxyPort: str(proxy.port),
+        keepaliveInterval: str(raw.keepaliveInterval),
+        keepaliveCountMax: str(raw.keepaliveCountMax),
+        readyTimeout: str(raw.readyTimeout),
+        reuseConnection: raw.reuseConnection !== false,
+        agentForward: raw.agentForward === true,
+        term: str(raw.term),
+        onSessionEnd: str(raw.onSessionEnd) || 'auto',
+        backspace: str(raw.backspace) || 'backspace',
+        dynamicTitle: raw.dynamicTitle === true,
+        rememberCwd: raw.rememberCwd === true,
+        skipBanner: raw.skipBanner === true,
+        icon: str(raw.icon),
+        color: str(raw.color),
+        forwards: (Array.isArray(raw.forwards) ? raw.forwards : []).filter(f => typeof f === 'object' && f !== null).map(f => {
+            const r = f as Record<string, unknown>
+            return { type: str(r.type) || 'Local', host: str(r.host), port: str(r.port), targetAddress: str(r.targetAddress), targetPort: str(r.targetPort), description: str(r.description) }
+        }),
+        loginScripts: (Array.isArray(raw.loginScripts) ? raw.loginScripts : []).filter(s => typeof s === 'object' && s !== null).map(s => {
+            const r = s as Record<string, unknown>
+            return { expect: str(r.expect), send: str(r.send), optional: r.optional === true }
+        }),
+    }
+}
+
+/**
+ * Builds the settings patch for a host from the form. Returns errors instead when the form is
+ * invalid; nothing should be saved then.
+ */
+export function formToPatch (form: HostForm, raw: Record<string, unknown>): { patch: Record<string, unknown>, errors: FieldError[] } {
+    const errors: FieldError[] = []
+    const patch: Record<string, unknown> = {}
+    const text = (key: keyof HostForm & string): string | undefined => {
+        const v = String(form[key] ?? '').trim()
+        return v || undefined
+    }
+    const int = (key: keyof HostForm & string, min: number, max: number, fallback: number): number | undefined => {
+        const v = text(key)
+        if (v === undefined) {
+            return undefined
+        }
+        const n = Number(v)
+        if (!/^\d+$/.test(v) || n < min || n > max) {
+            errors.push({ field: key, message: t('Enter a number from {0} to {1}', min, max) })
+            return undefined
+        }
+        return n === fallback ? undefined : n
+    }
+    const choice = (key: keyof HostForm & string, allowed: readonly string[], fallback: string): string | undefined => {
+        const v = text(key) ?? fallback
+        if (!allowed.includes(v)) {
+            errors.push({ field: key, message: t('Pick one of: {0}', allowed.join(', ')) })
+            return undefined
+        }
+        return v === fallback ? undefined : v
+    }
+    const flag = (key: keyof HostForm & string, fallback: boolean): boolean | undefined => (form[key] === fallback ? undefined : form[key] as boolean)
+
+    patch.name = text('name')
+    patch.group = text('group')
+    patch.host = text('host')
+    if (!patch.host) {
+        errors.push({ field: 'host', message: t('Enter an address') })
+    }
+    patch.port = int('port', 1, 65535, PROFILE_DEFAULTS.port)
+    patch.user = text('user')
+    patch.auth = choice('auth', AUTH_MODES, PROFILE_DEFAULTS.auth)
+    const keys = form.privateKeys.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+    patch.privateKeys = keys.length ? keys : undefined
+    patch.remotePath = text('remotePath')
+    if (patch.remotePath && !(patch.remotePath as string).startsWith('/') && !(patch.remotePath as string).startsWith('~')) {
+        errors.push({ field: 'remotePath', message: t('Enter an absolute path (/…) or a path in the home folder (~/…)') })
+    }
+    patch.jumpHost = text('jumpHost')
+    patch.proxyCommand = text('proxyCommand')
+
+    const proxyType = text('proxyType')
+    if (proxyType) {
+        if (proxyType !== 'socks5' && proxyType !== 'http') {
+            errors.push({ field: 'proxyType', message: t('Pick one of: {0}', 'socks5, http') })
+        }
+        const host = text('proxyHost')
+        if (!host) {
+            errors.push({ field: 'proxyHost', message: t('Enter an address') })
+        }
+        const portText = text('proxyPort')
+        let port: number | undefined
+        if (portText !== undefined) {
+            port = Number(portText)
+            if (!/^\d+$/.test(portText) || port < 1 || port > 65535) {
+                errors.push({ field: 'proxyPort', message: t('Enter a number from {0} to {1}', 1, 65535) })
+            }
+        }
+        patch.proxy = { type: proxyType, host, ...(port !== undefined ? { port } : {}) }
+    } else {
+        patch.proxy = undefined
+    }
+
+    patch.keepaliveInterval = int('keepaliveInterval', 0, 3600000, PROFILE_DEFAULTS.keepaliveInterval)
+    patch.keepaliveCountMax = int('keepaliveCountMax', 1, 1000, PROFILE_DEFAULTS.keepaliveCountMax)
+    patch.readyTimeout = int('readyTimeout', 1000, 600000, PROFILE_DEFAULTS.readyTimeout)
+    patch.reuseConnection = flag('reuseConnection', PROFILE_DEFAULTS.reuseConnection)
+    patch.agentForward = flag('agentForward', PROFILE_DEFAULTS.agentForward)
+    patch.term = text('term') === PROFILE_DEFAULTS.term ? undefined : text('term')
+    patch.onSessionEnd = choice('onSessionEnd', SESSION_END_MODES, PROFILE_DEFAULTS.onSessionEnd)
+    patch.backspace = choice('backspace', BACKSPACE_MODES, PROFILE_DEFAULTS.backspace)
+    patch.dynamicTitle = flag('dynamicTitle', PROFILE_DEFAULTS.dynamicTitle)
+    patch.rememberCwd = flag('rememberCwd', PROFILE_DEFAULTS.rememberCwd)
+    patch.skipBanner = flag('skipBanner', PROFILE_DEFAULTS.skipBanner)
+    patch.icon = text('icon')
+    patch.color = text('color')
+
+    const forwards: Record<string, unknown>[] = []
+    form.forwards.forEach((f, i) => {
+        const entry: Record<string, unknown> = {
+            type: f.type,
+            port: /^\d+$/.test(f.port.trim()) ? Number(f.port.trim()) : f.port.trim(),
+        }
+        if (f.host.trim()) {
+            entry.host = f.host.trim()
+        }
+        if (f.type.toLowerCase() !== 'dynamic') {
+            entry.targetAddress = f.targetAddress.trim()
+            entry.targetPort = /^\d+$/.test(f.targetPort.trim()) ? Number(f.targetPort.trim()) : f.targetPort.trim()
+        }
+        if (f.description.trim()) {
+            entry.description = f.description.trim()
+        }
+        const parsed = parseForwardSetting(entry)
+        if (typeof parsed === 'string') {
+            errors.push({ field: `forwards.${i}`, message: parsed })
+        }
+        forwards.push(entry)
+    })
+    patch.forwards = forwards.length ? forwards : undefined
+
+    const scripts: Record<string, unknown>[] = []
+    form.loginScripts.forEach((s, i) => {
+        if (!s.expect && !s.send) {
+            return
+        }
+        if (!s.expect) {
+            errors.push({ field: `loginScripts.${i}`, message: t('Enter the text to wait for') })
+        }
+        scripts.push({ expect: s.expect, send: s.send, ...(s.optional ? { optional: true } : {}) })
+    })
+    patch.loginScripts = scripts.length ? scripts : undefined
+
+    if (!errors.length) {
+        // Same rules as loading the settings, so a saved host always loads
+        const merged: Record<string, unknown> = { ...raw }
+        for (const [k, v] of Object.entries(patch)) {
+            if (v === undefined) {
+                delete merged[k]
+            } else {
+                merged[k] = v
+            }
+        }
+        for (const message of normalizeProfile(merged, 'settings').errors) {
+            errors.push({ field: '', message })
+        }
+    }
+    return { patch, errors }
+}

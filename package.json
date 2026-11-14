@@ -154,6 +154,11 @@
         "icon": "$(settings-edit)"
       },
       {
+        "command": "dari.editHostQuick",
+        "title": "%command.editHostQuick.title%",
+        "category": "SSH"
+      },
+      {
         "command": "dari.copyToMyHosts",
         "title": "%command.copyToMyHosts.title%",
         "category": "SSH",
@@ -355,6 +360,11 @@
           "command": "dari.editHost",
           "when": "view == dari.hosts && viewItem =~ /^host\\.settings/",
           "group": "3_edit@0"
+        },
+        {
+          "command": "dari.editHostQuick",
+          "when": "view == dari.hosts && viewItem =~ /^host\\.settings/",
+          "group": "3_edit@1"
         },
         {
           "command": "dari.copyToMyHosts",

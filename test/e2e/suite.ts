@@ -84,7 +84,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -207,6 +207,15 @@ export async function run (): Promise<void> {
             await waitFor('tunnel through bastion', () => srv.events.includes(`tcpip:127.0.0.1:${srv.port}`))
             await waitFor('shell behind bastion', () => srv.events.some(e => e.startsWith('shell:start:')))
             terminal.dispose()
+        })
+
+        await step('the host editor opens as a tab (UI-20)', async () => {
+            await vscode.commands.executeCommand('dari.editHost', { profileId: HOST_ID })
+            const tabs = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(tab => tab.input instanceof vscode.TabInputWebview && tab.label === 'Host: E2E')
+            await waitFor('editor tab', () => tabs().length === 1)
+            await vscode.commands.executeCommand('dari.editHost', { profileId: HOST_ID })
+            assert.equal(tabs().length, 1, 'reuses the open editor')
+            await vscode.window.tabGroups.close(tabs())
         })
 
         console.log('E2E passed')

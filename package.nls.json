@@ -11,6 +11,7 @@
   "command.download.title": "Download to Local Machine…",
   "command.editHost.title": "Edit Host…",
   "command.editHostJson.title": "Edit in settings.json",
+  "command.editHostQuick.title": "Edit Host (Quick Pick)…",
   "command.forgetPassword.title": "Delete Saved Password",
   "command.newTerminal.title": "Open Terminal",
   "command.openForwardInBrowser.title": "Open in Browser",
