@@ -2,7 +2,6 @@
  * Shared pieces for command handlers: host picker with recent hosts and quick connect,
  * error reporting with retry, connection holds, remote path helpers.
  */
-import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { Logger } from '../core/log'
@@ -14,6 +13,8 @@ import { SecretStore } from '../config/secrets'
 import { ConnectionManager } from '../ssh/connectionManager'
 import { SshConnection } from '../ssh/connection'
 import { SftpFileSystemProvider, sftpUri } from '../sftp/sftpFileSystem'
+import { BrowseMode } from '../sftp/remoteBrowser'
+import { browseRemote } from './remoteBrowser'
 import { ForwardNode, profileFromArg } from './hostTree'
 import { VscodeConnectionUi } from './prompts'
 
@@ -243,16 +244,12 @@ export async function ensurePersistent (ctx: CommandContext, profile: HostProfil
     return ctx.store.get(id)
 }
 
-export async function askRemotePath (ctx: CommandContext, profile: HostProfile, title: string, start?: string): Promise<string | undefined> {
-    const initial = start ?? profile.remotePath ?? await ctx.fs.homeDirectory(profile.id)
-    const value = await vscode.window.showInputBox({
-        title,
-        prompt: t('Remote path (absolute)'),
-        value: initial,
-        ignoreFocusOut: true,
-        validateInput: v => (v.trim().startsWith('/') ? undefined : t('Enter an absolute path starting with /')),
-    })
-    return value === undefined ? undefined : posixPath.normalize(value.trim())
+/** Lets the user pick a remote folder (or file) by browsing the server (SFTP-25). */
+export function askRemotePath (
+    ctx: CommandContext, profile: HostProfile, title: string, start?: string,
+    opts: { mode?: BrowseMode, selectLabel?: string } = {},
+): Promise<string | undefined> {
+    return browseRemote(ctx, profile, { title, start, mode: opts.mode ?? 'folder', selectLabel: opts.selectLabel })
 }
 
 /** Adds sftp://<host>/<path> as a workspace folder and shows the explorer. */

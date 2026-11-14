@@ -59,7 +59,7 @@ export function registerTerminalCommands (ctx: CommandContext, reg: Register): v
             if (!profile) {
                 return
             }
-            const remote = await askRemotePath(ctx, profile, t('SSH: {0} — folder to open in Explorer', profile.name), pty.cwd)
+            const remote = await askRemotePath(ctx, profile, t('SSH: {0} — folder to open in Explorer', profile.name), pty.cwd, { selectLabel: t('Open this folder in Explorer') })
             if (remote) {
                 await addRemoteFolder(ctx, profile, remote)
             }

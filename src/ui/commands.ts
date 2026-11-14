@@ -232,7 +232,7 @@ async function openRemoteFile (ctx: CommandContext, arg: unknown): Promise<void>
     if (!profile) {
         return
     }
-    const remote = await askRemotePath(ctx, profile, t('SSH: {0} — Open remote file', profile.name))
+    const remote = await askRemotePath(ctx, profile, t('SSH: {0} — Open remote file', profile.name), undefined, { mode: 'file' })
     if (!remote) {
         return
     }
