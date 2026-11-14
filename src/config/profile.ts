@@ -3,6 +3,7 @@
  * (tabby-ssh/src/api/interfaces.ts, tabby-ssh/src/profiles.ts) where they map 1:1.
  */
 import { ForwardSpec, parseForwardSetting } from '../forward/spec'
+import { t } from '../core/l10n'
 import { LoginScript, parseLoginScripts } from '../terminal/loginScripts'
 import { parseProxySetting, ProxySpec } from '../ssh/proxy'
 
@@ -17,7 +18,7 @@ export const BACKSPACE_MODES: readonly BackspaceMode[] = ['backspace', 'ctrl-h',
 
 /**
  * What a terminal does when the connection ends without the user typing exit (TERM-10, Tabby behaviorOnSessionEnd):
- *   auto      — keep the tab with "[Enter] 다시 연결" (default)
+ *   auto      — keep the tab with "[Enter] Reconnect" (default)
  *   keep      — same as auto
  *   close     — close the tab
  *   reconnect — reconnect automatically a few times, then fall back to auto
@@ -111,28 +112,28 @@ function num (v: unknown, fallback: number): number {
 export function normalizeProfile (raw: unknown, source: ProfileSource): NormalizeResult {
     const errors: string[] = []
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-        return { errors: ['항목이 객체가 아닙니다'] }
+        return { errors: [t('Entry is not an object')] }
     }
     const r = raw as Record<string, unknown>
 
     const host = str(r.host)
     if (!host) {
-        errors.push('host가 비어 있습니다')
+        errors.push(t('host is empty'))
     }
     const port = num(r.port, PROFILE_DEFAULTS.port)
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        errors.push(`port 값이 올바르지 않습니다: ${String(r.port)}`)
+        errors.push(t('Invalid port value: {0}', String(r.port)))
     }
     const id = str(r.id)
     if (!id) {
-        errors.push('id가 없습니다')
+        errors.push(t('id is missing'))
     }
     let auth = PROFILE_DEFAULTS.auth
     if (r.auth !== undefined && r.auth !== null) {
         if (AUTH_MODES.includes(r.auth as AuthMode)) {
             auth = r.auth as AuthMode
         } else {
-            errors.push(`auth 값이 올바르지 않습니다: ${String(r.auth)}`)
+            errors.push(t('Invalid auth value: {0}', String(r.auth)))
         }
     }
     let backspace = PROFILE_DEFAULTS.backspace
@@ -140,7 +141,7 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
         if (BACKSPACE_MODES.includes(r.backspace as BackspaceMode)) {
             backspace = r.backspace as BackspaceMode
         } else {
-            errors.push(`backspace 값이 올바르지 않습니다: ${String(r.backspace)}`)
+            errors.push(t('Invalid backspace value: {0}', String(r.backspace)))
         }
     }
     let onSessionEnd = PROFILE_DEFAULTS.onSessionEnd
@@ -148,7 +149,7 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
         if (SESSION_END_MODES.includes(r.onSessionEnd as SessionEndMode)) {
             onSessionEnd = r.onSessionEnd as SessionEndMode
         } else {
-            errors.push(`onSessionEnd 값이 올바르지 않습니다: ${String(r.onSessionEnd)}`)
+            errors.push(t('Invalid onSessionEnd value: {0}', String(r.onSessionEnd)))
         }
     }
     const proxy = parseProxySetting(r.proxy)
@@ -230,11 +231,11 @@ export function describeProfile (p: Pick<HostProfile, 'user' | 'host' | 'port'>)
  * like Tabby (ssh.ts init) and OpenSSH's IdentityFile tokens.
  */
 export function expandPath (p: string, ctx: { home: string, host: string, user?: string }): string {
-    let out = p.replace(/%([%hr])/g, (_m, t: string) => {
-        if (t === 'h') {
+    let out = p.replace(/%([%hr])/g, (_m, token: string) => {
+        if (token === 'h') {
             return ctx.host
         }
-        if (t === 'r') {
+        if (token === 'r') {
             return ctx.user ?? ''
         }
         return '%'

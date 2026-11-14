@@ -23,7 +23,7 @@ describe('forward specs', () => {
     it('rejects invalid entries with a message', () => {
         assert.match(parseForwardSetting({ type: 'Sideways', port: 1 }) as string, /type/)
         assert.match(parseForwardSetting({ type: 'Local', port: 99999 }) as string, /port/)
-        assert.match(parseForwardSetting({ type: 'Remote', port: 80 }) as string, /대상/)
+        assert.match(parseForwardSetting({ type: 'Remote', port: 80 }) as string, /forward target/)
     })
 
     it('round-trips through the settings shape', () => {
@@ -99,8 +99,8 @@ describe('jump chain resolution', () => {
     })
 
     it('detects cycles and unknown hosts', () => {
-        assert.throws(() => resolveJumpChain(hosts.get('loopA')!, lookup), /순환/)
-        assert.throws(() => resolveJumpChain(host('t', ['no such host']), lookup), /찾을 수 없습니다/)
+        assert.throws(() => resolveJumpChain(hosts.get('loopA')!, lookup), /form a loop/)
+        assert.throws(() => resolveJumpChain(host('t', ['no such host']), lookup), /not found/)
     })
 
     it('builds ad-hoc profiles from user@host:port', () => {
@@ -118,9 +118,9 @@ describe('ProxyCommand', () => {
 
     it('splits arguments with quotes and refuses shell operators', () => {
         assert.deepEqual(parseProxyCommand('ssh -W "%h:%p" "my bastion"'), ['ssh', '-W', '%h:%p', 'my bastion'])
-        assert.throws(() => parseProxyCommand('ssh a && rm -rf x'), /연산자/)
-        assert.throws(() => parseProxyCommand('nc a | tee log'), /연산자/)
-        assert.throws(() => parseProxyCommand('  '), /비어/)
+        assert.throws(() => parseProxyCommand('ssh a && rm -rf x'), /shell operators/)
+        assert.throws(() => parseProxyCommand('nc a | tee log'), /shell operators/)
+        assert.throws(() => parseProxyCommand('  '), /is empty/)
     })
 })
 

@@ -1,4 +1,5 @@
 import * as crypto from 'crypto'
+import { t } from './l10n'
 
 /**
  * Quotes a string for a POSIX shell: wraps it in single quotes and escapes embedded ones.
@@ -50,7 +51,7 @@ export function withTimeout<T> (promise: Promise<T>, ms: number, signal?: AbortS
                 fn()
             }
         }
-        const onAbort = () => finish(() => reject(new CancelledError('연결이 취소되었습니다')))
+        const onAbort = () => finish(() => reject(new CancelledError(t('Connection cancelled'))))
         const timer = ms > 0 ? setTimeout(() => finish(() => reject(new TimeoutError())), ms) : undefined
         if (signal?.aborted) {
             onAbort()

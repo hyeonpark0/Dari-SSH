@@ -8,6 +8,7 @@ import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import type { SFTPWrapper } from 'ssh2'
 import { Logger } from '../core/log'
+import { t } from '../core/l10n'
 import { errorMessage, isCancelled, Semaphore, withTimeout } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { ConnectionManager } from '../ssh/connectionManager'
@@ -78,7 +79,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     private async sftp (uri: vscode.Uri): Promise<SFTPWrapper> {
         const profile = this.resolveHost(uri.authority)
         if (!profile) {
-            throw vscode.FileSystemError.Unavailable(`알 수 없는 SSH 호스트입니다: ${uri.authority} (호스트 목록에서 삭제되었거나 빠른 연결 호스트입니다)`)
+            throw vscode.FileSystemError.Unavailable(t('Unknown SSH host: {0} (it was removed from the host list or is a quick connect host)', uri.authority))
         }
         let conn: SshConnection
         try {
@@ -89,7 +90,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         if (conn.state !== 'connected') {
             try {
                 await vscode.window.withProgress(
-                    { location: vscode.ProgressLocation.Notification, title: `SSH: ${profile.name} 연결 중…`, cancellable: true },
+                    { location: vscode.ProgressLocation.Notification, title: t('SSH: Connecting to {0}…', profile.name), cancellable: true },
                     (_progress, token) => {
                         const abort = new AbortController()
                         token.onCancellationRequested(() => abort.abort())
@@ -98,7 +99,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
                 )
             } catch (e) {
                 if (isCancelled(e)) {
-                    throw vscode.FileSystemError.Unavailable(`${profile.name}: 연결을 취소했습니다`)
+                    throw vscode.FileSystemError.Unavailable(t('{0}: connection cancelled', profile.name))
                 }
                 throw vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
             }
@@ -384,14 +385,14 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         if (this.largeFileBytes > 0 && !this.approvedLarge.has(uri.toString())) {
             const st = await this.run(uri, sftp => ops.statPath(sftp, p))
             if (st.size > this.largeFileBytes) {
-                const open = '열기'
+                const open = t('Open')
                 const pick = await vscode.window.showWarningMessage(
-                    `${posixPath.basename(p)} 파일이 큽니다 (${(st.size / 1024 / 1024).toFixed(1)} MB). 전체를 내려받아 엽니다.`,
-                    { modal: true, detail: '설정 dari.sftp.largeFileWarningMB 로 기준을 바꿀 수 있습니다.' },
+                    t('{0} is a large file ({1} MB). The whole file will be downloaded to open it.', posixPath.basename(p), (st.size / 1024 / 1024).toFixed(1)),
+                    { modal: true, detail: t('You can change the threshold with the dari.sftp.largeFileWarningMB setting.') },
                     open,
                 )
                 if (pick !== open) {
-                    throw vscode.FileSystemError.Unavailable(`${p}: 큰 파일 열기를 취소했습니다`)
+                    throw vscode.FileSystemError.Unavailable(t('{0}: opening the large file was cancelled', p))
                 }
                 this.approvedLarge.add(uri.toString())
             }
@@ -426,7 +427,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
             }
             const how = await ops.safeWriteFile(sftp, p, content)
             if (how === 'in-place') {
-                this.logger.info(`${uri.authority}:${p} — 폴더 쓰기 권한이 없어 파일에 직접 저장했습니다`)
+                this.logger.info(`${uri.authority}:${p} — no write permission on the folder, saved directly into the file`)
             }
             this.forgetBaselines(uri)
             this.changeEmitter.fire([{ type: exists ? vscode.FileChangeType.Changed : vscode.FileChangeType.Created, uri }])
@@ -447,7 +448,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
 
     async rename (oldUri: vscode.Uri, newUri: vscode.Uri, options: { overwrite: boolean }): Promise<void> {
         if (oldUri.authority !== newUri.authority) {
-            throw vscode.FileSystemError.NoPermissions('서로 다른 호스트 사이의 이동은 지원하지 않습니다')
+            throw vscode.FileSystemError.NoPermissions(t('Moving between different hosts is not supported'))
         }
         const from = remotePathOf(oldUri)
         const to = remotePathOf(newUri)

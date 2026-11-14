@@ -6,13 +6,14 @@
 import * as os from 'os'
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
+import { t } from '../core/l10n'
 import { AUTH_MODES, describeProfile, resolveUsername } from '../config/profile'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { parseQuickConnect } from '../config/quickConnect'
 import { passwordKey } from '../config/secrets'
 import { sftpUri } from '../sftp/sftpFileSystem'
 import { openSshTerminal } from '../terminal/sshPty'
-import { addRemoteFolder, askRemotePath, AUTH_LABELS, CommandContext, ensurePersistent, hostArg, pickHost, reportError , resolveHost } from './common'
+import { addRemoteFolder, askRemotePath, authLabels, CommandContext, ensurePersistent, hostArg, pickHost, reportError , resolveHost } from './common'
 import { registerEditHostCommands } from './editHost'
 import { registerForwardCommands } from './forwardCommands'
 import { registerSftpCommands } from './sftpCommands'
@@ -26,13 +27,13 @@ export type { CommandContext } from './common'
 
 async function addHost (ctx: CommandContext): Promise<void> {
     const total = 5
-    const title = (n: number) => `SSH: 호스트 추가 (${n}/${total})`
+    const title = (n: number) => t('SSH: Add host ({0}/{1})', n, total)
 
     const hostInput = await vscode.window.showInputBox({
         title: title(1),
-        prompt: '서버 주소 (예: 192.168.0.10, example.com, user@host:2222)',
+        prompt: t('Server address (e.g. 192.168.0.10, example.com, user@host:2222)'),
         ignoreFocusOut: true,
-        validateInput: v => (parseQuickConnect(v) ? undefined : '올바른 주소를 입력하세요'),
+        validateInput: v => (parseQuickConnect(v) ? undefined : t('Enter a valid address')),
     })
     if (hostInput === undefined) {
         return
@@ -41,7 +42,7 @@ async function addHost (ctx: CommandContext): Promise<void> {
 
     const user = await vscode.window.showInputBox({
         title: title(2),
-        prompt: '사용자 이름 (비워 두면 접속할 때마다 묻습니다)',
+        prompt: t('User name (leave empty to be asked on every connection)'),
         value: target.user ?? '',
         ignoreFocusOut: true,
     })
@@ -51,10 +52,10 @@ async function addHost (ctx: CommandContext): Promise<void> {
 
     const portStr = await vscode.window.showInputBox({
         title: title(3),
-        prompt: '포트',
+        prompt: t('Port'),
         value: String(target.port),
         ignoreFocusOut: true,
-        validateInput: v => (/^\d+$/.test(v) && +v >= 1 && +v <= 65535 ? undefined : '1~65535 사이 숫자'),
+        validateInput: v => (/^\d+$/.test(v) && +v >= 1 && +v <= 65535 ? undefined : t('A number between 1 and 65535')),
     })
     if (portStr === undefined) {
         return
@@ -64,7 +65,7 @@ async function addHost (ctx: CommandContext): Promise<void> {
     const defaultName = describeProfile({ user: user.trim() || undefined, host: target.host, port })
     const name = await vscode.window.showInputBox({
         title: title(4),
-        prompt: '표시 이름 (그룹을 쓰려면 설정에서 group 항목을 추가하세요)',
+        prompt: t('Display name (to use groups, add a group entry in the settings)'),
         value: defaultName,
         ignoreFocusOut: true,
     })
@@ -72,9 +73,10 @@ async function addHost (ctx: CommandContext): Promise<void> {
         return
     }
 
+    const labels = authLabels()
     const authPick = await vscode.window.showQuickPick(
-        AUTH_MODES.map(m => ({ ...AUTH_LABELS[m], mode: m })),
-        { title: title(5), placeHolder: '인증 방식', ignoreFocusOut: true },
+        AUTH_MODES.map(m => ({ ...labels[m], mode: m })),
+        { title: title(5), placeHolder: t('Authentication method'), ignoreFocusOut: true },
     )
     if (!authPick) {
         return
@@ -83,10 +85,10 @@ async function addHost (ctx: CommandContext): Promise<void> {
     let privateKeys: string[] = []
     if (authPick.mode === 'publicKey') {
         const files = await vscode.window.showOpenDialog({
-            title: '개인 키 파일 선택',
+            title: t('Select private key files'),
             defaultUri: vscode.Uri.file(posixPath.join(os.homedir().replace(/\\/g, '/'), '.ssh')),
             canSelectMany: true,
-            openLabel: '이 키 사용',
+            openLabel: t('Use these keys'),
         })
         if (!files?.length) {
             return
@@ -109,8 +111,8 @@ async function addHost (ctx: CommandContext): Promise<void> {
     }
     const id = await ctx.store.addHost(fields)
 
-    const connect = '지금 연결'
-    const pick = await vscode.window.showInformationMessage(`SSH: '${fields.name}' 호스트를 추가했습니다.`, connect)
+    const connect = t('Connect now')
+    const pick = await vscode.window.showInformationMessage(t('SSH: Added host \'{0}\'.', String(fields.name)), connect)
     const profile = ctx.store.get(id)
     if (pick === connect && profile) {
         openSshTerminal(profile, ctx.manager, ctx.logger)
@@ -118,7 +120,7 @@ async function addHost (ctx: CommandContext): Promise<void> {
 }
 
 async function editHostJson (ctx: CommandContext, arg: unknown): Promise<void> {
-    const profile = resolveHost(ctx, arg) ?? await pickHost(ctx, 'SSH: settings.json에서 편집', { allowQuick: false, filter: p => p.source === 'settings' })
+    const profile = resolveHost(ctx, arg) ?? await pickHost(ctx, t('SSH: Edit in settings.json'), { allowQuick: false, filter: p => p.source === 'settings' })
     await vscode.commands.executeCommand('workbench.action.openSettingsJson', { revealSetting: { key: `${CONFIG_SECTION}.hosts` } })
     if (!profile || profile.source !== 'settings') {
         return
@@ -137,18 +139,18 @@ async function editHostJson (ctx: CommandContext, arg: unknown): Promise<void> {
 }
 
 async function deleteHost (ctx: CommandContext, arg: unknown): Promise<void> {
-    const profile = resolveHost(ctx, arg) ?? await pickHost(ctx, 'SSH: 호스트 삭제', { allowQuick: false, filter: p => p.source === 'settings' })
+    const profile = resolveHost(ctx, arg) ?? await pickHost(ctx, t('SSH: Delete host'), { allowQuick: false, filter: p => p.source === 'settings' })
     if (!profile) {
         return
     }
     if (profile.source !== 'settings') {
-        void vscode.window.showInformationMessage('SSH: ~/.ssh/config 호스트는 해당 파일에서 직접 지워야 합니다.')
+        void vscode.window.showInformationMessage(t('SSH: ~/.ssh/config hosts must be removed from that file directly.'))
         return
     }
-    const del = '삭제'
+    const del = t('Delete')
     const pick = await vscode.window.showWarningMessage(
-        `'${profile.name}' 호스트를 삭제할까요?`,
-        { modal: true, detail: '설정에서 지우고, 저장된 비밀번호도 함께 지웁니다.' },
+        t('Delete host \'{0}\'?', profile.name),
+        { modal: true, detail: t('It is removed from the settings, together with its saved password.') },
         del,
     )
     if (pick !== del) {
@@ -160,20 +162,20 @@ async function deleteHost (ctx: CommandContext, arg: unknown): Promise<void> {
 }
 
 async function setPassword (ctx: CommandContext, arg: unknown): Promise<void> {
-    const profile = await hostArg(ctx, arg, 'SSH: 비밀번호 저장', false)
+    const profile = await hostArg(ctx, arg, t('SSH: Save password'), false)
     if (!profile) {
         return
     }
     let user = resolveUsername(profile.user, process.env)
     if (!user) {
-        user = (await vscode.window.showInputBox({ title: `SSH: ${profile.name}`, prompt: '사용자 이름', ignoreFocusOut: true }))?.trim()
+        user = (await vscode.window.showInputBox({ title: `SSH: ${profile.name}`, prompt: t('User name'), ignoreFocusOut: true }))?.trim()
         if (!user) {
             return
         }
     }
     const pw = await vscode.window.showInputBox({
-        title: `SSH: ${user}@${profile.host} 비밀번호 저장`,
-        prompt: 'OS 키체인에 저장됩니다 (settings.json에는 저장하지 않음)',
+        title: t('SSH: Save password for {0}@{1}', user, profile.host),
+        prompt: t('Stored in the OS keychain (not in settings.json)'),
         password: true,
         ignoreFocusOut: true,
     })
@@ -182,27 +184,27 @@ async function setPassword (ctx: CommandContext, arg: unknown): Promise<void> {
     }
     await ctx.secrets.set(passwordKey(user, profile.host, profile.port), pw)
     await ctx.ui.clearDeclined(passwordKey(user, profile.host, profile.port))
-    void vscode.window.showInformationMessage(`SSH: ${user}@${profile.host} 비밀번호를 저장했습니다.`)
+    void vscode.window.showInformationMessage(t('SSH: Saved the password for {0}@{1}.', user, profile.host))
 }
 
 async function forgetPassword (ctx: CommandContext, arg: unknown): Promise<void> {
-    const profile = await hostArg(ctx, arg, 'SSH: 저장된 비밀번호 삭제', false)
+    const profile = await hostArg(ctx, arg, t('SSH: Delete saved password'), false)
     if (!profile) {
         return
     }
     const user = resolveUsername(profile.user, process.env) ?? ctx.manager.get(profile.id)?.username
     if (!user) {
-        void vscode.window.showInformationMessage('SSH: 사용자 이름이 정해지지 않은 호스트입니다.')
+        void vscode.window.showInformationMessage(t('SSH: This host has no user name set.'))
         return
     }
     await ctx.secrets.delete(passwordKey(user, profile.host, profile.port))
-    void vscode.window.showInformationMessage(`SSH: ${user}@${profile.host} 의 저장된 비밀번호를 지웠습니다.`)
+    void vscode.window.showInformationMessage(t('SSH: Deleted the saved password for {0}@{1}.', user, profile.host))
 }
 
 // ---- terminals & files -----------------------------------------------------------------
 
 async function openTerminal (ctx: CommandContext, arg: unknown): Promise<void> {
-    const profile = await hostArg(ctx, arg, 'SSH: 연결')
+    const profile = await hostArg(ctx, arg, t('SSH: Connect'))
     if (profile) {
         openSshTerminal(profile, ctx.manager, ctx.logger)
         void ctx.recent.add(profile.id)
@@ -210,7 +212,7 @@ async function openTerminal (ctx: CommandContext, arg: unknown): Promise<void> {
 }
 
 async function openRemoteFolder (ctx: CommandContext, arg: unknown): Promise<void> {
-    let profile = await hostArg(ctx, arg, 'SSH: 원격 폴더 열기')
+    let profile = await hostArg(ctx, arg, t('SSH: Open remote folder'))
     if (!profile) {
         return
     }
@@ -218,7 +220,7 @@ async function openRemoteFolder (ctx: CommandContext, arg: unknown): Promise<voi
     if (!profile) {
         return
     }
-    const remote = await askRemotePath(ctx, profile, `SSH: ${profile.name} — 원격 폴더 열기`)
+    const remote = await askRemotePath(ctx, profile, t('SSH: {0} — Open remote folder', profile.name))
     if (!remote) {
         return
     }
@@ -226,24 +228,24 @@ async function openRemoteFolder (ctx: CommandContext, arg: unknown): Promise<voi
 }
 
 async function openRemoteFile (ctx: CommandContext, arg: unknown): Promise<void> {
-    const profile = await hostArg(ctx, arg, 'SSH: 원격 파일 열기')
+    const profile = await hostArg(ctx, arg, t('SSH: Open remote file'))
     if (!profile) {
         return
     }
-    const remote = await askRemotePath(ctx, profile, `SSH: ${profile.name} — 원격 파일 열기`)
+    const remote = await askRemotePath(ctx, profile, t('SSH: {0} — Open remote file', profile.name))
     if (!remote) {
         return
     }
     const uri = sftpUri(profile.id, remote)
     const stat = await ctx.fs.stat(uri)
     if (stat.type & vscode.FileType.Directory) {
-        throw new Error(`${remote} 는 폴더입니다. "원격 폴더 열기"를 사용하세요`)
+        throw new Error(t('{0} is a folder. Use "Open remote folder" instead', remote))
     }
     await vscode.commands.executeCommand('vscode.open', uri)
 }
 
 async function disconnect (ctx: CommandContext, arg: unknown): Promise<void> {
-    const profile = resolveHost(ctx, arg) ?? await pickHost(ctx, 'SSH: 연결 끊기', { allowQuick: false, filter: p => ctx.manager.isConnected(p.id) })
+    const profile = resolveHost(ctx, arg) ?? await pickHost(ctx, t('SSH: Disconnect'), { allowQuick: false, filter: p => ctx.manager.isConnected(p.id) })
     if (!profile) {
         return
     }
@@ -261,26 +263,26 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerStatusCommands(ctx, reg),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),
-        reg('connect', '연결', arg => openTerminal(ctx, arg)),
-        reg('newTerminal', '터미널 열기', arg => openTerminal(ctx, arg)),
-        reg('addHost', '호스트 추가', () => addHost(ctx)),
-        reg('editHostJson', '설정 편집', arg => editHostJson(ctx, arg)),
-        reg('deleteHost', '호스트 삭제', arg => deleteHost(ctx, arg)),
-        reg('openRemoteFolder', '원격 폴더 열기', arg => openRemoteFolder(ctx, arg)),
-        reg('openRemoteFile', '원격 파일 열기', arg => openRemoteFile(ctx, arg)),
-        reg('disconnect', '연결 끊기', arg => disconnect(ctx, arg)),
-        reg('disconnectAll', '모든 연결 끊기', () => {
+        reg('connect', t('Connect'), arg => openTerminal(ctx, arg)),
+        reg('newTerminal', t('Open terminal'), arg => openTerminal(ctx, arg)),
+        reg('addHost', t('Add host'), () => addHost(ctx)),
+        reg('editHostJson', t('Edit settings'), arg => editHostJson(ctx, arg)),
+        reg('deleteHost', t('Delete host'), arg => deleteHost(ctx, arg)),
+        reg('openRemoteFolder', t('Open remote folder'), arg => openRemoteFolder(ctx, arg)),
+        reg('openRemoteFile', t('Open remote file'), arg => openRemoteFile(ctx, arg)),
+        reg('disconnect', t('Disconnect'), arg => disconnect(ctx, arg)),
+        reg('disconnectAll', t('Disconnect all'), () => {
             for (const c of ctx.manager.connections()) {
                 ctx.fs.release(c.profile.id)
             }
             ctx.holds.releaseAll()
             ctx.manager.disconnectAll()
         }),
-        reg('setPassword', '비밀번호 저장', arg => setPassword(ctx, arg)),
-        reg('forgetPassword', '비밀번호 삭제', arg => forgetPassword(ctx, arg)),
-        reg('showLog', '로그 보기', () => ctx.showLog()),
-        reg('refresh', '새로고침', () => ctx.store.reload()),
-        reg('openSettings', '설정 열기', async () => {
+        reg('setPassword', t('Save password'), arg => setPassword(ctx, arg)),
+        reg('forgetPassword', t('Delete password'), arg => forgetPassword(ctx, arg)),
+        reg('showLog', t('Show log'), () => ctx.showLog()),
+        reg('refresh', t('Refresh'), () => ctx.store.reload()),
+        reg('openSettings', t('Open settings'), async () => {
             await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:idevel.dari-ssh')
         }),
     ]
@@ -288,7 +290,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
 
 export type Register = (id: string, what: string, fn: (...args: unknown[]) => Promise<void> | void) => vscode.Disposable
 
-/** Registers `dari.<id>`; failures show an error with "다시 시도" that re-runs with the same arguments (UI-32). */
+/** Registers `dari.<id>`; failures show an error with "Retry" that re-runs with the same arguments (UI-32). */
 export function registrar (ctx: CommandContext): Register {
     return (id, what, fn) => {
         const run = async (...args: unknown[]): Promise<void> => {

@@ -3,6 +3,7 @@
  * Replaces Tabby's PromptModal, HostKeyPromptModal and KeyboardInteractiveAuthPanel.
  */
 import * as vscode from 'vscode'
+import { t } from '../core/l10n'
 import { SerialQueue } from '../core/util'
 import { describeProfile, HostProfile } from '../config/profile'
 import { ConnectionUi, HostKeyDecision, HostKeyQuestion, KeyboardInteractivePrompt, PasswordRetry, SaveOffer, SecretAnswer } from '../ssh/connection'
@@ -16,7 +17,7 @@ function hostLabel (p: HostProfile): string {
 
 /**
  * Password input with a "save" toggle. QuickInput buttons can only show an icon (no text label),
- * so the line under the input reads like a checkbox — "☐ 비밀번호 저장" / "☑ 비밀번호 저장" —
+ * so the line under the input reads like a checkbox — "☐ Save password" / "☑ Save password" —
  * and the ○/✔ button in the title bar flips it.
  */
 function askSecret (opts: { title: string, placeholder: string, saveLabel: string, rememberDefault: boolean, password: boolean }): Promise<SecretAnswer | undefined> {
@@ -27,11 +28,11 @@ function askSecret (opts: { title: string, placeholder: string, saveLabel: strin
         const render = () => {
             box.buttons = [{
                 iconPath: new vscode.ThemeIcon(remember ? 'pass-filled' : 'circle-large-outline'),
-                tooltip: `${opts.saveLabel} ${remember ? '끄기' : '켜기'}`,
+                tooltip: remember ? t('Turn off: {0}', opts.saveLabel) : t('Turn on: {0}', opts.saveLabel),
             }]
             box.prompt = remember
-                ? `☑ ${opts.saveLabel} — 로그인에 성공하면 OS 키체인에 저장합니다 (오른쪽 위 ✔ 버튼으로 끄기)`
-                : `☐ ${opts.saveLabel} — 오른쪽 위 ○ 버튼을 누르면 켜집니다`
+                ? t('☑ {0} — saved to the OS keychain after a successful login (turn off with the ✔ button at the top right)', opts.saveLabel)
+                : t('☐ {0} — turn on with the ○ button at the top right', opts.saveLabel)
         }
         box.title = opts.title
         box.placeholder = opts.placeholder
@@ -63,7 +64,7 @@ export class VscodeConnectionUi implements ConnectionUi {
 
     constructor (
         private readonly openKnownHosts: (path: string) => void,
-        /** Remembers "저장 안 함" answers (globalState) */
+        /** Remembers "Don't save" answers (globalState) */
         private readonly state: vscode.Memento,
     ) { }
 
@@ -71,9 +72,9 @@ export class VscodeConnectionUi implements ConnectionUi {
         return this.queue.run(async () => {
             const v = await vscode.window.showInputBox({
                 title: `SSH: ${hostLabel(profile)}`,
-                prompt: '사용자 이름',
+                prompt: t('Username'),
                 ignoreFocusOut: true,
-                validateInput: s => (s.trim() ? undefined : '사용자 이름을 입력하세요'),
+                validateInput: s => (s.trim() ? undefined : t('Enter a username')),
             })
             return v?.trim() || undefined
         })
@@ -82,14 +83,14 @@ export class VscodeConnectionUi implements ConnectionUi {
     askPassword (profile: HostProfile, user: string, retry: PasswordRetry): Promise<SecretAnswer | undefined> {
         const target = describeProfile({ ...profile, user })
         const title = retry === 'wrong'
-            ? `SSH: ${target} — 비밀번호가 틀렸습니다. 다시 입력하세요`
+            ? t('SSH: {0} — wrong password, try again', target)
             : retry === 'saved-failed'
-                ? `SSH: ${target} — 저장된 비밀번호가 맞지 않습니다`
-                : `SSH: ${target} 비밀번호`
+                ? t('SSH: {0} — the saved password did not work', target)
+                : t('SSH: {0} password', target)
         return this.queue.run(() => askSecret({
             title,
-            placeholder: '비밀번호 입력 후 Enter',
-            saveLabel: '비밀번호 저장',
+            placeholder: t('Type the password and press Enter'),
+            saveLabel: t('Save password'),
             rememberDefault: false,
             password: true,
         }))
@@ -97,25 +98,25 @@ export class VscodeConnectionUi implements ConnectionUi {
 
     askPassphrase (profile: HostProfile, keyPath: string, retry: boolean): Promise<SecretAnswer | undefined> {
         return this.queue.run(() => askSecret({
-            title: retry ? `SSH: ${profile.name} — 키 암호가 틀렸습니다. 다시 입력하세요` : `SSH: ${profile.name} — 개인 키 암호`,
-            placeholder: `${keyPath} 의 암호 입력 후 Enter`,
-            saveLabel: '키 암호 저장',
+            title: retry ? t('SSH: {0} — wrong key passphrase, try again', profile.name) : t('SSH: {0} — private key passphrase', profile.name),
+            placeholder: t('Type the passphrase for {0} and press Enter', keyPath),
+            saveLabel: t('Save passphrase'),
             rememberDefault: false,
             password: true,
         }))
     }
 
-    /** Asked after login for secrets typed without the save toggle. "저장 안 함" is remembered per host/key. */
+    /** Asked after login for secrets typed without the save toggle. "Don't save" is remembered per host/key. */
     async offerToSave (_profile: HostProfile, offer: SaveOffer): Promise<boolean> {
         const declinedKey = DECLINED_PREFIX + offer.secretKey
         if (this.state.get<boolean>(declinedKey)) {
             return false
         }
-        const save = '저장'
-        const no = '저장 안 함'
+        const save = t('Save')
+        const no = t('Don\'t save')
         const message = offer.kind === 'password'
-            ? `SSH: ${offer.label} 비밀번호를 저장할까요? 다음부터 묻지 않고 접속합니다.`
-            : `SSH: 개인 키 암호를 저장할까요? (${offer.label})`
+            ? t('SSH: save the password for {0}? Next time you will connect without being asked.', offer.label)
+            : t('SSH: save the private key passphrase? ({0})', offer.label)
         const pick = await vscode.window.showInformationMessage(message, save, no)
         if (pick === no) {
             await this.state.update(declinedKey, true)
@@ -133,10 +134,10 @@ export class VscodeConnectionUi implements ConnectionUi {
             return Promise.resolve(true)
         }
         return this.queue.run(async () => {
-            const run = '실행'
+            const run = t('Run')
             const pick = await vscode.window.showWarningMessage(
-                `SSH: ${profile.name} 에 연결하려면 이 PC에서 다음 명령을 실행합니다 (ProxyCommand)`,
-                { modal: true, detail: `${command}\n\n내가 설정한 명령이 맞는지 확인하세요. 한 번 허용하면 같은 명령은 다시 묻지 않습니다.` },
+                t('SSH: connecting to {0} runs the following command on this PC (ProxyCommand)', profile.name),
+                { modal: true, detail: t('{0}\n\nMake sure this is a command you configured. Once allowed, the same command is not asked about again.', command) },
                 run,
             )
             if (pick !== run) {
@@ -151,7 +152,7 @@ export class VscodeConnectionUi implements ConnectionUi {
         void vscode.window.showErrorMessage(message)
     }
 
-    /** Lets "SSH: 비밀번호 저장" undo an earlier "저장 안 함". */
+    /** Lets "SSH: Save password" undo an earlier "Don't save". */
     async clearDeclined (secretKey: string): Promise<void> {
         await this.state.update(DECLINED_PREFIX + secretKey, undefined)
     }
@@ -180,26 +181,27 @@ export class VscodeConnectionUi implements ConnectionUi {
         return this.queue.run(async () => {
             const where = `${profile.host}${profile.port !== 22 ? ':' + profile.port : ''}`
             if (q.status === 'unknown') {
-                const trust = '신뢰하고 저장'
-                const once = '이번만 연결'
+                const trust = t('Trust and save')
+                const once = t('Connect once')
                 const pick = await vscode.window.showWarningMessage(
-                    `처음 접속하는 서버입니다: ${profile.name} (${where})`,
+                    t('First connection to this server: {0} ({1})', profile.name, where),
                     {
                         modal: true,
-                        detail: `${q.keyType}\n${q.fingerprint}\n\n이 지문이 서버 관리자가 알려준 값과 같은지 확인한 뒤 연결하세요.\n"신뢰하고 저장"을 누르면 ${q.knownHostsPath}에 저장됩니다.`,
+                        detail: t('{0}\n{1}\n\nCheck that this fingerprint matches the one your server administrator gave you before connecting.\n"Trust and save" stores it in {2}.', q.keyType, q.fingerprint, q.knownHostsPath),
                     },
                     trust,
                     once,
                 )
                 return pick === trust ? 'trust' : pick === once ? 'once' : 'reject'
             }
-            const open = 'known_hosts 열기'
+            const open = t('Open known_hosts')
             const title = q.status === 'changed'
-                ? `경고: ${profile.name} (${where})의 호스트 키가 바뀌었습니다`
-                : `경고: ${profile.name} (${where})의 호스트 키가 폐기(revoked)되었습니다`
+                ? t('Warning: the host key of {0} ({1}) has changed', profile.name, where)
+                : t('Warning: the host key of {0} ({1}) has been revoked', profile.name, where)
+            const removeArg = q.status === 'changed' && profile.port !== 22 ? `"[${profile.host}]:${profile.port}"` : profile.host
             const detail = q.status === 'changed'
-                ? `누군가 연결을 가로채고 있을 수 있습니다(중간자 공격). 연결을 거부했습니다.\n\n새 키: ${q.keyType} ${q.fingerprint}\n\n서버 재설치 등으로 키가 바뀐 것이 확실하면, 터미널에서 아래 명령으로 이전 키를 지운 뒤 다시 연결하세요:\nssh-keygen -R ${q.status === 'changed' && profile.port !== 22 ? `"[${profile.host}]:${profile.port}"` : profile.host}`
-                : `known_hosts에서 폐기된 키로 표시된 키입니다. 연결을 거부했습니다.\n\n${q.keyType} ${q.fingerprint}`
+                ? t('Someone may be intercepting the connection (man-in-the-middle attack). The connection was refused.\n\nNew key: {0} {1}\n\nIf you are sure the key changed (for example, the server was reinstalled), remove the old key with the command below in a terminal, then connect again:\nssh-keygen -R {2}', q.keyType, q.fingerprint, removeArg)
+                : t('This key is marked as revoked in known_hosts. The connection was refused.\n\n{0} {1}', q.keyType, q.fingerprint)
             const pick = await vscode.window.showErrorMessage(title, { modal: true, detail }, open)
             if (pick === open) {
                 this.openKnownHosts(q.knownHostsPath)

@@ -122,7 +122,7 @@ describe('jump failure messages (checked against OpenSSH in test/docker)', () =>
 
     it('explains a timeout as a blocked path and suggests nc', () => {
         const m = jumpFailureMessage(new TimeoutError(), 'bastion', p)
-        assert.match(m, /20초 동안 응답이 없습니다/)
+        assert.match(m, /no response for 20 seconds/)
         assert.match(m, /nc -vz 10\.0\.0\.5 22/)
     })
 
@@ -133,7 +133,7 @@ describe('jump failure messages (checked against OpenSSH in test/docker)', () =>
     it('explains a refused port (reason 2)', () => {
         const m = jumpFailureMessage(openFailure(2, 'Connection refused'), 'bastion', p)
         assert.match(m, /: Connection refused\./)
-        assert.match(m, /열린 SSH 서버가 없습니다/)
+        assert.match(m, /No SSH server is listening/)
     })
 
     it('falls back to the raw error', () => {

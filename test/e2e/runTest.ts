@@ -29,7 +29,11 @@ async function main (): Promise<void> {
             vscodeExecutablePath: findLocalVscode(),
             extensionDevelopmentPath: root,
             extensionTestsPath: path.resolve(__dirname, 'suite'),
-            launchArgs: ['--disable-extensions', '--user-data-dir', userDataDir, '--skip-welcome', '--skip-release-notes', '--new-window'],
+            launchArgs: [
+                '--disable-extensions', '--user-data-dir', userDataDir, '--skip-welcome', '--skip-release-notes', '--new-window',
+                // DARI_E2E_LOCALE=ko runs the suite with the Korean bundles (needs the Korean language pack in VS Code)
+                ...(process.env.DARI_E2E_LOCALE ? ['--locale', process.env.DARI_E2E_LOCALE] : []),
+            ],
         })
     } finally {
         fs.rmSync(userDataDir, { recursive: true, force: true })

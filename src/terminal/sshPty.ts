@@ -5,6 +5,7 @@
 import * as vscode from 'vscode'
 import type { ClientChannel } from 'ssh2'
 import { Logger } from '../core/log'
+import { t } from '../core/l10n'
 import { errorMessage, isCancelled, shellQuote } from '../core/util'
 import { describeProfile, HostProfile } from '../config/profile'
 import { mapBackspace } from './input'
@@ -96,7 +97,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         const sub = conn.onMessage(m => this.line(m))
         try {
             if (conn.state !== 'connected') {
-                this.line(`${this.profile.name} (${describeProfile(this.profile)}) 연결 중…  [Ctrl+C 취소]`)
+                this.line(t('Connecting to {0} ({1})…  [Ctrl+C] Cancel', this.profile.name, describeProfile(this.profile)))
             }
             await conn.connect(this.abort.signal)
             if (this.isClosed()) {
@@ -127,7 +128,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
                 return
             }
             if (isCancelled(e)) {
-                this.line('연결을 취소했습니다')
+                this.line(t('Connection attempt cancelled'))
             } else {
                 this.logger.error(`[${this.profile.name}] ${errorMessage(e)}`)
                 this.write(`\r\n${ERR} \x1b[31m${errorMessage(e)}\x1b[0m\r\n`)
@@ -177,7 +178,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             const userEnded = this.userEndedSession()
             this.recentInput = ''
             if (!userEnded) {
-                this.line(`${this.profile.name}: 세션이 종료되었습니다`)
+                this.line(t('{0}: session ended', this.profile.name))
             }
             this.onSessionEnd({ cancelled: false, userEnded })
         }
@@ -211,7 +212,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             case 'reconnect':
                 this.reconnectAttempts = action.attempt
                 this.phase = 'waiting'
-                this.write(`\r\n\x1b[2m${Math.round(action.delayMs / 1000)}초 후 다시 연결합니다 (${action.attempt}/${action.max})   [Enter] 지금 연결   [다른 키] 자동 재연결 멈추기\x1b[0m\r\n`)
+                this.write(`\r\n\x1b[2m${t('Reconnecting in {0} seconds ({1}/{2})   [Enter] Connect now   [Any other key] Stop reconnecting', Math.round(action.delayMs / 1000), action.attempt, action.max)}\x1b[0m\r\n`)
                 this.reconnectTimer = setTimeout(() => {
                     this.reconnectTimer = undefined
                     if (this.phase === 'waiting') {
@@ -231,7 +232,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
 
     private showEndedPrompt (): void {
         this.phase = 'ended'
-        this.write('\r\n\x1b[2m[Enter] 다시 연결   [다른 키] 터미널 닫기\x1b[0m\r\n')
+        this.write(`\r\n\x1b[2m${t('[Enter] Reconnect   [Any other key] Close terminal')}\x1b[0m\r\n`)
     }
 
     private releaseConnection (): void {
@@ -255,7 +256,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         old?.close()
         this.releaseConnection()
         this.write('\r\n')
-        this.line('다시 연결합니다')
+        this.line(t('Reconnecting'))
         void this.start()
     }
 

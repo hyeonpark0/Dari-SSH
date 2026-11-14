@@ -3,6 +3,7 @@
  * open a terminal on one or disconnect it.
  */
 import * as vscode from 'vscode'
+import { t } from '../core/l10n'
 import { describeProfile } from '../config/profile'
 import { SshConnection } from '../ssh/connection'
 import { CommandContext } from './common'
@@ -21,7 +22,7 @@ function connected (ctx: CommandContext): SshConnection[] {
 
 export function createConnectionStatus (ctx: CommandContext): vscode.Disposable {
     const item = vscode.window.createStatusBarItem('dari.connections', vscode.StatusBarAlignment.Left, 50)
-    item.name = 'Dari SSH 연결'
+    item.name = t('Dari SSH connections')
     item.command = 'dari.showConnections'
     const update = (): void => {
         const list = connected(ctx)
@@ -30,7 +31,7 @@ export function createConnectionStatus (ctx: CommandContext): vscode.Disposable 
             return
         }
         item.text = `$(remote) ${list.length === 1 ? list[0].profile.name : `SSH ${list.length}`}`
-        item.tooltip = `SSH 연결됨: ${list.map(c => c.profile.name).join(', ')}\n클릭하면 연결 목록`
+        item.tooltip = t('SSH connected: {0}\nClick to list connections', list.map(c => c.profile.name).join(', '))
         item.show()
     }
     const sub = ctx.manager.onDidChange(update)
@@ -46,12 +47,11 @@ interface ConnPick extends vscode.QuickPickItem {
     all?: boolean
 }
 
-const DISCONNECT: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('debug-disconnect'), tooltip: '연결 끊기' }
-
 async function showConnections (ctx: CommandContext): Promise<void> {
+    const disconnect: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('debug-disconnect'), tooltip: t('Disconnect') }
     const qp = vscode.window.createQuickPick<ConnPick>()
-    qp.title = '연결된 SSH 호스트'
-    qp.placeholder = '고르면 터미널을 엽니다'
+    qp.title = t('Connected SSH hosts')
+    qp.placeholder = t('Pick a host to open a terminal')
     const refresh = (): void => {
         const list = connected(ctx)
         qp.items = list.length
@@ -59,14 +59,14 @@ async function showConnections (ctx: CommandContext): Promise<void> {
                 ...list.map(c => ({
                     label: `$(vm-running) ${c.profile.name}`,
                     description: describeProfile(c.profile),
-                    detail: c.forwards.list().length ? `포트 포워딩 ${c.forwards.list().length}개` : undefined,
-                    buttons: [DISCONNECT],
+                    detail: c.forwards.list().length ? t('Port forwards: {0}', c.forwards.list().length) : undefined,
+                    buttons: [disconnect],
                     conn: c,
                 })),
                 { label: '', kind: vscode.QuickPickItemKind.Separator },
-                { label: '$(debug-disconnect) 모든 연결 끊기', all: true },
+                { label: t('$(debug-disconnect) Disconnect all'), all: true },
             ]
-            : [{ label: '연결된 호스트가 없습니다' }]
+            : [{ label: t('No connected hosts') }]
     }
     refresh()
     const sub = ctx.manager.onDidChange(refresh)
@@ -92,5 +92,5 @@ async function showConnections (ctx: CommandContext): Promise<void> {
 }
 
 export function registerStatusCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {
-    return [reg('showConnections', '연결 목록', () => showConnections(ctx))]
+    return [reg('showConnections', t('List connections'), () => showConnections(ctx))]
 }

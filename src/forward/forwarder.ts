@@ -10,6 +10,7 @@ import { createServer, connect as netConnect, Server, Socket } from 'net'
 import type { SshConnection } from '../ssh/connection'
 import { Emitter, Event } from '../core/event'
 import { Logger } from '../core/log'
+import { t } from '../core/l10n'
 import { errorMessage } from '../core/util'
 import { describeForward, ForwardSpec } from './spec'
 import { handleSocks5Connection, pipeBoth } from './socks'
@@ -63,7 +64,7 @@ export class ForwardManager {
             try {
                 await this.start(spec, true)
             } catch (e) {
-                this.showError(`SSH ${this.conn.profile.name}: 포트 포워딩 실패 — ${describeForward(spec)}: ${errorMessage(e)}`)
+                this.showError(t('SSH {0}: port forwarding failed — {1}: {2}', this.conn.profile.name, describeForward(spec), errorMessage(e)))
             }
         }
     }
@@ -200,16 +201,16 @@ function listen (server: Server, host: string, port: number): Promise<number> {
 function friendlyListenError (e: unknown, spec: ForwardSpec): string {
     const code = (e as NodeJS.ErrnoException)?.code
     if (code === 'EADDRINUSE') {
-        return `${spec.bindHost}:${spec.bindPort} 포트를 이미 다른 프로그램이 사용 중입니다`
+        return t('Port {0}:{1} is already in use by another program', spec.bindHost, spec.bindPort)
     }
     if (code === 'EACCES') {
-        return `${spec.bindHost}:${spec.bindPort} 포트를 열 권한이 없습니다 (1024 미만 포트는 관리자 권한 필요)`
+        return t('No permission to open port {0}:{1} (ports below 1024 require administrator privileges)', spec.bindHost, spec.bindPort)
     }
     if (code === 'EADDRNOTAVAIL') {
-        return `${spec.bindHost} 주소를 이 PC에서 사용할 수 없습니다`
+        return t('Address {0} is not available on this PC', spec.bindHost)
     }
     if (spec.type === 'remote') {
-        return `서버가 포트 ${spec.bindHost}:${spec.bindPort} 포워딩을 거부했습니다 (${errorMessage(e)}). sshd 의 AllowTcpForwarding / GatewayPorts 설정을 확인하세요`
+        return t('The server refused to forward port {0}:{1} ({2}). Check the AllowTcpForwarding / GatewayPorts settings of sshd', spec.bindHost, spec.bindPort, errorMessage(e))
     }
     return errorMessage(e)
 }

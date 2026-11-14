@@ -4,6 +4,7 @@
  */
 import * as vscode from 'vscode'
 import { Logger } from '../core/log'
+import { t } from '../core/l10n'
 import { errorMessage } from '../core/util'
 import { keysToMigrate, LEGACY_SECTION } from './legacySettings'
 
@@ -22,13 +23,13 @@ export async function migrateLegacySettings (section: string, logger: Logger): P
             await newConfig.update(key, oldConfig.inspect(key)?.globalValue, vscode.ConfigurationTarget.Global)
         }
     } catch (e) {
-        logger.warn(`이전 설정(${LEGACY_SECTION}.*) 옮기기 실패: ${errorMessage(e)}`)
+        logger.warn(`could not migrate old settings (${LEGACY_SECTION}.*): ${errorMessage(e)}`)
         return
     }
-    logger.info(`이전 설정을 옮겼습니다: ${keys.map(k => `${LEGACY_SECTION}.${k} → ${section}.${k}`).join(', ')}`)
+    logger.info(`migrated old settings: ${keys.map(k => `${LEGACY_SECTION}.${k} → ${section}.${k}`).join(', ')}`)
     void vscode.window.showInformationMessage(
-        `SSH: 이전 설정 ${keys.length}개(${LEGACY_SECTION}.*)를 ${section}.* 로 옮겼습니다.`,
-        '이전 설정 지우기',
+        t('SSH: Moved {0} old settings ({1}.*) to {2}.*.', keys.length, LEGACY_SECTION, section),
+        t('Remove Old Settings'),
     ).then(async pick => {
         if (!pick) {
             return

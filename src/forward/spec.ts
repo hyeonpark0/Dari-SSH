@@ -2,6 +2,8 @@
  * Port forward definitions (FWD-01…04). Settings use Tabby's ForwardedPortConfig shape:
  *   { type: "Local" | "Remote" | "Dynamic", host, port, targetAddress, targetPort, description }
  */
+import { t } from '../core/l10n'
+
 export type ForwardType = 'local' | 'remote' | 'dynamic'
 
 export interface ForwardSpec {
@@ -26,16 +28,16 @@ function port (v: unknown): number | undefined {
 /** Parses one settings entry; returns an error string for invalid entries. */
 export function parseForwardSetting (raw: unknown): ForwardSpec | string {
     if (typeof raw !== 'object' || raw === null) {
-        return '포워딩 항목이 객체가 아닙니다'
+        return t('Forward entry is not an object')
     }
     const r = raw as Record<string, unknown>
     const type = typeof r.type === 'string' ? r.type.toLowerCase() : ''
     if (type !== 'local' && type !== 'remote' && type !== 'dynamic') {
-        return `포워딩 type 값이 올바르지 않습니다: ${String(r.type)} (Local / Remote / Dynamic)`
+        return t('Invalid forward type: {0} (Local / Remote / Dynamic)', String(r.type))
     }
     const bindPort = port(r.port)
     if (bindPort === undefined) {
-        return `포워딩 port 값이 올바르지 않습니다: ${String(r.port)}`
+        return t('Invalid forward port: {0}', String(r.port))
     }
     const bindHost = typeof r.host === 'string' && r.host.trim() ? r.host.trim() : DEFAULT_BIND_HOST
     let targetHost = ''
@@ -44,7 +46,7 @@ export function parseForwardSetting (raw: unknown): ForwardSpec | string {
         targetHost = typeof r.targetAddress === 'string' ? r.targetAddress.trim() : ''
         const tp = port(r.targetPort)
         if (!targetHost || !tp) {
-            return `포워딩 대상(targetAddress, targetPort)이 필요합니다 (${type} ${bindHost}:${bindPort})`
+            return t('A forward target (targetAddress, targetPort) is required ({0} {1}:{2})', type, bindHost, bindPort)
         }
         targetPort = tp
     }
@@ -83,7 +85,7 @@ export function describeForward (f: ForwardSpec, actualPort?: number): string {
     const bind = hostPort(f.bindHost, actualPort ?? f.bindPort)
     switch (f.type) {
         case 'local': return `L ${bind} → ${hostPort(f.targetHost, f.targetPort)}`
-        case 'remote': return `R (서버) ${bind} → ${hostPort(f.targetHost, f.targetPort)}`
+        case 'remote': return t('R (server) {0} → {1}', bind, hostPort(f.targetHost, f.targetPort))
         case 'dynamic': return `D ${bind} (SOCKS5)`
     }
 }

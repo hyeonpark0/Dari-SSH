@@ -1,6 +1,7 @@
 import * as os from 'os'
 import * as vscode from 'vscode'
 import { Logger } from './core/log'
+import { setTranslator } from './core/l10n'
 import { CONFIG_SECTION, defaultKnownHostsPath, ProfileStore } from './config/profileStore'
 import { SecretStore } from './config/secrets'
 import { migrateLegacySettings } from './config/legacyMigration'
@@ -26,6 +27,8 @@ export interface DariApi {
 }
 
 export async function activate (context: vscode.ExtensionContext): Promise<DariApi> {
+    // Before anything builds a message: translate through the l10n bundles of VS Code (DOC-02)
+    setTranslator((message, ...args) => vscode.l10n.t(message, ...args))
     const channel = vscode.window.createOutputChannel('Dari SSH', { log: true })
     context.subscriptions.push(channel)
     const logger: Logger = {

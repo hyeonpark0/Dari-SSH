@@ -8,6 +8,7 @@ import * as os from 'os'
 import * as path from 'path'
 import * as vscode from 'vscode'
 import { Logger } from '../core/log'
+import { t } from '../core/l10n'
 import { errorMessage, randomId } from '../core/util'
 import { expandPath, HostProfile, normalizeProfile, PROFILE_DEFAULTS } from './profile'
 import { QuickConnectTarget } from './quickConnect'
@@ -95,7 +96,7 @@ export class ProfileStore implements vscode.Disposable {
                 return
             }
             if (seen.has(r.profile.id)) {
-                errors.push(`#${index + 1}: id 중복 (${r.profile.id})`)
+                errors.push(t('#{0}: duplicate id ({1})', index + 1, r.profile.id))
                 return
             }
             seen.add(r.profile.id)
@@ -119,15 +120,15 @@ export class ProfileStore implements vscode.Disposable {
                 this.configHosts = parseSshConfigHosts(expanded.text).filter(h => !seen.has(h.id))
             } catch (e) {
                 if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
-                    this.logger.warn(`~/.ssh/config 읽기 실패: ${errorMessage(e)}`)
+                    this.logger.warn(`could not read ~/.ssh/config: ${errorMessage(e)}`)
                 }
             }
         }
         this.watchSshConfig(watched)
 
         if (errors.length) {
-            this.logger.warn(`dari.hosts 오류: ${errors.join(' / ')}`)
-            void vscode.window.showWarningMessage(`SSH: dari.hosts에 잘못된 항목이 있어 건너뛰었습니다 (${errors.join(' / ')})`, '설정 열기').then(pick => {
+            this.logger.warn(`invalid dari.hosts entries: ${errors.join(' / ')}`)
+            void vscode.window.showWarningMessage(t('SSH: Skipped invalid entries in dari.hosts ({0})', errors.join(' / ')), t('Open Settings')).then(pick => {
                 if (pick) {
                     void vscode.commands.executeCommand('workbench.action.openSettingsJson')
                 }
@@ -158,10 +159,10 @@ export class ProfileStore implements vscode.Disposable {
 
     /** SEC-02: move `password` fields out of settings.json into the OS keychain. */
     private async offerPasswordMigration (found: { index: number, host: HostProfile, password: string }[]): Promise<void> {
-        const move = '안전한 저장소로 옮기기'
+        const move = t('Move to Secure Storage')
         const pick = await vscode.window.showWarningMessage(
-            `SSH: settings.json에 비밀번호가 평문으로 저장된 호스트가 ${found.length}개 있습니다 (${found.map(f => f.host.name).join(', ')}).`,
-            { detail: '옮기면 OS 키체인(VS Code SecretStorage)에 저장하고 settings.json에서는 password 항목을 지웁니다.' },
+            t('SSH: {0} hosts have their password stored in plain text in settings.json ({1}).', found.length, found.map(f => f.host.name).join(', ')),
+            { detail: t('Moving stores the passwords in the OS keychain (VS Code SecretStorage) and removes the password entries from settings.json.') },
             move,
         )
         if (pick !== move) {
@@ -184,8 +185,8 @@ export class ProfileStore implements vscode.Disposable {
         await this.config().update('hosts', raw, vscode.ConfigurationTarget.Global)
         const skipped = found.filter(f => !f.host.user).map(f => f.host.name)
         void vscode.window.showInformationMessage(skipped.length
-            ? `SSH: 비밀번호를 옮겼습니다. 사용자 이름이 없는 호스트(${skipped.join(', ')})는 옮기지 못했습니다.`
-            : 'SSH: 비밀번호를 OS 키체인으로 옮겼습니다.')
+            ? t('SSH: Passwords moved. Hosts without a username ({0}) could not be moved.', skipped.join(', '))
+            : t('SSH: Passwords moved to the OS keychain.'))
     }
 
     userHosts (): HostProfile[] {
@@ -235,7 +236,7 @@ export class ProfileStore implements vscode.Disposable {
             return next
         })
         if (!found) {
-            throw new Error('설정에서 호스트를 찾을 수 없습니다 (~/.ssh/config 호스트는 해당 파일에서 편집하세요)')
+            throw new Error(t('Host not found in settings (edit ~/.ssh/config hosts in that file)'))
         }
         await this.config().update('hosts', raw, vscode.ConfigurationTarget.Global)
         await this.reload()

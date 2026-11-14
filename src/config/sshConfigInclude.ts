@@ -70,7 +70,7 @@ export function expandSshConfigIncludes (
                 continue
             }
             if (depth >= MAX_DEPTH) {
-                out.push(`# (Include 생략: 너무 깊음) ${line.trim()}`)
+                out.push(`# (Include skipped: nested too deep) ${line.trim()}`)
                 continue
             }
             let startedBlocks = false
