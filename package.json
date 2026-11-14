@@ -247,6 +247,12 @@
         "title": "서버에서 파일 이름 검색…",
         "category": "SFTP",
         "icon": "$(go-to-file)"
+      },
+      {
+        "command": "dari.showConnections",
+        "title": "연결된 호스트 보기",
+        "category": "SSH",
+        "icon": "$(remote)"
       }
     ],
     "menus": {
