@@ -1,0 +1,259 @@
+/**
+ * Host profile model. Field names and defaults follow Tabby's SSHProfileOptions
+ * (tabby-ssh/src/api/interfaces.ts, tabby-ssh/src/profiles.ts) where they map 1:1.
+ */
+import { ForwardSpec, parseForwardSetting } from '../forward/spec'
+import { LoginScript, parseLoginScripts } from '../terminal/loginScripts'
+import { parseProxySetting, ProxySpec } from '../ssh/proxy'
+
+export type AuthMode = 'auto' | 'password' | 'publicKey' | 'agent' | 'keyboardInteractive'
+
+export const AUTH_MODES: readonly AuthMode[] = ['auto', 'password', 'publicKey', 'agent', 'keyboardInteractive']
+
+export type ProfileSource = 'settings' | 'sshConfig' | 'quick'
+
+export type BackspaceMode = 'backspace' | 'ctrl-h' | 'ctrl-?' | 'delete'
+export const BACKSPACE_MODES: readonly BackspaceMode[] = ['backspace', 'ctrl-h', 'ctrl-?', 'delete']
+
+/**
+ * What a terminal does when the connection ends without the user typing exit (TERM-10, Tabby behaviorOnSessionEnd):
+ *   auto      — keep the tab with "[Enter] 다시 연결" (default)
+ *   keep      — same as auto
+ *   close     — close the tab
+ *   reconnect — reconnect automatically a few times, then fall back to auto
+ */
+export type SessionEndMode = 'auto' | 'keep' | 'close' | 'reconnect'
+export const SESSION_END_MODES: readonly SessionEndMode[] = ['auto', 'keep', 'close', 'reconnect']
+
+export interface HostProfile {
+    id: string
+    name: string
+    /** Slash separated group path, e.g. "Prod/Web" */
+    group?: string
+    host: string
+    port: number
+    /** Empty = ask every time. `$NAME` = read from the environment variable NAME. */
+    user?: string
+    auth: AuthMode
+    privateKeys: string[]
+    keepaliveInterval: number
+    keepaliveCountMax: number
+    readyTimeout: number
+    term: string
+    /** Initial directory for terminals and default for "Open Remote Folder" */
+    remotePath?: string
+    skipBanner: boolean
+    reuseConnection: boolean
+    /** codicon id */
+    icon?: string
+    /** ThemeColor id, e.g. terminal.ansiGreen */
+    color?: string
+    /**
+     * Jump hosts, first hop first (OpenSSH ProxyJump order). Each entry is a host id, a host name,
+     * or a `user@host:port` string.
+     */
+    jumpHosts: string[]
+    /** Command whose stdin/stdout replaces the TCP connection; %h %p %r are replaced */
+    proxyCommand?: string
+    /** SOCKS5 / HTTP CONNECT proxy to reach the server through (CONN-05/06) */
+    proxy?: ProxySpec
+    /** Forward the local SSH agent to the server (CONN-34) */
+    agentForward: boolean
+    onSessionEnd: SessionEndMode
+    forwards: ForwardSpec[]
+    loginScripts: LoginScript[]
+    backspace: BackspaceMode
+    /** Let the remote shell set the terminal tab title (OSC 0/2). Off by default like Tabby's SSH profiles. */
+    dynamicTitle: boolean
+    source: ProfileSource
+    /** Settings that were found but are not implemented yet; shown as a warning on connect. */
+    unsupported: string[]
+}
+
+export const PROFILE_DEFAULTS = {
+    port: 22,
+    auth: 'auto' as AuthMode,
+    privateKeys: [] as string[],
+    keepaliveInterval: 5000,
+    keepaliveCountMax: 10,
+    readyTimeout: 20000,
+    term: 'xterm-256color',
+    skipBanner: false,
+    reuseConnection: true,
+    jumpHosts: [] as string[],
+    forwards: [] as ForwardSpec[],
+    loginScripts: [] as LoginScript[],
+    backspace: 'backspace' as BackspaceMode,
+    dynamicTitle: false,
+    agentForward: false,
+    onSessionEnd: 'auto' as SessionEndMode,
+}
+
+/** Fields that exist in the settings schema but are not implemented in the MVP. */
+const NOT_YET_SUPPORTED = ['x11'] as const
+
+export interface NormalizeResult {
+    profile?: HostProfile
+    errors: string[]
+    /** Plain text password found in settings (SEC-02); the caller migrates it to SecretStorage. */
+    plaintextPassword?: string
+}
+
+function str (v: unknown): string | undefined {
+    return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined
+}
+
+function num (v: unknown, fallback: number): number {
+    return typeof v === 'number' && Number.isFinite(v) ? v : fallback
+}
+
+/** Validates and fills defaults for one raw entry of `dari.hosts`. */
+export function normalizeProfile (raw: unknown, source: ProfileSource): NormalizeResult {
+    const errors: string[] = []
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+        return { errors: ['항목이 객체가 아닙니다'] }
+    }
+    const r = raw as Record<string, unknown>
+
+    const host = str(r.host)
+    if (!host) {
+        errors.push('host가 비어 있습니다')
+    }
+    const port = num(r.port, PROFILE_DEFAULTS.port)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        errors.push(`port 값이 올바르지 않습니다: ${String(r.port)}`)
+    }
+    const id = str(r.id)
+    if (!id) {
+        errors.push('id가 없습니다')
+    }
+    let auth = PROFILE_DEFAULTS.auth
+    if (r.auth !== undefined && r.auth !== null) {
+        if (AUTH_MODES.includes(r.auth as AuthMode)) {
+            auth = r.auth as AuthMode
+        } else {
+            errors.push(`auth 값이 올바르지 않습니다: ${String(r.auth)}`)
+        }
+    }
+    let backspace = PROFILE_DEFAULTS.backspace
+    if (r.backspace !== undefined && r.backspace !== null) {
+        if (BACKSPACE_MODES.includes(r.backspace as BackspaceMode)) {
+            backspace = r.backspace as BackspaceMode
+        } else {
+            errors.push(`backspace 값이 올바르지 않습니다: ${String(r.backspace)}`)
+        }
+    }
+    let onSessionEnd = PROFILE_DEFAULTS.onSessionEnd
+    if (r.onSessionEnd !== undefined && r.onSessionEnd !== null) {
+        if (SESSION_END_MODES.includes(r.onSessionEnd as SessionEndMode)) {
+            onSessionEnd = r.onSessionEnd as SessionEndMode
+        } else {
+            errors.push(`onSessionEnd 값이 올바르지 않습니다: ${String(r.onSessionEnd)}`)
+        }
+    }
+    const proxy = parseProxySetting(r.proxy)
+    if (typeof proxy === 'string') {
+        errors.push(proxy)
+    }
+    const forwards: ForwardSpec[] = []
+    if (Array.isArray(r.forwards)) {
+        for (const f of r.forwards) {
+            const parsed = parseForwardSetting(f)
+            if (typeof parsed === 'string') {
+                errors.push(parsed)
+            } else {
+                forwards.push(parsed)
+            }
+        }
+    }
+    if (errors.length) {
+        return { errors }
+    }
+
+    const jumpHosts = (Array.isArray(r.jumpHost) ? r.jumpHost : [r.jumpHost])
+        .filter((x): x is string => typeof x === 'string' && x.trim() !== '')
+        .flatMap(x => x.split(','))
+        .map(x => x.trim())
+        .filter(Boolean)
+
+    const privateKeys = Array.isArray(r.privateKeys)
+        ? r.privateKeys.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map(x => x.trim())
+        : []
+
+    const unsupported = NOT_YET_SUPPORTED.filter(k => {
+        const v = r[k]
+        return v !== undefined && v !== null && v !== false && !(Array.isArray(v) && v.length === 0)
+    })
+
+    const user = str(r.user)
+    const profile: HostProfile = {
+        id: id!,
+        name: str(r.name) ?? `${user ? user + '@' : ''}${host}${port !== 22 ? ':' + port : ''}`,
+        group: str(r.group)?.replace(/^\/+|\/+$/g, ''),
+        host: host!,
+        port,
+        user,
+        auth,
+        privateKeys,
+        keepaliveInterval: num(r.keepaliveInterval, PROFILE_DEFAULTS.keepaliveInterval),
+        keepaliveCountMax: num(r.keepaliveCountMax, PROFILE_DEFAULTS.keepaliveCountMax),
+        readyTimeout: num(r.readyTimeout, PROFILE_DEFAULTS.readyTimeout),
+        term: str(r.term) ?? PROFILE_DEFAULTS.term,
+        remotePath: str(r.remotePath),
+        skipBanner: r.skipBanner === true,
+        reuseConnection: r.reuseConnection !== false,
+        jumpHosts,
+        proxyCommand: str(r.proxyCommand),
+        proxy: typeof proxy === 'object' ? proxy : undefined,
+        agentForward: r.agentForward === true,
+        onSessionEnd,
+        forwards,
+        loginScripts: parseLoginScripts(r.loginScripts),
+        backspace,
+        dynamicTitle: r.dynamicTitle === true,
+        icon: str(r.icon),
+        color: str(r.color),
+        source,
+        unsupported: [...unsupported],
+    }
+    return { profile, errors: [], plaintextPassword: typeof r.password === 'string' && r.password ? r.password : undefined }
+}
+
+/** `user@host:port` with the port omitted when it is 22. */
+export function describeProfile (p: Pick<HostProfile, 'user' | 'host' | 'port'>): string {
+    const host = p.host.includes(':') ? `[${p.host}]` : p.host
+    return `${p.user ? p.user + '@' : ''}${host}${p.port !== 22 ? ':' + p.port : ''}`
+}
+
+/**
+ * Expands `~`, `%h` (host), `%r` (remote user) and `%%` in key paths,
+ * like Tabby (ssh.ts init) and OpenSSH's IdentityFile tokens.
+ */
+export function expandPath (p: string, ctx: { home: string, host: string, user?: string }): string {
+    let out = p.replace(/%([%hr])/g, (_m, t: string) => {
+        if (t === 'h') {
+            return ctx.host
+        }
+        if (t === 'r') {
+            return ctx.user ?? ''
+        }
+        return '%'
+    })
+    if (out === '~') {
+        out = ctx.home
+    } else if (out.startsWith('~/') || out.startsWith('~\\')) {
+        out = ctx.home + out.slice(1)
+    }
+    return out
+}
+
+/** `$NAME` user names are read from the environment (Tabby ssh.ts start()). */
+export function resolveUsername (user: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
+    if (!user) {
+        return undefined
+    }
+    if (user.startsWith('$')) {
+        return env[user.slice(1)] || undefined
+    }
+    return user
+}

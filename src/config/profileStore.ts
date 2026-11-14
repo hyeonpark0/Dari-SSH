@@ -1,0 +1,305 @@
+/**
+ * Host list: `dari.hosts` from user settings + hosts from ~/.ssh/config + quick-connect targets.
+ * Replaces Tabby's ConfigService/ProfilesService for SSH profiles (DATA-06, DATA-13, DATA-22).
+ */
+import * as fs from 'fs'
+import * as fsp from 'fs/promises'
+import * as os from 'os'
+import * as path from 'path'
+import * as vscode from 'vscode'
+import { Logger } from '../core/log'
+import { errorMessage, randomId } from '../core/util'
+import { expandPath, HostProfile, normalizeProfile, PROFILE_DEFAULTS } from './profile'
+import { QuickConnectTarget } from './quickConnect'
+import { passwordKey, SecretStore } from './secrets'
+import { parseSshConfigHosts } from './sshConfigImport'
+import { expandSshConfigIncludes, IncludeFs } from './sshConfigInclude'
+import { resolveJumpChain } from '../ssh/transport'
+
+export const CONFIG_SECTION = 'dari'
+
+const includeFs: IncludeFs = {
+    readFile: file => {
+        try {
+            return fs.readFileSync(file, 'utf8')
+        } catch {
+            return undefined
+        }
+    },
+    listDir: dir => {
+        try {
+            return fs.readdirSync(dir)
+        } catch {
+            return []
+        }
+    },
+}
+
+export class ProfileStore implements vscode.Disposable {
+    private settingsHosts: HostProfile[] = []
+    private configHosts: HostProfile[] = []
+    private quickHosts = new Map<string, HostProfile>()
+    private watchedSshConfig = new Set<string>()
+    private warnedPlaintext = false
+    private reloading?: Promise<void>
+    private readonly changeEmitter = new vscode.EventEmitter<void>()
+    private readonly disposables: vscode.Disposable[] = []
+
+    readonly onDidChange = this.changeEmitter.event
+
+    constructor (
+        private readonly secrets: SecretStore,
+        private readonly logger: Logger,
+    ) {
+        this.disposables.push(vscode.workspace.onDidChangeConfiguration(e => {
+            if (e.affectsConfiguration(CONFIG_SECTION)) {
+                void this.reload()
+            }
+        }))
+    }
+
+    private config (): vscode.WorkspaceConfiguration {
+        return vscode.workspace.getConfiguration(CONFIG_SECTION)
+    }
+
+    /** Only the user (global) value — hosts are never read from workspace settings (SEC-01). */
+    rawHosts (): unknown[] {
+        const v = this.config().inspect<unknown[]>('hosts')?.globalValue
+        return Array.isArray(v) ? v : []
+    }
+
+    sshConfigPath (): string {
+        const configured = this.config().inspect<string>('sshConfigPath')?.globalValue
+        return expandPath(configured || '~/.ssh/config', { home: os.homedir(), host: '' })
+    }
+
+    reload (): Promise<void> {
+        // Coalesce bursts (config change + file watcher) into one reload
+        if (!this.reloading) {
+            this.reloading = this.doReload().finally(() => {
+                this.reloading = undefined
+            })
+        }
+        return this.reloading
+    }
+
+    private async doReload (): Promise<void> {
+        const errors: string[] = []
+        const plaintext: { index: number, host: HostProfile, password: string }[] = []
+        const seen = new Set<string>()
+        const hosts: HostProfile[] = []
+        this.rawHosts().forEach((raw, index) => {
+            const r = normalizeProfile(raw, 'settings')
+            if (!r.profile) {
+                errors.push(`#${index + 1}: ${r.errors.join(', ')}`)
+                return
+            }
+            if (seen.has(r.profile.id)) {
+                errors.push(`#${index + 1}: id 중복 (${r.profile.id})`)
+                return
+            }
+            seen.add(r.profile.id)
+            hosts.push(r.profile)
+            if (r.plaintextPassword) {
+                plaintext.push({ index, host: r.profile, password: r.plaintextPassword })
+            }
+        })
+        this.settingsHosts = hosts
+
+        this.configHosts = []
+        const importEnabled = this.config().inspect<boolean>('importSshConfig')?.globalValue ?? true
+        const sshConfigFile = this.sshConfigPath()
+        let watched: string[] = []
+        if (importEnabled) {
+            watched = [sshConfigFile]
+            try {
+                const text = await fsp.readFile(sshConfigFile, 'utf8')
+                const expanded = expandSshConfigIncludes(text, sshConfigFile, includeFs, os.homedir())
+                watched = expanded.files
+                this.configHosts = parseSshConfigHosts(expanded.text).filter(h => !seen.has(h.id))
+            } catch (e) {
+                if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+                    this.logger.warn(`~/.ssh/config 읽기 실패: ${errorMessage(e)}`)
+                }
+            }
+        }
+        this.watchSshConfig(watched)
+
+        if (errors.length) {
+            this.logger.warn(`dari.hosts 오류: ${errors.join(' / ')}`)
+            void vscode.window.showWarningMessage(`SSH: dari.hosts에 잘못된 항목이 있어 건너뛰었습니다 (${errors.join(' / ')})`, '설정 열기').then(pick => {
+                if (pick) {
+                    void vscode.commands.executeCommand('workbench.action.openSettingsJson')
+                }
+            })
+        }
+        if (plaintext.length && !this.warnedPlaintext) {
+            this.warnedPlaintext = true
+            void this.offerPasswordMigration(plaintext)
+        }
+        this.changeEmitter.fire()
+    }
+
+    /** Polls ~/.ssh/config and every file it Includes; reloads the host list when one changes. */
+    private watchSshConfig (files: string[]): void {
+        const next = new Set(files)
+        for (const f of this.watchedSshConfig) {
+            if (!next.has(f)) {
+                fs.unwatchFile(f)
+            }
+        }
+        for (const f of next) {
+            if (!this.watchedSshConfig.has(f)) {
+                fs.watchFile(f, { interval: 5000 }, () => void this.reload())
+            }
+        }
+        this.watchedSshConfig = next
+    }
+
+    /** SEC-02: move `password` fields out of settings.json into the OS keychain. */
+    private async offerPasswordMigration (found: { index: number, host: HostProfile, password: string }[]): Promise<void> {
+        const move = '안전한 저장소로 옮기기'
+        const pick = await vscode.window.showWarningMessage(
+            `SSH: settings.json에 비밀번호가 평문으로 저장된 호스트가 ${found.length}개 있습니다 (${found.map(f => f.host.name).join(', ')}).`,
+            { detail: '옮기면 OS 키체인(VS Code SecretStorage)에 저장하고 settings.json에서는 password 항목을 지웁니다.' },
+            move,
+        )
+        if (pick !== move) {
+            return
+        }
+        for (const f of found) {
+            if (!f.host.user) {
+                continue
+            }
+            await this.secrets.set(passwordKey(f.host.user, f.host.host, f.host.port), f.password)
+        }
+        const migratable = new Set(found.filter(f => f.host.user).map(f => f.index))
+        const raw = this.rawHosts().map((h, i) => {
+            if (!migratable.has(i) || typeof h !== 'object' || h === null) {
+                return h
+            }
+            const { password: _password, ...rest } = h as Record<string, unknown>
+            return rest
+        })
+        await this.config().update('hosts', raw, vscode.ConfigurationTarget.Global)
+        const skipped = found.filter(f => !f.host.user).map(f => f.host.name)
+        void vscode.window.showInformationMessage(skipped.length
+            ? `SSH: 비밀번호를 옮겼습니다. 사용자 이름이 없는 호스트(${skipped.join(', ')})는 옮기지 못했습니다.`
+            : 'SSH: 비밀번호를 OS 키체인으로 옮겼습니다.')
+    }
+
+    userHosts (): HostProfile[] {
+        return this.settingsHosts
+    }
+
+    sshConfigHosts (): HostProfile[] {
+        return this.configHosts
+    }
+
+    all (): HostProfile[] {
+        return [...this.settingsHosts, ...this.configHosts, ...this.quickHosts.values()]
+    }
+
+    get (id: string): HostProfile | undefined {
+        return this.all().find(h => h.id === id)
+    }
+
+    /** A host by id, or by name (my hosts first, then ~/.ssh/config aliases) — used for jump host references. */
+    findByRef (ref: string): HostProfile | undefined {
+        return this.get(ref)
+            ?? this.settingsHosts.find(h => h.name === ref)
+            ?? this.configHosts.find(h => h.name === ref)
+    }
+
+    /** Jump hosts for a profile, first hop first (CONN-02). */
+    jumpChain (profile: HostProfile): HostProfile[] {
+        return resolveJumpChain(profile, ref => this.findByRef(ref))
+    }
+
+    /** Changes fields of a host in user settings; `undefined` removes a field (UI-16). */
+    async updateHost (id: string, patch: Record<string, unknown>): Promise<void> {
+        let found = false
+        const raw = this.rawHosts().map(h => {
+            if ((h as { id?: unknown })?.id !== id || typeof h !== 'object' || h === null) {
+                return h
+            }
+            found = true
+            const next: Record<string, unknown> = { ...(h as Record<string, unknown>) }
+            for (const [k, v] of Object.entries(patch)) {
+                if (v === undefined || v === '' || (Array.isArray(v) && v.length === 0)) {
+                    delete next[k]
+                } else {
+                    next[k] = v
+                }
+            }
+            return next
+        })
+        if (!found) {
+            throw new Error('설정에서 호스트를 찾을 수 없습니다 (~/.ssh/config 호스트는 해당 파일에서 편집하세요)')
+        }
+        await this.config().update('hosts', raw, vscode.ConfigurationTarget.Global)
+        await this.reload()
+    }
+
+    /** Raw settings entry of a host (for editing). */
+    rawHost (id: string): Record<string, unknown> | undefined {
+        const h = this.rawHosts().find(x => (x as { id?: unknown })?.id === id)
+        return typeof h === 'object' && h !== null ? h as Record<string, unknown> : undefined
+    }
+
+    /** Adds a host to user settings; returns its id. */
+    async addHost (fields: Record<string, unknown>): Promise<string> {
+        const id = randomId()
+        const entry = { id, ...fields }
+        await this.config().update('hosts', [...this.rawHosts(), entry], vscode.ConfigurationTarget.Global)
+        await this.reload()
+        return id
+    }
+
+    async removeHost (id: string): Promise<void> {
+        const host = this.settingsHosts.find(h => h.id === id)
+        const raw = this.rawHosts().filter(h => (h as { id?: unknown })?.id !== id)
+        await this.config().update('hosts', raw, vscode.ConfigurationTarget.Global)
+        if (host?.user) {
+            await this.secrets.delete(passwordKey(host.user, host.host, host.port))
+        }
+        await this.reload()
+    }
+
+    /** Temporary profile for a quick-connect string (kept until the window reloads). */
+    addQuick (target: QuickConnectTarget, label: string): HostProfile {
+        const id = `quick-${target.host.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}-${target.port}-${(target.user ?? '').toLowerCase().replace(/[^a-z0-9-]+/g, '-')}`
+        const existing = this.quickHosts.get(id)
+        if (existing) {
+            return existing
+        }
+        const profile: HostProfile = {
+            ...PROFILE_DEFAULTS,
+            id,
+            name: label,
+            host: target.host,
+            port: target.port,
+            user: target.user,
+            privateKeys: [],
+            source: 'quick',
+            unsupported: [],
+        }
+        this.quickHosts.set(id, profile)
+        this.changeEmitter.fire()
+        return profile
+    }
+
+    dispose (): void {
+        for (const f of this.watchedSshConfig) {
+            fs.unwatchFile(f)
+        }
+        this.changeEmitter.dispose()
+        for (const d of this.disposables) {
+            d.dispose()
+        }
+    }
+}
+
+export function defaultKnownHostsPath (): string {
+    return path.join(os.homedir(), '.ssh', 'known_hosts')
+}
