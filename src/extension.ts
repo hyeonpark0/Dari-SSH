@@ -79,6 +79,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         const c = config()
         fsProvider.setPollInterval(Math.max(0, c.get<number>('sftp.watchInterval', 5)))
         fsProvider.largeFileBytes = Math.max(0, c.get<number>('sftp.largeFileWarningMB', 50)) * 1024 * 1024
+        fsProvider.setCacheSeconds(c.get<number>('sftp.cacheSeconds', 3))
     }
     applySftpSettings()
     context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {

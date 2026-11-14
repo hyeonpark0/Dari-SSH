@@ -13,6 +13,7 @@ import { HostProfile } from '../config/profile'
 import { ConnectionManager } from '../ssh/connectionManager'
 import { SshConnection } from '../ssh/connection'
 import * as ops from './sftpOps'
+import { StatCache } from './statCache'
 
 export const SFTP_SCHEME = 'sftp'
 
@@ -66,6 +67,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         conn.onDidChangeState(state => {
             if (state === 'disconnected' && this.holds.get(profile.id) === conn) {
                 this.holds.delete(profile.id)
+                this.caches.get(profile.id)?.clear()
             }
         })
         return conn
@@ -269,12 +271,16 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
             }
         }))
         if (events.length) {
+            for (const e of events) {
+                this.caches.get(e.uri.authority)?.invalidate(remotePathOf(e.uri))
+            }
             this.changeEmitter.fire(events)
         }
     }
 
     /** After our own change, refresh watcher baselines so the next poll doesn't report it again. */
     private forgetBaselines (uri: vscode.Uri): void {
+        this.caches.get(uri.authority)?.invalidate(remotePathOf(uri))
         const parent = uri.with({ path: posixPath.dirname(uri.path) }).toString()
         for (const key of [uri.toString(), parent]) {
             const w = this.watchers.get(key)
@@ -285,14 +291,61 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         }
     }
 
-    async stat (uri: vscode.Uri): Promise<vscode.FileStat> {
-        const s = await this.run(uri, sftp => ops.statPath(sftp, remotePathOf(uri)))
+    /** SFTP-17: per-host stat / listing cache; 0 turns it off */
+    private readonly caches = new Map<string, StatCache<ops.RemoteStat>>()
+    private cacheMs = 3000
+
+    setCacheSeconds (seconds: number): void {
+        this.cacheMs = Math.max(0, seconds) * 1000
+        for (const c of this.caches.values()) {
+            c.ttlMs = this.cacheMs
+            c.clear()
+        }
+    }
+
+    private cacheFor (hostId: string): StatCache<ops.RemoteStat> {
+        let c = this.caches.get(hostId)
+        if (!c) {
+            c = new StatCache<ops.RemoteStat>(this.cacheMs)
+            this.caches.set(hostId, c)
+        }
+        return c
+    }
+
+    /**
+     * Files open in an editor are always stat'ed on the server: VS Code compares that mtime before
+     * saving, and a cached value could hide a change made on the server (SFTP-19).
+     */
+    private isOpenInEditor (uri: vscode.Uri): boolean {
+        const key = uri.toString()
+        return vscode.workspace.textDocuments.some(d => d.uri.toString() === key)
+    }
+
+    private toFileStat (s: ops.RemoteStat): vscode.FileStat {
         return { type: toFileType(s), size: s.size, mtime: s.mtimeMs, ctime: s.mtimeMs }
     }
 
+    async stat (uri: vscode.Uri): Promise<vscode.FileStat> {
+        const p = remotePathOf(uri)
+        const cache = this.cacheFor(uri.authority)
+        let s = this.isOpenInEditor(uri) ? undefined : cache.getStat(p)
+        if (!s) {
+            s = await this.run(uri, sftp => ops.statPath(sftp, p))
+            cache.setStat(p, s)
+        }
+        return this.toFileStat(s)
+    }
+
     async readDirectory (uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
-        const entries = await this.run(uri, sftp => ops.listDirectory(sftp, remotePathOf(uri)))
-        return entries.map(e => [e.name, toFileType(e.stat)])
+        const p = remotePathOf(uri)
+        const cache = this.cacheFor(uri.authority)
+        let entries = cache.getDir(p)
+        if (!entries) {
+            const list = await this.run(uri, sftp => ops.listDirectory(sftp, p))
+            entries = list.map(e => [e.name, e.stat])
+            cache.setDir(p, entries)
+        }
+        return entries.map(([name, st]) => [name, toFileType(st)])
     }
 
     /** Files above this size ask before being loaded into memory (SFTP-20). 0 = never ask. */
@@ -397,6 +450,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
 
     /** Drops the file system's hold on a host (explicit disconnect). */
     release (hostId: string): void {
+        this.caches.get(hostId)?.clear()
         const conn = this.holds.get(hostId)
         if (conn) {
             this.holds.delete(hostId)

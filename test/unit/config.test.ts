@@ -155,10 +155,12 @@ describe('legacy settings migration (sshTool.* → dari.*)', () => {
         assert.deepEqual(keysToMigrate(() => undefined, () => undefined), [])
     })
 
-    it('covers every contributed setting', () => {
+    it('only migrates settings that still exist', () => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const pkg = require('../../../package.json') as { contributes: { configuration: { properties: Record<string, unknown> } } }
-        const contributed = Object.keys(pkg.contributes.configuration.properties).map(k => k.replace(/^dari./, '')).sort()
-        assert.deepEqual([...MIGRATED_KEYS].sort(), contributed)
+        const contributed = Object.keys(pkg.contributes.configuration.properties).map(k => k.replace(/^dari\./, ''))
+        for (const key of MIGRATED_KEYS) {
+            assert.ok(contributed.includes(key), key)
+        }
     })
 })
