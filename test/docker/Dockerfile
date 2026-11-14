@@ -1,6 +1,7 @@
 # Real OpenSSH server for manual / docker tests (TEST-13). Not part of the extension package.
 FROM alpine:3.20
-RUN apk add --no-cache openssh openssh-sftp-server sudo \
+RUN apk add --no-cache openssh openssh-sftp-server sudo xauth xdpyinfo \
+ && sed -i -E 's/^#?X11Forwarding .*/X11Forwarding yes/' /etc/ssh/sshd_config \
  && echo 'subroot ALL=(ALL) ALL' > /etc/sudoers.d/subroot && chmod 440 /etc/sudoers.d/subroot \
  && ssh-keygen -A \
  && adduser -D -s /bin/sh subroot \

@@ -36,6 +36,7 @@ cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpat
 | 6 | SOCKS5 프록시 (`ssh -D` 포트를 두 번째 인자로) | 성공 | — |
 | 7 | (0.5.0) 서버 검색 `grep`/`find` (BusyBox), `id` 로 읽기 전용 판단 | 성공 | — |
 | 8 | (0.8.0) 실제 `sudo` 프롬프트 감지 후 비밀번호 입력 (이미지에 sudo 포함, 이전 이미지는 다시 빌드) | 성공 | — |
+| 9 | (0.10.0) X11 포워딩: 서버 `xdpyinfo` → 이 PC의 가짜 X 서버, 쿠키 교체 (이미지에 xauth·xdpyinfo, `X11Forwarding yes`) | 성공 | — |
 
 ## VS Code에서 직접 해 보기
 
