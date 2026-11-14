@@ -1,0 +1,126 @@
+import * as os from 'os'
+import * as vscode from 'vscode'
+import { Logger } from './core/log'
+import { CONFIG_SECTION, defaultKnownHostsPath, ProfileStore } from './config/profileStore'
+import { SecretStore } from './config/secrets'
+import { migrateLegacySettings } from './config/legacyMigration'
+import { ConnectionManager } from './ssh/connectionManager'
+import { KnownHostsStore } from './ssh/knownHosts'
+import { SFTP_SCHEME, SftpFileSystemProvider } from './sftp/sftpFileSystem'
+import { registerCommands } from './ui/commands'
+import { HostTreeProvider } from './ui/hostTree'
+import { openSshTerminal } from './terminal/sshPty'
+import { VscodeConnectionUi } from './ui/prompts'
+import { ConnectionHolds, RecentHosts } from './ui/common'
+import { registerTerminalProfile, trackActiveTerminal } from './ui/terminalCommands'
+
+const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
+
+let manager: ConnectionManager | undefined
+
+/** Public API returned from activate() — used by the E2E tests and available to other extensions. */
+export interface DariApi {
+    /** Opens an SSH terminal for a host id from the host list; undefined if the id is unknown. */
+    openTerminal(hostId: string): vscode.Terminal | undefined
+}
+
+export async function activate (context: vscode.ExtensionContext): Promise<DariApi> {
+    const channel = vscode.window.createOutputChannel('Dari SSH', { log: true })
+    context.subscriptions.push(channel)
+    const logger: Logger = {
+        debug: m => channel.debug(m),
+        info: m => channel.info(m),
+        warn: m => channel.warn(m),
+        error: m => channel.error(m),
+    }
+
+    const secrets: SecretStore = {
+        get: key => Promise.resolve(context.secrets.get(key)),
+        set: (key, value) => Promise.resolve(context.secrets.store(key, value)),
+        delete: key => Promise.resolve(context.secrets.delete(key)),
+    }
+
+    const knownHosts = new KnownHostsStore(defaultKnownHostsPath(), {
+        get: () => context.globalState.get<string[]>(KNOWN_HOSTS_FALLBACK_KEY, []),
+        set: lines => Promise.resolve(context.globalState.update(KNOWN_HOSTS_FALLBACK_KEY, lines)),
+    })
+
+    const ui = new VscodeConnectionUi(file => {
+        void vscode.window.showTextDocument(vscode.Uri.file(file))
+    }, context.globalState)
+
+    const config = () => vscode.workspace.getConfiguration(CONFIG_SECTION)
+    manager = new ConnectionManager({
+        ui,
+        secrets,
+        knownHosts,
+        // Security-relevant settings are read from user settings only (SEC-01)
+        verifyHostKeys: () => config().inspect<boolean>('verifyHostKeys')?.globalValue ?? true,
+        agentPath: () => config().inspect<string>('agentPath')?.globalValue || undefined,
+        homedir: os.homedir(),
+        env: process.env,
+        platform: process.platform,
+        // store is created below; this only runs when a connection is acquired
+        resolveJumpChain: profile => store.jumpChain(profile),
+    }, logger)
+    const connections = manager
+    context.subscriptions.push({ dispose: () => connections.dispose() })
+
+    const store = new ProfileStore(secrets, logger)
+    context.subscriptions.push(store)
+
+    // Register the file system before the first reload so sftp:// editors restored on startup resolve
+    const fsProvider = new SftpFileSystemProvider(id => store.get(id), connections, logger)
+    context.subscriptions.push(
+        fsProvider,
+        vscode.workspace.registerFileSystemProvider(SFTP_SCHEME, fsProvider, { isCaseSensitive: true }),
+    )
+    const applySftpSettings = () => {
+        const c = config()
+        fsProvider.setPollInterval(Math.max(0, c.get<number>('sftp.watchInterval', 5)))
+        fsProvider.largeFileBytes = Math.max(0, c.get<number>('sftp.largeFileWarningMB', 50)) * 1024 * 1024
+    }
+    applySftpSettings()
+    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
+        if (e.affectsConfiguration(`${CONFIG_SECTION}.sftp`)) {
+            applySftpSettings()
+        }
+    }))
+    await migrateLegacySettings(CONFIG_SECTION, logger)
+    await store.reload()
+
+    const tree = new HostTreeProvider(store, connections)
+    context.subscriptions.push(tree, vscode.window.createTreeView('dari.hosts', { treeDataProvider: tree, showCollapseAll: true }))
+
+    const holds = new ConnectionHolds(connections)
+    context.subscriptions.push({ dispose: () => holds.releaseAll() })
+    const commandContext = {
+        store,
+        manager: connections,
+        fs: fsProvider,
+        secrets,
+        logger,
+        showLog: () => channel.show(true),
+        ui,
+        recent: new RecentHosts(context.globalState),
+        holds,
+    }
+    context.subscriptions.push(
+        ...registerCommands(commandContext),
+        registerTerminalProfile(commandContext),
+        trackActiveTerminal(),
+    )
+
+    logger.info(`Dari SSH activated (VS Code ${vscode.version})`)
+
+    return {
+        openTerminal: hostId => {
+            const profile = store.get(hostId)
+            return profile ? openSshTerminal(profile, connections, logger) : undefined
+        },
+    }
+}
+
+export function deactivate (): void {
+    manager?.disconnectAll()
+}
