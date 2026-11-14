@@ -33,6 +33,8 @@ cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpat
 | 3 | 대상 주소를 내 PC 기준 `127.0.0.1:2233` 으로 | 즉시 실패: Connection refused + 안내 | 즉시 실패 `stdio forwarding failed` |
 | 4 | 응답 없는 주소 `10.255.255.1` | readyTimeout 후 실패 + 방화벽 안내 | ConnectTimeout 후 실패 |
 | 5 | bastion `AllowTcpForwarding no` | 즉시 실패: 포워딩 거부 + sshd 설정 안내 | — |
+| 6 | SOCKS5 프록시 (`ssh -D` 포트를 두 번째 인자로) | 성공 | — |
+| 7 | (0.5.0) 서버 검색 `grep`/`find` (BusyBox), `id` 로 읽기 전용 판단 | 성공 | — |
 
 ## VS Code에서 직접 해 보기
 

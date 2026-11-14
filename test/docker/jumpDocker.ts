@@ -15,6 +15,10 @@ import { ConnectionManager } from '../../src/ssh/connectionManager'
 import { KnownHostsStore } from '../../src/ssh/knownHosts'
 import { resolveJumpChain } from '../../src/ssh/transport'
 import * as ops from '../../src/sftp/sftpOps'
+import {
+    buildFileSearchCommand, buildTextSearchCommand, parseFileSearchOutput, parseSearchInput, parseTextSearchOutput,
+} from '../../src/sftp/remoteSearch'
+import { ID_COMMAND, isWritable, parseIdOutput } from '../../src/sftp/writable'
 
 const keyFile = process.argv[2]
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-docker-run-'))
@@ -120,6 +124,53 @@ async function main (): Promise<void> {
             return `${/HOST=\w+/.exec(out)?.[0]} / SFTP: "${text}"`
         })
     }
+    await scenario('7. 서버 검색(grep/find, BusyBox) · 읽기 전용 판단(id)', 'target-ok', async conn => {
+        const sftp = await conn.sftp()
+        const root = '/home/subroot/search-test'
+        await shell(conn, `rm -rf ${root}`)
+        const files: Record<string, string> = {
+            'a.txt': 'Hello World\n',
+            'sub/b.txt': 'line1\nsay hello\n',
+            'with space/c.txt': "it's HELLO here\n",
+            '.git/x': 'hello\n',
+            'node_modules/y': 'hello\n',
+            'readonly.txt': 'hello\n',
+        }
+        for (const dir of ['', '/sub', '/with space', '/.git', '/node_modules']) {
+            await ops.mkdir(sftp, root + dir)
+        }
+        for (const [name, text] of Object.entries(files)) {
+            await ops.safeWriteFile(sftp, `${root}/${name}`, Buffer.from(text))
+        }
+        await ops.chmod(sftp, `${root}/readonly.txt`, 0o444)
+        const opts = { root, exclude: ['.git', 'node_modules'], maxResults: 100 }
+        const text = async (input: string): Promise<string[]> => {
+            const r = await conn.exec(buildTextSearchCommand(parseSearchInput(input)!, opts))
+            return parseTextSearchOutput(r.stdout.toString(), root, 100).items.map(m => `${m.path.slice(root.length + 1)}:${m.line}`).sort()
+        }
+        const expect = (what: string, got: string[], want: string[]): void => {
+            if (JSON.stringify(got) !== JSON.stringify(want)) {
+                throw new Error(`${what}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`)
+            }
+        }
+        expect('hello', await text('hello'), ['a.txt:1', 'readonly.txt:1', 'sub/b.txt:2', 'with space/c.txt:1'])
+        expect('HELLO (대소문자 구분)', await text('HELLO'), ['with space/c.txt:1'])
+        expect('/hel+o w/ (정규식)', await text('/hel+o w/'), ['a.txt:1'])
+        expect("it's (작은따옴표)", await text("it's"), ['with space/c.txt:1'])
+        const fr = await conn.exec(buildFileSearchCommand(parseSearchInput('b.txt')!, opts))
+        expect('파일 이름 b.txt', parseFileSearchOutput(fr.stdout.toString(), root, 100).items, [`${root}/sub/b.txt`])
+        const who = parseIdOutput((await conn.exec(ID_COMMAND)).stdout.toString())
+        if (!who) {
+            throw new Error('id 출력을 읽지 못함')
+        }
+        const ro = await ops.statPath(sftp, `${root}/readonly.txt`)
+        const rw = await ops.statPath(sftp, `${root}/a.txt`)
+        if (isWritable(ro, who) || !isWritable(rw, who)) {
+            throw new Error(`읽기 전용 판단 오류: uid=${who.uid} ro=${ro.permissions.toString(8)} rw=${rw.permissions.toString(8)}`)
+        }
+        await shell(conn, `rm -rf ${root}`)
+        return `텍스트 4가지·파일 이름 검색 OK, .git/node_modules 제외 OK / id: uid=${who.uid} → readonly.txt 읽기 전용, a.txt 쓰기 가능`
+    })
     fs.rmSync(tmp, { recursive: true, force: true })
 }
 
