@@ -611,3 +611,9 @@
 **이미 끝났지만 표시하지 않았던 항목:** BASE-10 (.vscode/launch.json), BASE-12 (media/ssh.svg), DATA-09 (그룹 트리), DATA-12 (`agentPath` 로 대체: pageant / 파이프 / 소켓), DATA-17 (출력 채널이 LogOutputChannel 이라 VS Code 의 "Set Log Level" 사용), CONN-31 (`skipBanner`), UI-34 (업로드·다운로드 진행률·취소), DOC-07 (CHANGELOG), DOC-09 (CONTRIBUTING.md), TEST-06 (로그인 스크립트 단위 테스트), TEST-09 (오류 코드 → FileSystemError, E2E), TEST-13 (Docker 다단 점프), TEST-14 (통합 테스트 SFTP), TEST-15 (포워딩 통합 테스트), TEST-18 (수동 테스트 목록), PKG-09·12 (README 설치·제한 사항)
 
 **남은 것:** UI-09 트리 필터 (VS Code 트리의 기본 찾기 Ctrl+Alt+F 로 충분한지 확인), UI-10 끌어서 그룹 이동, SFTP-21·26 (VS Code 기본 동작 확인만), SEC-11, TEST-16 (컨테이너 재시작 재연결), PKG-06 태그 시 GitHub Release, PKG-07·08 Marketplace / Open VSX 게시 (사용자 결정)
+
+## 부록: 0.13.0 진행 현황 — 2026-11-15
+
+**완료:** UI-10 (끌어서 그룹 이동 + 키보드용 "그룹으로 이동" / "그룹 이름 바꾸기")
+
+**설계:** 그룹은 호스트의 `group` 경로로만 존재하므로 이동 = `group` 값 바꾸기 (`config/groupMove.ts`, 단위 테스트). 여러 호스트 변경은 `updateHosts` 로 settings.json 한 번에 씀
