@@ -1,0 +1,398 @@
+/**
+ * In-process SSH + SFTP server for integration tests (replaces a Docker OpenSSH container).
+ *
+ * Users:
+ *   pw     — password "secret"
+ *   key    — public key auth with `clientKey`
+ *   ki     — keyboard-interactive, answer "123456" to "Verification code:"
+ *   twofa  — publickey first, then keyboard-interactive (partial success)
+ *
+ * Shell: echoes input back as "echo:<data>", prints "TERM=<term> SIZE=<cols>x<rows>" on start,
+ * reports window changes, and closes on "exit\r".
+ * SFTP: served from a temporary directory (`root`); remote "/" maps to it.
+ */
+import * as fs from 'fs'
+import * as net from 'net'
+import * as os from 'os'
+import * as path from 'path'
+import { timingSafeEqual } from 'crypto'
+import { Server, utils, Connection, ParsedKey, SFTPWrapper } from 'ssh2'
+
+const { OPEN_MODE, STATUS_CODE } = utils.sftp
+
+/** direct-tcpip requests to this host get no answer at all (simulates a dropped connection) */
+export const BLACKHOLE_HOST = 'blackhole.invalid'
+
+export interface TestServer {
+    port: number
+    root: string
+    hostKeyPublic: string
+    clientKey: { private: string, public: string }
+    encryptedClientKey: { private: string, public: string, passphrase: string }
+    events: string[]
+    close(): Promise<void>
+}
+
+function safeEq (a: Buffer, b: Buffer): boolean {
+    return a.length === b.length && timingSafeEqual(a, b)
+}
+
+function toFsPath (root: string, remote: string): string {
+    const normalized = path.posix.normalize('/' + remote)
+    return path.join(root, ...normalized.split('/').filter(Boolean))
+}
+
+function attrsOf (st: fs.Stats) {
+    return {
+        mode: st.mode,
+        uid: 0,
+        gid: 0,
+        size: st.size,
+        atime: Math.floor(st.atimeMs / 1000),
+        mtime: Math.floor(st.mtimeMs / 1000),
+    }
+}
+
+function errnoToStatus (e: NodeJS.ErrnoException): number {
+    switch (e.code) {
+        case 'ENOENT': return STATUS_CODE.NO_SUCH_FILE
+        case 'EACCES':
+        case 'EPERM': return STATUS_CODE.PERMISSION_DENIED
+        default: return STATUS_CODE.FAILURE
+    }
+}
+
+function serveSftp (sftp: SFTPWrapper, root: string): void {
+    const handles = new Map<number, { fd?: number, dir?: string[] | null, dirPath?: string }>()
+    let nextHandle = 1
+    const newHandle = (h: { fd?: number, dir?: string[] | null, dirPath?: string }) => {
+        const id = nextHandle++
+        handles.set(id, h)
+        const buf = Buffer.alloc(4)
+        buf.writeUInt32BE(id)
+        return buf
+    }
+    const getHandle = (b: Buffer) => handles.get(b.readUInt32BE(0))
+    const fail = (reqid: number, e: unknown) => sftp.status(reqid, errnoToStatus(e as NodeJS.ErrnoException), String(e))
+
+    sftp.on('REALPATH', (reqid, p) => {
+        const resolved = path.posix.normalize(p === '.' || p === '' ? '/home' : (p.startsWith('/') ? p : '/home/' + p))
+        sftp.name(reqid, [{ filename: resolved, longname: resolved, attrs: {} as never }])
+    })
+    sftp.on('STAT', (reqid, p) => {
+        try {
+            sftp.attrs(reqid, attrsOf(fs.statSync(toFsPath(root, p))))
+        } catch (e) {
+            fail(reqid, e)
+        }
+    })
+    sftp.on('LSTAT', (reqid, p) => {
+        try {
+            sftp.attrs(reqid, attrsOf(fs.lstatSync(toFsPath(root, p))))
+        } catch (e) {
+            fail(reqid, e)
+        }
+    })
+    sftp.on('FSTAT', (reqid, handle) => {
+        const h = getHandle(handle)
+        if (h?.fd === undefined) {
+            return sftp.status(reqid, STATUS_CODE.FAILURE)
+        }
+        sftp.attrs(reqid, attrsOf(fs.fstatSync(h.fd)))
+    })
+    sftp.on('OPEN', (reqid, filename, flags, attrs) => {
+        let mode = 'r'
+        if (flags & OPEN_MODE.WRITE) {
+            mode = (flags & OPEN_MODE.TRUNC) ? 'w' : ((flags & OPEN_MODE.APPEND) ? 'a' : 'r+')
+            if ((flags & OPEN_MODE.CREAT) && mode === 'r+' && !fs.existsSync(toFsPath(root, filename))) {
+                mode = 'w'
+            }
+        }
+        try {
+            const fd = fs.openSync(toFsPath(root, filename), mode, attrs?.mode ?? 0o644)
+            sftp.handle(reqid, newHandle({ fd }))
+        } catch (e) {
+            fail(reqid, e)
+        }
+    })
+    sftp.on('READ', (reqid, handle, offset, length) => {
+        const h = getHandle(handle)
+        if (h?.fd === undefined) {
+            return sftp.status(reqid, STATUS_CODE.FAILURE)
+        }
+        const buf = Buffer.alloc(length)
+        const n = fs.readSync(h.fd, buf, 0, length, offset)
+        if (n === 0) {
+            return sftp.status(reqid, STATUS_CODE.EOF)
+        }
+        sftp.data(reqid, buf.subarray(0, n))
+    })
+    sftp.on('WRITE', (reqid, handle, offset, data) => {
+        const h = getHandle(handle)
+        if (h?.fd === undefined) {
+            return sftp.status(reqid, STATUS_CODE.FAILURE)
+        }
+        fs.writeSync(h.fd, data, 0, data.length, offset)
+        sftp.status(reqid, STATUS_CODE.OK)
+    })
+    sftp.on('CLOSE', (reqid, handle) => {
+        const h = getHandle(handle)
+        if (h?.fd !== undefined) {
+            fs.closeSync(h.fd)
+        }
+        handles.delete(handle.readUInt32BE(0))
+        sftp.status(reqid, STATUS_CODE.OK)
+    })
+    sftp.on('OPENDIR', (reqid, p) => {
+        try {
+            const dirPath = toFsPath(root, p)
+            if (!fs.statSync(dirPath).isDirectory()) {
+                return sftp.status(reqid, STATUS_CODE.FAILURE)
+            }
+            sftp.handle(reqid, newHandle({ dir: fs.readdirSync(dirPath), dirPath }))
+        } catch (e) {
+            fail(reqid, e)
+        }
+    })
+    sftp.on('READDIR', (reqid, handle) => {
+        const h = getHandle(handle)
+        if (!h || h.dir === undefined) {
+            return sftp.status(reqid, STATUS_CODE.FAILURE)
+        }
+        if (h.dir === null) {
+            return sftp.status(reqid, STATUS_CODE.EOF)
+        }
+        const names = h.dir.map(name => {
+            const st = fs.lstatSync(path.join(h.dirPath!, name))
+            return { filename: name, longname: name, attrs: attrsOf(st) }
+        })
+        h.dir = null
+        sftp.name(reqid, names)
+    })
+    const simple = (event: string, fn: (...args: string[]) => void) => {
+        sftp.on(event as never, ((reqid: number, ...args: string[]) => {
+            try {
+                fn(...args)
+                sftp.status(reqid, STATUS_CODE.OK)
+            } catch (e) {
+                fail(reqid, e)
+            }
+        }) as never)
+    }
+    simple('MKDIR', p => fs.mkdirSync(toFsPath(root, p)))
+    simple('RMDIR', p => fs.rmdirSync(toFsPath(root, p)))
+    simple('REMOVE', p => fs.unlinkSync(toFsPath(root, p)))
+    simple('RENAME', (from, to) => {
+        // SFTP v3 semantics: refuse to overwrite
+        if (fs.existsSync(toFsPath(root, to))) {
+            throw Object.assign(new Error('exists'), { code: 'EEXIST' })
+        }
+        fs.renameSync(toFsPath(root, from), toFsPath(root, to))
+    })
+    sftp.on('SETSTAT', (reqid, p, attrs) => {
+        try {
+            if (attrs.mode !== undefined) {
+                fs.chmodSync(toFsPath(root, p), attrs.mode)
+            }
+            sftp.status(reqid, STATUS_CODE.OK)
+        } catch (e) {
+            fail(reqid, e)
+        }
+    })
+    sftp.on('FSETSTAT', (reqid, handle, attrs) => {
+        const h = getHandle(handle)
+        if (h?.fd !== undefined && attrs.mode !== undefined) {
+            fs.fchmodSync(h.fd, attrs.mode)
+        }
+        sftp.status(reqid, STATUS_CODE.OK)
+    })
+}
+
+export async function startTestServer (): Promise<TestServer> {
+    const hostKey = utils.generateKeyPairSync('ed25519')
+    const clientKey = utils.generateKeyPairSync('ed25519')
+    const encryptedClientKey = { ...utils.generateKeyPairSync('ed25519', { passphrase: 'keypass', cipher: 'aes256-ctr', rounds: 16 }), passphrase: 'keypass' }
+    const allowedKeys = [clientKey.public, encryptedClientKey.public].map(k => utils.parseKey(k) as ParsedKey)
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-it-'))
+    fs.mkdirSync(path.join(root, 'home'))
+    const events: string[] = []
+    const connections = new Set<Connection>()
+
+    const server = new Server({ hostKeys: [hostKey.private] }, client => {
+        connections.add(client)
+        client.on('close', () => connections.delete(client))
+        const twofaStage = { key: false }
+        client.on('authentication', ctx => {
+            events.push(`auth:${ctx.username}:${ctx.method}`)
+            const allow = (methods?: string[]) => (methods ? ctx.reject(methods as never, true) : ctx.accept())
+            if (ctx.method === 'publickey' && (ctx.username === 'key' || ctx.username === 'twofa')) {
+                const ok = allowedKeys.some(k => ctx.key.algo === k.type && safeEq(ctx.key.data, k.getPublicSSH()))
+                if (!ok) {
+                    return ctx.reject()
+                }
+                if (ctx.signature && !allowedKeys.some(k => k.verify(ctx.blob!, ctx.signature!, ctx.hashAlgo) === true)) {
+                    return ctx.reject()
+                }
+                if (!ctx.signature) {
+                    return ctx.accept() // key probe
+                }
+                if (ctx.username === 'twofa') {
+                    twofaStage.key = true
+                    return allow(['keyboard-interactive'])
+                }
+                return ctx.accept()
+            }
+            if (ctx.method === 'password' && ctx.username === 'pw') {
+                return ctx.password === 'secret' ? ctx.accept() : ctx.reject(['password', 'keyboard-interactive'])
+            }
+            if (ctx.method === 'keyboard-interactive' && (ctx.username === 'ki' || (ctx.username === 'twofa' && twofaStage.key))) {
+                return ctx.prompt([{ prompt: 'Verification code: ', echo: false }], 'OTP', 'Enter the code', answers => {
+                    return answers[0] === '123456' ? ctx.accept() : ctx.reject()
+                })
+            }
+            const methods = ctx.username === 'pw' ? ['password', 'keyboard-interactive']
+                : ctx.username === 'ki' ? ['keyboard-interactive']
+                    : ['publickey']
+            ctx.reject(methods as never)
+        })
+        let authUser = ''
+        client.on('authentication', ctx => {
+            authUser = ctx.username
+        })
+        client.on('ready', () => {
+            events.push(`ready:${authUser}`)
+            // direct-tcpip: jump hosts, local and dynamic forwards
+            client.on('tcpip', (accept, reject, info) => {
+                events.push(`tcpip:${info.destIP}:${info.destPort}`)
+                if (info.destIP === BLACKHOLE_HOST) {
+                    return // like a firewall that drops packets: never accept nor reject
+                }
+                const sock = net.connect(info.destPort, info.destIP)
+                sock.once('connect', () => {
+                    const ch = accept()
+                    ch.pipe(sock).pipe(ch)
+                    ch.on('close', () => sock.destroy())
+                    sock.on('close', () => ch.close())
+                })
+                sock.once('error', () => reject())
+            })
+            // tcpip-forward: remote forwards
+            const listeners = new Map<string, net.Server>()
+            client.on('request', (accept, reject, name, info) => {
+                const { bindAddr, bindPort } = info as { bindAddr: string, bindPort: number }
+                if (name === 'tcpip-forward') {
+                    const srv = net.createServer(sock => {
+                        const port = (srv.address() as net.AddressInfo).port
+                        client.forwardOut(bindAddr, port, sock.remoteAddress ?? '127.0.0.1', sock.remotePort ?? 0, (err, ch) => {
+                            if (err) {
+                                sock.destroy()
+                                return
+                            }
+                            ch.pipe(sock).pipe(ch)
+                            ch.on('close', () => sock.destroy())
+                            sock.on('close', () => ch.close())
+                        })
+                    })
+                    srv.listen(bindPort, '127.0.0.1', () => {
+                        const port = (srv.address() as net.AddressInfo).port
+                        listeners.set(`${bindAddr}:${port}`, srv)
+                        events.push(`tcpip-forward:${port}`)
+                        ;(accept as unknown as (port?: number) => void)?.(port)
+                    })
+                    srv.on('error', () => reject?.())
+                } else if (name === 'cancel-tcpip-forward') {
+                    const key = `${bindAddr}:${bindPort}`
+                    listeners.get(key)?.close()
+                    listeners.delete(key)
+                    events.push(`cancel-tcpip-forward:${bindPort}`)
+                    accept?.()
+                } else {
+                    reject?.()
+                }
+            })
+            client.on('close', () => {
+                for (const s of listeners.values()) {
+                    s.close()
+                }
+            })
+            client.on('session', accept => {
+                const session = accept()
+                let term = 'none'
+                let size = '0x0'
+                session.on('pty', (acceptPty, _reject, info) => {
+                    term = info.term
+                    size = `${info.cols}x${info.rows}`
+                    acceptPty?.()
+                })
+                session.on('window-change', (acceptWc, _reject, info) => {
+                    events.push(`window:${info.cols}x${info.rows}`)
+                    acceptWc?.()
+                })
+                session.on('shell', acceptShell => {
+                    const stream = acceptShell()
+                    events.push(`shell:start:${term}:${size}`)
+                    stream.write(`TERM=${term} SIZE=${size}\r\n`)
+                    let buffer = ''
+                    stream.on('data', (d: Buffer) => {
+                        const s = d.toString('utf8')
+                        events.push(`shell:data:${s}`)
+                        buffer += s
+                        stream.write(`echo:${s}`)
+                        if (buffer.endsWith('exit\r')) {
+                            stream.exit(0)
+                            stream.end()
+                        }
+                    })
+                })
+                session.on('sftp', acceptSftp => serveSftp(acceptSftp(), root))
+                // Agent forwarding: like sshd, open an auth-agent channel back to the client and talk to
+                // the forwarded agent. ssh2's Server has no public API for this channel type, so use the
+                // same internals as its openChannel() (test-only).
+                session.on('auth-agent', acceptAgent => {
+                    acceptAgent?.()
+                    events.push('auth-agent-req')
+                    const conn = client as unknown as {
+                        _chanMgr: { add(cb: unknown): number }
+                        _protocol: { openssh_authAgent(chan: number, window: number, packet: number): void }
+                    }
+                    const wrapper = Object.assign((err: Error | undefined, ch: import('ssh2').ServerChannel) => {
+                        if (err) {
+                            events.push(`agent-channel-error:${err.message}`)
+                            return
+                        }
+                        let got = ''
+                        ch.on('data', (d: Buffer) => {
+                            got += d.toString()
+                            events.push(`agent-reply:${got}`)
+                        })
+                        ch.write('PING-FROM-SERVER')
+                    }, { type: 'auth-agent@openssh.com' })
+                    setTimeout(() => {
+                        const local = conn._chanMgr.add(wrapper)
+                        conn._protocol.openssh_authAgent(local, 2 * 1024 * 1024, 32768)
+                    }, 50)
+                })
+            })
+        })
+        client.on('error', () => undefined)
+    })
+
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as { port: number }).port
+
+    return {
+        port,
+        root,
+        hostKeyPublic: hostKey.public,
+        clientKey,
+        encryptedClientKey,
+        events,
+        close: async () => {
+            for (const c of connections) {
+                c.end()
+            }
+            await new Promise<void>(resolve => server.close(() => resolve()))
+            fs.rmSync(root, { recursive: true, force: true })
+        },
+    }
+}
