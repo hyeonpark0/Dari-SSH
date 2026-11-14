@@ -54,10 +54,11 @@ describe('normalizeProfile (TEST-03)', () => {
         assert.ok(normalizeProfile('nope', 'settings').errors.length)
     })
 
-    it('flags plaintext passwords and not-yet-supported fields', () => {
+    it('flags plaintext passwords and reads x11', () => {
         const r = normalizeProfile({ id: 'a', host: 'h', password: 'pw', x11: true, forwards: [] }, 'settings')
         assert.equal(r.plaintextPassword, 'pw')
-        assert.deepEqual(r.profile!.unsupported, ['x11'])
+        assert.deepEqual(r.profile!.unsupported, [])
+        assert.equal(r.profile!.x11, true)
     })
 
     it('builds a default name with user and port', () => {

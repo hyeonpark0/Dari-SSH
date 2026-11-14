@@ -795,6 +795,11 @@
                 "default": false,
                 "markdownDescription": "%config.hosts.items.agentForward.description%"
               },
+              "x11": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "%config.hosts.items.x11.description%"
+              },
               "onSessionEnd": {
                 "type": "string",
                 "enum": [
@@ -916,6 +921,10 @@
               "type": "boolean",
               "markdownDescription": "%config.hosts.items.rememberCwd.description%"
             },
+            "x11": {
+              "type": "boolean",
+              "markdownDescription": "%config.hosts.items.x11.description%"
+            },
             "icon": {
               "type": "string",
               "description": "%config.hosts.items.icon.description%"
@@ -949,6 +958,12 @@
           "default": "",
           "scope": "application",
           "markdownDescription": "%config.agentPath.description%"
+        },
+        "dari.x11Display": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "markdownDescription": "%config.x11Display.description%"
         },
         "dari.sftp.watchInterval": {
           "type": "integer",

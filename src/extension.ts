@@ -65,6 +65,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         // Security-relevant settings are read from user settings only (SEC-01)
         verifyHostKeys: () => config().inspect<boolean>('verifyHostKeys')?.globalValue ?? true,
         agentPath: () => config().inspect<string>('agentPath')?.globalValue || undefined,
+        x11Display: () => config().inspect<string>('x11Display')?.globalValue || undefined,
         homedir: os.homedir(),
         env: process.env,
         platform: process.platform,

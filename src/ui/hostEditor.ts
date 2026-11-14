@@ -70,6 +70,7 @@ export function layout (): TabLayout[] {
                 { key: 'keepaliveCountMax', kind: 'number', label: t('Keepalive count'), placeholder: String(PROFILE_DEFAULTS.keepaliveCountMax) },
                 { key: 'reuseConnection', kind: 'checkbox', label: t('Share one connection between terminals and files') },
                 { key: 'agentForward', kind: 'checkbox', label: t('Agent forwarding'), help: t('Lets the server use your SSH keys. Turn on only for servers you trust') },
+                { key: 'x11', kind: 'checkbox', label: t('X11 forwarding'), help: t('Shows remote GUI programs on this PC. Needs a local X server (VcXsrv, Xming, XQuartz); remote programs can see your screen input, so turn on only for servers you trust') },
             ],
         },
         {
