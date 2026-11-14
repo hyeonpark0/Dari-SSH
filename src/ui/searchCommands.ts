@@ -45,7 +45,7 @@ async function searchRoot (ctx: CommandContext, clicked: unknown): Promise<vscod
     if (!profile) {
         return undefined
     }
-    const remote = await askRemotePath(ctx, profile, t('{0}: folder to search', profile.name))
+    const remote = await askRemotePath(ctx, profile, t('{0}: folder to search', profile.name), undefined, { selectLabel: t('Search in this folder') })
     return remote === undefined ? undefined : sftpUri(profile.id, remote)
 }
 
