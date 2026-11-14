@@ -791,6 +791,14 @@
           "default": 50,
           "minimum": 0,
           "markdownDescription": "이 크기(MB)보다 큰 원격 파일은 열기 전에 확인합니다. `0` 이면 묻지 않음."
+        },
+        "dari.sftp.cacheSeconds": {
+          "type": "integer",
+          "default": 3,
+          "minimum": 0,
+          "maximum": 60,
+          "scope": "application",
+          "markdownDescription": "탐색기가 같은 폴더·파일 정보를 다시 물을 때 이 시간(초) 동안은 서버에 묻지 않고 기억한 값을 씁니다. 에디터에 열린 파일은 항상 서버에서 확인합니다. `0` 이면 끔."
         }
       }
     },
