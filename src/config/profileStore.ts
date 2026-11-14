@@ -220,12 +220,22 @@ export class ProfileStore implements vscode.Disposable {
 
     /** Changes fields of a host in user settings; `undefined` removes a field (UI-16). */
     async updateHost (id: string, patch: Record<string, unknown>): Promise<void> {
-        let found = false
+        await this.updateHosts(new Map([[id, patch]]))
+    }
+
+    /** Applies patches to several hosts in one settings write (`undefined` / empty removes a key). */
+    async updateHosts (patches: Map<string, Record<string, unknown>>): Promise<void> {
+        if (!patches.size) {
+            return
+        }
+        const found = new Set<string>()
         const raw = this.rawHosts().map(h => {
-            if ((h as { id?: unknown })?.id !== id || typeof h !== 'object' || h === null) {
+            const id = (h as { id?: unknown })?.id
+            const patch = typeof id === 'string' ? patches.get(id) : undefined
+            if (!patch || typeof h !== 'object' || h === null) {
                 return h
             }
-            found = true
+            found.add(id as string)
             const next: Record<string, unknown> = { ...(h as Record<string, unknown>) }
             for (const [k, v] of Object.entries(patch)) {
                 if (v === undefined || v === '' || (Array.isArray(v) && v.length === 0)) {
@@ -236,7 +246,7 @@ export class ProfileStore implements vscode.Disposable {
             }
             return next
         })
-        if (!found) {
+        if (found.size !== patches.size) {
             throw new Error(t('Host not found in settings (edit ~/.ssh/config hosts in that file)'))
         }
         await this.config().update('hosts', raw, vscode.ConfigurationTarget.Global)
