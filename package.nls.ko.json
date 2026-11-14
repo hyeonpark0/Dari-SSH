@@ -13,6 +13,7 @@
   "command.editHostJson.title": "settings.json에서 편집",
   "command.editHostQuick.title": "호스트 편집 (목록)…",
   "command.forgetPassword.title": "저장된 비밀번호 삭제",
+  "command.importTabby.title": "Tabby에서 가져오기…",
   "command.newTerminal.title": "터미널 열기",
   "command.openForwardInBrowser.title": "브라우저에서 열기",
   "command.openRemoteFile.title": "원격 파일 열기",

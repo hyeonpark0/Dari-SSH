@@ -13,6 +13,7 @@
   "command.editHostJson.title": "Edit in settings.json",
   "command.editHostQuick.title": "Edit Host (Quick Pick)…",
   "command.forgetPassword.title": "Delete Saved Password",
+  "command.importTabby.title": "Import from Tabby…",
   "command.newTerminal.title": "Open Terminal",
   "command.openForwardInBrowser.title": "Open in Browser",
   "command.openRemoteFile.title": "Open Remote File",
