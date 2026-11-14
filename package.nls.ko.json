@@ -11,6 +11,7 @@
   "command.download.title": "내 PC로 다운로드…",
   "command.editHost.title": "호스트 편집…",
   "command.editHostJson.title": "settings.json에서 편집",
+  "command.editHostQuick.title": "호스트 편집 (목록)…",
   "command.forgetPassword.title": "저장된 비밀번호 삭제",
   "command.newTerminal.title": "터미널 열기",
   "command.openForwardInBrowser.title": "브라우저에서 열기",

@@ -11,6 +11,7 @@ import { parseQuickConnect } from '../config/quickConnect'
 import { describeForward, forwardToSetting } from '../forward/spec'
 import { authLabels, CommandContext, pickHost , resolveHost } from './common'
 import type { Register } from './commands'
+import { openHostEditor } from './hostEditor'
 
 type Field = vscode.QuickPickItem & { key: string }
 
@@ -160,8 +161,25 @@ async function editField (ctx: CommandContext, p: HostProfile, key: string): Pro
     return {}
 }
 
-async function editHost (ctx: CommandContext, arg: unknown): Promise<void> {
+async function pickEditable (ctx: CommandContext, arg: unknown): Promise<HostProfile | undefined> {
     const picked = resolveHost(ctx, arg) ?? await pickHost(ctx, t('SSH: Edit host'), { allowQuick: false, filter: h => h.source === 'settings' })
+    if (picked && picked.source !== 'settings') {
+        throw new Error(t('~/.ssh/config hosts cannot be edited. Use "Copy to my hosts" first, then edit the copy'))
+    }
+    return picked
+}
+
+/** UI-20: the tabbed editor (Webview) */
+async function editHost (ctx: CommandContext, arg: unknown): Promise<void> {
+    const picked = await pickEditable(ctx, arg)
+    if (picked) {
+        openHostEditor(ctx, ctx.extensionUri, picked)
+    }
+}
+
+/** The field-by-field quick pick editor, for keyboard-only use without a Webview */
+async function editHostQuick (ctx: CommandContext, arg: unknown): Promise<void> {
+    const picked = await pickEditable(ctx, arg)
     if (picked) {
         await editHostProfile(ctx, picked)
     }
@@ -240,13 +258,14 @@ async function copyToMyHosts (ctx: CommandContext, arg: unknown): Promise<void> 
     void vscode.window.showInformationMessage(t('SSH: Copied \'{0}\' to my hosts.', p.name))
     const added = ctx.store.get(id)
     if (added) {
-        await editHostProfile(ctx, added)
+        openHostEditor(ctx, ctx.extensionUri, added)
     }
 }
 
 export function registerEditHostCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {
     return [
         reg('editHost', t('Edit host'), arg => editHost(ctx, arg)),
+        reg('editHostQuick', t('Edit host'), arg => editHostQuick(ctx, arg)),
         reg('copyToMyHosts', t('Copy to my hosts'), arg => copyToMyHosts(ctx, arg)),
     ]
 }
