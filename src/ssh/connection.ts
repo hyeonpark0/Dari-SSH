@@ -93,6 +93,15 @@ export interface ConnectionDeps {
     agentPath?: () => string | undefined
 }
 
+export interface ExecResult {
+    stdout: Buffer
+    stderr: string
+    /** exit code; null when the channel closed without one (e.g. output cut at maxBytes) */
+    code: number | null
+    /** stdout was cut at maxBytes */
+    truncated: boolean
+}
+
 export type ConnectionState = 'idle' | 'connecting' | 'connected' | 'disconnected'
 
 type AuthMethod =
@@ -806,6 +815,71 @@ export class SshConnection {
                 } else {
                     resolve(channel)
                 }
+            })
+        })
+    }
+
+    /**
+     * Runs a command on the server (exec channel, no PTY) and collects its output.
+     * stdout is cut at `maxBytes` (the channel is closed then); aborting `signal` closes the channel.
+     */
+    exec (command: string, opts: { signal?: AbortSignal, maxBytes?: number } = {}): Promise<ExecResult> {
+        const client = this.requireClient()
+        const maxBytes = opts.maxBytes ?? 16 * 1024 * 1024
+        return new Promise((resolve, reject) => {
+            if (opts.signal?.aborted) {
+                reject(new CancelledError())
+                return
+            }
+            client.exec(command, (err, channel) => {
+                if (err) {
+                    reject(new Error(`명령을 실행할 수 없습니다: ${err.message}`))
+                    return
+                }
+                const out: Buffer[] = []
+                const errOut: Buffer[] = []
+                let size = 0
+                let truncated = false
+                let code: number | null = null
+                let settled = false
+                const onAbort = (): void => {
+                    if (!settled) {
+                        settled = true
+                        channel.close()
+                        reject(new CancelledError('명령 실행을 취소했습니다'))
+                    }
+                }
+                opts.signal?.addEventListener('abort', onAbort, { once: true })
+                channel.on('data', (chunk: Buffer) => {
+                    if (truncated) {
+                        return
+                    }
+                    if (size + chunk.length > maxBytes) {
+                        out.push(chunk.subarray(0, maxBytes - size))
+                        size = maxBytes
+                        truncated = true
+                        channel.close()
+                        return
+                    }
+                    out.push(chunk)
+                    size += chunk.length
+                })
+                channel.stderr.on('data', (chunk: Buffer) => {
+                    if (errOut.reduce((n, b) => n + b.length, 0) < 64 * 1024) {
+                        errOut.push(chunk)
+                    }
+                })
+                channel.on('exit', (exitCode: number | null) => {
+                    code = exitCode
+                })
+                channel.on('close', () => {
+                    opts.signal?.removeEventListener('abort', onAbort)
+                    if (settled) {
+                        return
+                    }
+                    settled = true
+                    resolve({ stdout: Buffer.concat(out), stderr: Buffer.concat(errOut).toString('utf8'), code, truncated })
+                })
             })
         })
     }

@@ -42,11 +42,15 @@ function toFsPath (root: string, remote: string): string {
     return path.join(root, ...normalized.split('/').filter(Boolean))
 }
 
+/** uid/gid reported for every file, and by `id` over exec — the test user owns everything */
+export const TEST_UID = 1000
+export const TEST_GID = 1000
+
 function attrsOf (st: fs.Stats) {
     return {
         mode: st.mode,
-        uid: 0,
-        gid: 0,
+        uid: TEST_UID,
+        gid: TEST_GID,
         size: st.size,
         atime: Math.floor(st.atimeMs / 1000),
         mtime: Math.floor(st.mtimeMs / 1000),
@@ -345,6 +349,55 @@ export async function startTestServer (): Promise<TestServer> {
                     })
                 })
                 session.on('sftp', acceptSftp => serveSftp(acceptSftp(), root))
+                // exec: `id -u; id -G` like a real server, plus test commands (test:echo, test:exit,
+                // test:stderr, test:big, test:hang)
+                session.on('exec', (acceptExec, _reject, info) => {
+                    const stream = acceptExec()
+                    events.push(`exec:${info.command}`)
+                    const [cmd, ...rest] = info.command.split(' ')
+                    const arg = rest.join(' ')
+                    const finish = (code: number): void => {
+                        stream.exit(code)
+                        stream.end()
+                    }
+                    if (info.command === 'id -u; id -G') {
+                        stream.write(`${TEST_UID}
+${TEST_GID} 27
+`)
+                        finish(0)
+                    } else if (cmd === 'test:echo') {
+                        stream.write(arg)
+                        finish(0)
+                    } else if (cmd === 'test:exit') {
+                        finish(Number(arg))
+                    } else if (cmd === 'test:stderr') {
+                        stream.stderr.write(arg)
+                        finish(2)
+                    } else if (cmd === 'test:big') {
+                        const chunk = Buffer.alloc(64 * 1024, 'x')
+                        let left = Number(arg)
+                        const pump = (): void => {
+                            while (left > 0) {
+                                const n = Math.min(left, chunk.length)
+                                left -= n
+                                if (!stream.write(chunk.subarray(0, n))) {
+                                    stream.once('drain', pump)
+                                    return
+                                }
+                            }
+                            finish(0)
+                        }
+                        pump()
+                    } else if (cmd === 'test:hang') {
+                        for (const ev of ['close', 'end', 'eof', 'finish']) {
+                            stream.on(ev, () => events.push(`exec:hang:${ev}`))
+                        }
+                    } else {
+                        stream.stderr.write(`sh: ${cmd}: not found
+`)
+                        finish(127)
+                    }
+                })
                 // Agent forwarding: like sshd, open an auth-agent channel back to the client and talk to
                 // the forwarded agent. ssh2's Server has no public API for this channel type, so use the
                 // same internals as its openChannel() (test-only).
