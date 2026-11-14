@@ -26,7 +26,7 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
 2. **+ (호스트 추가)** 로 주소·사용자·포트·인증 방식을 입력합니다. 또는 **빠른 연결**에서 `user@host:port` 를 바로 입력합니다.
 3. 호스트 옆 버튼
    - **터미널 열기**: SSH 터미널
-   - **원격 폴더 열기**: 서버 폴더를 탐색기에 추가 → 파일을 열어 편집·저장
+   - **원격 폴더 열기**: 서버 폴더를 목록에서 골라(또는 `/var/www`, `~/app`, `../log` 처럼 경로 입력) 탐색기에 추가 → 파일을 열어 편집·저장
 4. 처음 접속하는 서버는 호스트 키 지문을 확인하는 창이 뜹니다. **신뢰하고 저장**을 누르면 `~/.ssh/known_hosts` 에 기록됩니다.
 
 ### 비밀번호 저장
@@ -64,6 +64,11 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
 - 보안을 위해 이 확장의 설정은 **사용자 설정에서만** 읽습니다. 프로젝트의 `.vscode/settings.json` 에 넣은 값은 무시됩니다.
 - `auth`가 `auto`(기본)이면 Tabby와 같은 순서로 시도합니다: SSH 에이전트 → 개인 키 → 저장된 비밀번호 → 대화형 → 비밀번호 입력.
 - `privateKeys`가 비어 있으면 `~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa` 를 찾아 사용합니다.
+- 모든 호스트에 같은 값은 `dari.hostDefaults` 에 씁니다. 호스트에 직접 적은 값이 우선합니다. `dari.hosts` 의 호스트에 적용됩니다 (`~/.ssh/config` 호스트는 그 파일의 `Host *` 를 쓰세요):
+  ```jsonc
+  "dari.hostDefaults": { "user": "deploy", "privateKeys": ["~/.ssh/work_ed25519"], "onSessionEnd": "reconnect" }
+  ```
+- 원격 폴더·파일이 열린 상태에서 연결이 끊기면 **다시 연결** 버튼이 있는 알림이 뜹니다.
 
 ## 점프 호스트 / ProxyCommand
 

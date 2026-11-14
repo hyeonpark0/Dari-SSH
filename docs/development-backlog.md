@@ -557,3 +557,11 @@
 **확인한 사실:** `--locale ko` 만으로는 한국어가 되지 않음 — VS Code에 한국어 언어 팩이 있어야 `vscode.env.language` 가 ko 가 되고 확장 번역도 적용됨
 
 **남은 P1:** SFTP-25 원격 경로 탐색 QuickPick, UI-35 끊긴 원격 폴더 안내·재연결, DATA-04 `hostDefaults`, SFTP-32 탭 제목에 호스트 이름, PKG-04 크기·활성화 시간 점검
+
+## 부록: 0.7.0 진행 현황 — 2026-11-15
+
+**완료:** SFTP-25 (원격 경로 탐색 QuickPick: 폴더·파일 모드, 경로 입력 이동), UI-35 (연결 끊김 알림·다시 연결, 종료 시 제외), DATA-04 (`dari.hostDefaults`, 내 호스트에만), SFTP-32 일부 (읽기 쉬운 새 호스트 id + `resourceLabelFormatters` `id:/경로`), PKG-04 (활성화 약 33ms, 번들 455KB, VSIX 약 175KB)
+
+**확인한 사실:** `resourceLabelFormatters` 는 제안 API가 아니지만 라벨이 `${authority}` 고정 템플릿이라 호스트 **이름**은 넣을 수 없음 → 새 호스트 id 를 이름 기반으로 만들어 대신함 (기존 호스트 id 는 그대로)
+
+**남은 것 (P2~P3):** UI-20·21 Webview 호스트 편집기, TERM-24 X11, TERM-25 sudo 비밀번호 제안, TERM-26 창 다시 로드 후 터미널 다시 연결 제안, SFTP-35 SFTP 없는 서버, FWD-09 포트 사용 중일 때 다른 포트 제안, TERM-15 마지막 경로 기억, TERM-23 빠른 연결 터미널을 호스트로 저장

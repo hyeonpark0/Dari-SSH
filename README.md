@@ -26,7 +26,7 @@ Unlike Remote-SSH, no VS Code Server is installed on the server. All the server 
 2. Use **+ (Add Host)** to enter the address, user, port and authentication method. Or use **Quick Connect** to type `user@host:port` directly.
 3. Buttons next to each host:
    - **Open Terminal**: SSH terminal
-   - **Open Remote Folder**: adds a server folder to the Explorer → open files to edit and save them
+   - **Open Remote Folder**: browse the server's folders (or type a path such as `/var/www`, `~/app`, `../log`) and add one to the Explorer → open files to edit and save them
 4. The first time you connect to a server, a dialog asks you to confirm its host key fingerprint. Click **Trust and save** to record it in `~/.ssh/known_hosts`.
 
 ### Saving passwords
@@ -64,6 +64,11 @@ Unlike Remote-SSH, no VS Code Server is installed on the server. All the server 
 - For security, this extension reads its settings **from user settings only**. Values in a project's `.vscode/settings.json` are ignored.
 - When `auth` is `auto` (the default), methods are tried in the same order as Tabby: SSH agent → private key → saved password → keyboard-interactive → password prompt.
 - If `privateKeys` is empty, `~/.ssh/id_ed25519`, `id_ecdsa` and `id_rsa` are looked up and used.
+- Values shared by all hosts go in `dari.hostDefaults`; a value set on the host itself wins. It applies to the hosts in `dari.hosts` (use `Host *` in `~/.ssh/config` for those hosts):
+  ```jsonc
+  "dari.hostDefaults": { "user": "deploy", "privateKeys": ["~/.ssh/work_ed25519"], "onSessionEnd": "reconnect" }
+  ```
+- If the connection drops while remote folders or files are open, a notification offers **Reconnect**.
 
 ## Jump hosts / ProxyCommand
 
