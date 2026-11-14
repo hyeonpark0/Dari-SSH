@@ -20,6 +20,7 @@ import {
     buildFileSearchCommand, buildTextSearchCommand, parseFileSearchOutput, parseSearchInput, parseTextSearchOutput,
 } from '../../src/sftp/remoteSearch'
 import { ID_COMMAND, isWritable, parseIdOutput } from '../../src/sftp/writable'
+import { openRemoteFs } from '../../src/sftp/remoteFs'
 import { promptMatchesUser, SudoPromptDetector } from '../../src/terminal/sudoPrompt'
 
 const keyFile = process.argv[2]
@@ -42,6 +43,8 @@ const hosts: HostProfile[] = [
     profile('target-blackhole', { host: '10.255.255.1', jumpHosts: ['bastion'], readyTimeout: 5000 }),
     profile('target-nofwd', { host: 'target', jumpHosts: ['bastion-nofwd'] }),
     profile('target-x11', { host: 'target', jumpHosts: ['bastion'], x11: true }),
+    // sshtool-nosftp container: same image with the sftp Subsystem line removed (see test/docker/README.md)
+    profile('nosftp', { port: 2235 }),
 ]
 
 const ui: ConnectionUi = {
@@ -237,6 +240,35 @@ async function main (): Promise<void> {
         } finally {
             xServer.close()
         }
+    })
+    await scenario('10. SFTP 없는 서버 (sshd Subsystem 없음) → 셸 명령으로 파일 다루기', 'nosftp', async conn => {
+        const sftpError = await conn.sftp().then(() => 'SFTP 열림', e => errorMessage(e))
+        const rfs = await openRemoteFs(conn)
+        if (rfs.kind !== 'shell') {
+            throw new Error(`셸 방식이 아님: ${rfs.kind}`)
+        }
+        const root = '/home/subroot/nosftp-test'
+        await rfs.remove(root, true).catch(() => undefined)
+        await rfs.mkdir(root)
+        const bytes = Buffer.concat([Buffer.from('한글 ✓\n'), Buffer.from([0, 255, 13, 10])])
+        const how = await rfs.writeFile(`${root}/data file.bin`, bytes)
+        const back = await rfs.readFile(`${root}/data file.bin`)
+        if (!back.equals(bytes)) {
+            throw new Error('읽은 내용이 다름')
+        }
+        await rfs.chmod(`${root}/data file.bin`, 0o750)
+        await rfs.writeFile(`${root}/data file.bin`, Buffer.from('v2'))
+        const st = await rfs.stat(`${root}/data file.bin`)
+        if (st.permissions !== 0o750 || st.size !== 2) {
+            throw new Error(`권한/크기: ${st.permissions.toString(8)} ${st.size}`)
+        }
+        await rfs.writeFile(`${root}/.hidden`, Buffer.from('h'))
+        await rfs.mkdir(`${root}/sub`)
+        const names = (await rfs.list(root)).map(e => `${e.name}${e.stat.kind === 'directory' ? '/' : ''}`).sort()
+        await rfs.rename(`${root}/.hidden`, `${root}/sub/moved`, false)
+        const home = await rfs.realpath('.')
+        await rfs.remove(root, true)
+        return `SFTP 시도: "${sftpError}" → 셸 방식, 쓰기 ${how}, 바이트 그대로, 권한 750 유지, 목록 [${names.join(', ')}], 홈 ${home}`
     })
     fs.rmSync(tmp, { recursive: true, force: true })
 }
