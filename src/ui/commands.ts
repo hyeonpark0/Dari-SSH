@@ -16,6 +16,7 @@ import { addRemoteFolder, askRemotePath, AUTH_LABELS, CommandContext, ensurePers
 import { registerEditHostCommands } from './editHost'
 import { registerForwardCommands } from './forwardCommands'
 import { registerSftpCommands } from './sftpCommands'
+import { registerSearchCommands } from './searchCommands'
 import { registerTerminalCommands } from './terminalCommands'
 
 export type { CommandContext } from './common'
@@ -255,6 +256,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
     return [
         ...registerForwardCommands(ctx, reg),
         ...registerSftpCommands(ctx, reg),
+        ...registerSearchCommands(ctx, reg),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),
         reg('connect', '연결', arg => openTerminal(ctx, arg)),

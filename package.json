@@ -235,6 +235,18 @@
         "title": "현재 원격 경로를 탐색기에 열기",
         "category": "SSH",
         "icon": "$(folder-opened)"
+      },
+      {
+        "command": "dari.searchText",
+        "title": "서버에서 텍스트 검색…",
+        "category": "SFTP",
+        "icon": "$(search)"
+      },
+      {
+        "command": "dari.searchFiles",
+        "title": "서버에서 파일 이름 검색…",
+        "category": "SFTP",
+        "icon": "$(go-to-file)"
       }
     ],
     "menus": {
@@ -397,6 +409,16 @@
           "command": "dari.copyRemotePath",
           "when": "resourceScheme == sftp",
           "group": "6_copypath@9"
+        },
+        {
+          "command": "dari.searchText",
+          "when": "resourceScheme == sftp && explorerResourceIsFolder",
+          "group": "4_search@9"
+        },
+        {
+          "command": "dari.searchFiles",
+          "when": "resourceScheme == sftp && explorerResourceIsFolder",
+          "group": "4_search@10"
         }
       ],
       "editor/title/context": [
@@ -799,6 +821,26 @@
           "maximum": 60,
           "scope": "application",
           "markdownDescription": "탐색기가 같은 폴더·파일 정보를 다시 물을 때 이 시간(초) 동안은 서버에 묻지 않고 기억한 값을 씁니다. 에디터에 열린 파일은 항상 서버에서 확인합니다. `0` 이면 끔."
+        },
+        "dari.search.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".git",
+            "node_modules"
+          ],
+          "scope": "application",
+          "markdownDescription": "서버 검색(텍스트·파일 이름)에서 건너뛸 폴더 이름."
+        },
+        "dari.search.maxResults": {
+          "type": "integer",
+          "default": 2000,
+          "minimum": 10,
+          "maximum": 20000,
+          "scope": "application",
+          "markdownDescription": "서버 검색 결과 최대 개수."
         }
       }
     },
