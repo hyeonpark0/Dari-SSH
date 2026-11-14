@@ -1,0 +1,537 @@
+# VS Code SSH 확장 — 개발 목록 (Backlog)
+
+참고 문서: [tabby-analysis.md](tabby-analysis.md), [settings-mapping.md](settings-mapping.md)
+
+## 범례
+
+- **우선순위**
+  - **P0** = MVP (첫 동작 버전에 반드시 포함)
+  - **P1** = 정식 1.0 전에 포함
+  - **P2** = 1.0 이후 개선
+  - **P3** = 검토 후 결정
+- **출처**: 기능의 Tabby 원본 위치. `ssh/`는 `tabby/tabby-ssh/src/`, `term/`은 `tabby/tabby-terminal/src/`, `electron/`은 `tabby/tabby-electron/src/`
+- **ID 규칙**: `영역-번호` (예: `CONN-12`). 문서와 커밋에서 이 ID로 참조
+- **원칙**: 서버에는 아무것도 설치하지 않음 (SSH + SFTP 표준 기능만 사용)
+
+## 요약
+
+| 영역 | ID | 항목 수 | P0 |
+|---|---|---|---|
+| 0. 프로젝트 기반 | BASE | 12 | 9 |
+| 1. 데이터 모델·설정·저장소 | DATA | 25 | 13 |
+| 2. SSH 연결 코어 | CONN | 34 | 19 |
+| 3. 터미널 | TERM | 26 | 11 |
+| 4. SFTP 파일 시스템 | SFTP | 35 | 14 |
+| 5. 포트 포워딩 | FWD | 13 | 0 |
+| 6. UI (사이드바·명령·입력창) | UI | 39 | 24 |
+| 7. 보안 | SEC | 12 | 7 |
+| 8. 다국어·문서 | DOC | 9 | 3 |
+| 9. 테스트 | TEST | 18 | 8 |
+| 10. 빌드·패키징·배포 | PKG | 12 | 3 |
+| **합계** | | **235** | **111** |
+
+마지막에 **11. 제외 목록**(옮기지 않는 Tabby 기능과 이유)과 **12. 검증 필요 항목**이 있습니다.
+
+---
+
+## 0. 프로젝트 기반 (BASE)
+
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| BASE-01 | 확장 이름, 표시 이름, publisher id, 설정 접두어 확정 → **Dari SSH** (`idevel.dari-ssh`, 접두어 `dari.`, 0.4.0) | P0 | 이후 모든 키·명령 id에 영향 → 가장 먼저 결정 |
+| BASE-02 | 프로젝트 생성: TypeScript + `package.json` + `engines.vscode` 최소 버전 결정 | P0 | 사용 API(SecretStorage, Pseudoterminal, FileSystemProvider 등) 기준 |
+| BASE-03 | 번들러 설정 (esbuild) — `ssh2`, `socks`, `ssh-config` 포함 단일 `dist/extension.js` | P0 | ssh2의 선택 의존성 `cpu-features`(네이티브)는 제외 처리 |
+| BASE-04 | ESLint + Prettier, `tsconfig` strict 모드 | P0 | |
+| BASE-05 | 폴더 구조 정의 (`src/core`, `src/ssh`, `src/terminal`, `src/sftp`, `src/forward`, `src/ui`, `src/config`) | P0 | |
+| BASE-06 | 활성화 이벤트 정의 (`onView`, `onCommand`, `onFileSystem:sftp`) | P0 | `sftp://` 파일이 열린 상태로 창을 다시 열 때도 활성화돼야 함 |
+| BASE-07 | 로거: `window.createOutputChannel('SSH', { log: true })`, 호스트별 로그 접두어 | P0 | 원본: `LogService` |
+| BASE-08 | 공통 오류 처리 유틸 (사용자 메시지 / 로그 메시지 분리, 비밀번호 마스킹) | P0 | |
+| BASE-09 | `Disposable` 관리 규칙 (연결·리스너·타이머 정리) | P0 | 확장 비활성화 시 모든 연결 종료 |
+| BASE-10 | 디버그 실행 구성 (`.vscode/launch.json`, Extension Development Host) | P1 | |
+| BASE-11 | Tabby 코드 차용 시 MIT 고지 파일 (`THIRD_PARTY_NOTICES.md`) | P1 | |
+| BASE-12 | 확장 아이콘, Activity Bar 아이콘(SVG) 제작 | P1 | |
+
+## 1. 데이터 모델·설정·저장소 (DATA)
+
+### 1.1 호스트 프로필
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| DATA-01 | `HostProfile` 타입 정의: id, name, group, host, port, user, auth, privateKeys, jumpHost, proxyCommand, proxy, forwards, keepalive*, readyTimeout, x11, agentForward, skipBanner, reuseConnection, term, remotePath, rememberCwd, loginScripts, backspace, algorithms, icon, color, order, dynamicTitle, onSessionEnd | P0 | `ssh/api/interfaces.ts`, core `Profile` |
+| DATA-02 | `contributes.configuration`에 `dari.hosts` JSON 스키마 정의 (필드별 설명·enum·기본값) | P0 | settings.json 자동완성·검증 |
+| DATA-03 | `dari.hosts`를 **`scope: "application"`**으로 선언 | P0 | SEC-01 참고 |
+| DATA-04 | `dari.hostDefaults` — 모든 호스트에 적용할 기본값 | P1 | 원본: `profileDefaults` |
+| DATA-05 | 기본값 병합: 내장 기본값 ← `hostDefaults` ← 호스트 설정 | P0 | `ssh/profiles.ts` `configDefaults` |
+| DATA-06 | ProfileStore: 읽기 / 추가 / 수정 / 삭제 / 복제, 설정 변경 이벤트(`onDidChangeConfiguration`) 반영 | P0 | |
+| DATA-07 | id 자동 생성 (UUID), 이름 중복 검사 | P0 | |
+| DATA-08 | 프로필 유효성 검사 (host 필수, 포트 범위, 점프호스트 순환 참조, 존재하지 않는 jumpHost) | P1 | |
+| DATA-09 | 그룹: `group` 문자열을 `/`로 나눠 트리 구성 | P1 | 원본: `groups[]` + `parentGroupId` |
+| DATA-10 | 경로 치환: `~`, `%h`(호스트), `%r`(사용자), `$ENV` 사용자명 | P0 | `ssh/session/ssh.ts` init(), start() |
+
+### 1.2 전역 설정
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| DATA-11 | `dari.verifyHostKeys` (기본 true) | P0 | |
+| DATA-12 | `dari.agent.type` (auto/pageant/pipe/unixSocket), `dari.agent.path` | P1 | `ssh/config.ts` |
+| DATA-13 | `dari.importSshConfig` (기본 true), `dari.sshConfigPath` (기본 `~/.ssh/config`) | P0 | |
+| DATA-14 | `dari.recentHostsCount` (기본 5) | P1 | |
+| DATA-15 | `dari.x11Display` | P2 | |
+| DATA-16 | `dari.sftp.*`: 캐시 시간, 파일 감시 주기, 최대 열기 크기, 숨김 파일 표시 | P1 | SFTP 영역 참고 |
+| DATA-17 | `dari.logLevel` | P2 | |
+
+### 1.3 비밀 저장소 (SecretStorage)
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| DATA-18 | SecretStore 래퍼: 비밀번호 키 `dari:password:{user}@{host}:{port}` | P0 | `ssh/services/passwordStorage.service.ts` |
+| DATA-19 | 키 암호 키 `dari:passphrase:{sha512(키 내용)}` | P0 | 키 파일 경로가 바뀌어도 재사용 |
+| DATA-20 | 인증 실패 시 저장된 비밀번호 자동 삭제 | P0 | ssh.ts 491행 |
+| DATA-21 | 프로필 삭제 시 관련 비밀번호 삭제 | P1 | `profiles.ts` deleteProfile |
+
+### 1.4 가져오기
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| DATA-22 | `~/.ssh/config` 파서: Host, HostName, User, Port, IdentityFile, ProxyJump, ProxyCommand, ForwardAgent, ForwardX11, ServerAliveInterval, ServerAliveCountMax, ConnectTimeout, Local/Remote/DynamicForward | P0 | `electron/sshImporters.ts` (`ssh-config` 패키지) |
+| DATA-23 | `Include` 재귀 처리 + 순환 방지 + 와일드카드 Host(`*`) 제외 + 파일 변경 시 다시 읽기 | P1 | 원본은 mtime 캐시 |
+| DATA-24 | `~/.ssh/config` 호스트는 읽기 전용 표시, "내 호스트로 복사" 기능 | P1 | 원본: `isBuiltin` |
+| DATA-25 | 명령 `Import from Tabby`: Tabby `config.yaml`의 `type: ssh` 프로필과 그룹 변환. 암호화된 설정(`encrypted: true`)이면 안내 | P2 | 경로: Windows `%APPDATA%\tabby`, macOS `~/Library/Application Support/tabby`, Linux `~/.config/tabby` |
+
+## 2. SSH 연결 코어 (CONN)
+
+### 2.1 연결 경로 (Transport)
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| CONN-01 | 직접 TCP 연결 (IPv4/IPv6, `[::1]:22` 표기) | P0 | ssh.ts 418행 |
+| CONN-02 | 점프호스트: 점프 연결의 `forwardOut()` 스트림을 대상 연결의 `sock`으로. 다단 점프(A→B→C) 지원 | P1 | `sshTab.component.ts` setupOneSession |
+| CONN-03 | 점프 연결 참조 카운트: 대상 연결이 끊기면 점프 연결 해제, 점프 연결이 끊기면 대상도 종료 | P1 | 같은 곳 |
+| CONN-04 | ProxyCommand: `child_process.spawn`, stdin/stdout을 Duplex 스트림으로 결합. 셸 연산자(`&&`, `|`) 거부. `%h` `%p` 치환 | P1 | ssh.ts 387행 (`shell-quote`) |
+| CONN-05 | SOCKS5 프록시 경유 | P2 | ssh.ts 401행 |
+| CONN-06 | HTTP CONNECT 프록시 경유 | P2 | ssh.ts 409행 |
+| CONN-07 | 연결 시간 제한 (`readyTimeout`) | P0 | |
+| CONN-08 | keepalive (`keepaliveInterval`, `keepaliveCountMax`) | P0 | |
+| CONN-09 | 알고리즘 지정 (kex/serverHostKey/cipher/hmac/compress), 지원하지 않는 이름은 걸러냄 | P2 | `ssh/algorithms.ts` |
+
+### 2.2 호스트키 검증
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| CONN-10 | `hostVerifier` 콜백에서 SHA256 지문 계산·표시 | P0 | ssh.ts verifyHostKey |
+| CONN-11 | `~/.ssh/known_hosts` 읽기 (평문, 해시된 `|1|` 항목, `[host]:port` 형식) | P0 | |
+| CONN-12 | 처음 보는 호스트 → 확인창 (신뢰하고 저장 / 이번만 / 취소) | P0 | UI-30 |
+| CONN-13 | **키가 바뀐 호스트 → 강한 경고**, 기본은 연결 거부 | P0 | 중간자 공격 방지 |
+| CONN-14 | known_hosts 쓰기 (추가·교체). 쓰기 실패 시 `globalState`에 대신 저장 | P0 | 원본: `ssh/services/sshKnownHosts.service.ts` (Tabby는 자체 설정에 저장) |
+| CONN-15 | `verifyHostKeys: false`면 확인 생략 (경고 로그) | P1 | |
+
+### 2.3 인증 (Tabby의 순서 그대로)
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| CONN-16 | 인증 방법 목록 구성: none → agent(지정 공개키) → agent(전체) → publickey → 저장된 비밀번호 → keyboard-interactive → 비밀번호 입력 → hostbased | P0 | ssh.ts init() |
+| CONN-17 | 서버가 알려주는 허용 방법과 교집합으로 다음 방법 선택, partial success(2단계 인증) 처리 | P0 | `ssh/session/authMethodSelection.ts` (그대로 이식) |
+| CONN-18 | ssh2 `authHandler` 콜백으로 위 흐름 구현 | P0 | |
+| CONN-19 | 사용자명 비어 있으면 입력창, `$USER` 같은 환경변수 사용자명 치환 | P0 | ssh.ts 463~482행 |
+| CONN-20 | 비밀번호 인증 + "기억하기" 선택 시 인증 성공 후 저장 | P0 | |
+| CONN-21 | 개인키 인증: 파일 읽기, `.pub` 파일을 잘못 넣은 경우 경고 후 건너뜀 | P0 | ssh.ts 225행 |
+| CONN-22 | 키 암호: 저장된 암호 먼저 시도 → 실패 시 입력창 → "기억하기" | P0 | ssh.ts loadPrivateKeyWithPassphraseMaybe |
+| CONN-23 | 키 형식: OpenSSH, PEM(RSA/EC), PPK(PuTTY) — ssh2 지원 범위 확인 | P1 | 검증 필요 V-03 |
+| CONN-24 | 개인키 자동 탐색 (`privateKeys`가 비었을 때 `~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`) | P1 | 원본: `AutoPrivateKeyLocator` |
+| CONN-25 | 개인키가 3개 이상일 때 서버가 끊으면 "시도 횟수 초과" 안내 | P1 | ssh.ts handleAuth |
+| CONN-26 | SSH 에이전트: Unix `SSH_AUTH_SOCK`, Windows OpenSSH 파이프, Pageant 자동 감지 | P1 | ssh.ts getAgentConnectionSpec |
+| CONN-27 | keyboard-interactive (OTP/2FA): 여러 프롬프트, 저장된 비밀번호 자동 입력, 프롬프트 0개 요청 처리 | P1 | ssh.ts 748행 |
+
+### 2.4 연결 관리
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| CONN-28 | ConnectionManager: 연결 풀, 재사용 키 = host:port:user:proxy:jump | P0 | `ssh/services/sshMultiplexer.service.ts` |
+| CONN-29 | 한 연결에서 터미널 여러 개 + SFTP 채널 공유, 참조 카운트(사용처가 0이면 연결 종료) | P0 | ssh.ts ref/unref |
+| CONN-30 | 연결 상태 이벤트 (connecting / connected / disconnected / error) → 트리·상태 표시줄 반영 | P0 | |
+| CONN-31 | 배너(MOTD) 표시 / 생략 (`skipBanner`) | P1 | |
+| CONN-32 | 연결 끊김 감지 및 사용처(터미널·SFTP·포워딩)에 전파 | P0 | |
+| CONN-33 | 재연결 (수동 명령 + `onSessionEnd: reconnect` 자동, 지수 백오프) | P1 | 원본 단축키 `restart-ssh-session` |
+| CONN-34 | 에이전트 포워딩 (`agentForward`) — 서버가 요청하지 않은 에이전트 채널은 거부 | P2 | ssh.ts 574행 |
+
+## 3. 터미널 (TERM)
+
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| TERM-01 | `SshPseudoterminal` 구현: open / close / handleInput / setDimensions | P0 | |
+| TERM-02 | `window.createTerminal({ name, pty, iconPath, color })` — 탭 이름·아이콘·색 | P0 | |
+| TERM-03 | 셸 채널 열기: PTY 요청(term, 실제 cols/rows) → shell | P0 | `ssh/session/shellChannel.ts` |
+| TERM-04 | 출력 UTF-8 스트리밍 디코딩 (`TextDecoder` stream 모드) — 한글이 청크 경계에서 깨지지 않게 | P0 | `term/middleware/utf8Splitter.ts` |
+| TERM-05 | 창 크기 변경 → `setWindow(rows, cols)` | P0 | |
+| TERM-06 | 연결 전에 열린 터미널: 입력 버퍼링, "Connecting…" 표시 | P0 | |
+| TERM-07 | 서비스 메시지(지문, 사용 중인 키, 경고)를 Tabby처럼 ` SSH ` 접두어로 터미널에 출력 | P0 | sshTab.component.ts |
+| TERM-08 | 연결 실패 시 터미널에 빨간 오류 + "다시 연결" 안내, 터미널은 열어 둠 | P0 | |
+| TERM-09 | 셸 종료(EOF / 채널 닫힘) 처리 — 둘 중 먼저 오는 쪽 | P0 | `ssh/session/shell.ts` |
+| TERM-10 | `onSessionEnd` 동작: auto / keep / close / reconnect | P1 | core `behaviorOnSessionEnd` |
+| TERM-11 | 명시적 종료 판단 (`exit` 입력, Ctrl+D)이면 재연결하지 않고 닫기 | P1 | sshTab isSessionExplicitlyTerminated |
+| TERM-12 | 터미널을 닫으면 셸 채널 닫기 + 연결 참조 해제 | P0 | |
+| TERM-13 | 시작 디렉터리 `remotePath` → 앞에 공백을 붙인 `cd -- '경로'` 전송 (따옴표 이스케이프) | P1 | shell.ts changeInitialDirectory |
+| TERM-14 | OSC 7 / OSC 1337 현재 디렉터리 추적 | P1 | `term/middleware/oscProcessing.ts` |
+| TERM-15 | `rememberCwd`: 마지막 디렉터리를 저장해 다음 접속 때 사용 | P2 | |
+| TERM-16 | 동적 제목: OSC 0/2 제목 → `onDidChangeName` (`dynamicTitle` 설정) | P1 | |
+| TERM-17 | 로그인 스크립트: expect/send, 정규식, optional, 이스케이프(`\n` `\e` 등) | P1 | `term/middleware/loginScriptProcessing.ts` |
+| TERM-18 | Backspace 변환 (backspace / ctrl-h / ctrl-? / delete) | P1 | `term/middleware/inputProcessing.ts` |
+| TERM-19 | 같은 호스트에 터미널 하나 더 열기 (연결 재사용) | P0 | 원본: Duplicate |
+| TERM-20 | 터미널 프로필 등록 (`registerTerminalProfileProvider`) → VS Code 터미널 + 메뉴에서 호스트 선택 | P1 | |
+| TERM-21 | 터미널 탭 우클릭 메뉴: 다시 연결 / 연결 끊기 / 원격 폴더 열기 / 현재 경로 복사 | P1 | `term/tabContextMenu.ts` |
+| TERM-22 | 현재 터미널의 원격 디렉터리를 탐색기에 열기 | P1 | 원본: `open-sftp` |
+| TERM-23 | 빠른 연결로 연 터미널을 프로필로 저장 | P2 | 원본: "Save as profile" |
+| TERM-24 | X11 포워딩 (`x11`) — 로컬 X 서버 연결, 실패 시 VcXsrv 등 안내 | P3 | `ssh/session/x11.ts` |
+| TERM-25 | sudo 비밀번호 자동 입력: `[sudo] password for` 감지 → 저장된 비밀번호 제안 (자동 전송 아님, 확인 후 전송) | P3 | `tabby-auto-sudo-password` |
+| TERM-26 | 창 다시 로드 후 열려 있던 SSH 터미널 목록 기억 → "다시 연결" 제안 | P2 | 원본: `recoverTabs`, `ssh/recoveryProvider.ts` (VS Code는 확장 터미널을 자동 복원하지 않음) |
+
+## 4. SFTP 파일 시스템 (SFTP)
+
+### 4.1 FileSystemProvider 핵심
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| SFTP-01 | `sftp` 스킴 등록 `registerFileSystemProvider('sftp', …, { isCaseSensitive: true })` | P0 | |
+| SFTP-02 | URI 규칙 확정: `sftp://{hostId}/절대경로` (authority에는 호스트 id, 사용자·비밀번호는 넣지 않음) | P0 | 비밀정보가 URI·최근 목록에 남지 않게 |
+| SFTP-03 | `stat` (파일 / 폴더 / 심볼릭 링크, 크기, mtime, 권한) | P0 | `ssh/session/sftp.ts` |
+| SFTP-04 | `readDirectory` | P0 | |
+| SFTP-05 | `readFile` | P0 | |
+| SFTP-06 | `writeFile` (create / overwrite 옵션 처리) | P0 | |
+| SFTP-07 | 안전한 저장: 임시 파일에 쓴 뒤 rename. 원래 권한(mode) 유지 | P0 | sftp.ts upload (`.tabby-upload`) |
+| SFTP-08 | `createDirectory` | P0 | |
+| SFTP-09 | `delete` (파일 / 폴더 재귀) | P0 | |
+| SFTP-10 | `rename` (overwrite 옵션) | P0 | |
+| SFTP-11 | `copy` (서버 안에서 복사 — SFTP에는 복사 명령이 없으므로 읽고 쓰기, 또는 `cp` 실행 옵션) | P1 | |
+| SFTP-12 | 심볼릭 링크: 대상 따라가기, 링크 표시 (`FileType.SymbolicLink`) | P1 | sftpPanel open() |
+| SFTP-13 | 오류 변환: SFTP 상태 코드 → `FileSystemError.FileNotFound` / `NoPermissions` / `FileExists` 등 | P0 | |
+| SFTP-14 | 쓰기 권한 없는 파일은 읽기 전용 표시 (`FilePermission.Readonly`) | P1 | |
+| SFTP-15 | 연결이 없을 때 접근하면 자동 연결 (인증창 포함) | P0 | 창 다시 로드 후 열려 있던 `sftp://` 탭 대응 |
+| SFTP-16 | 연결 끊김 → 재연결 후 작업 재시도 1회 | P1 | |
+
+### 4.2 동기화·성능
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| SFTP-17 | `stat` / `readDirectory` 짧은 캐시 (설정 가능) + 쓰기·삭제 시 캐시 무효화 | P1 | 탐색기 반응 속도 |
+| SFTP-18 | `watch` + `onDidChangeFile`: 열린 폴더·파일을 주기적으로 확인(polling)해 변경 알림 | P1 | 서버에 감시 프로그램을 설치하지 않으므로 polling 방식 |
+| SFTP-19 | 저장 충돌 감지: 연 이후 서버 파일 mtime이 바뀌었으면 경고 (덮어쓰기 / 비교 / 취소) | P1 | 다른 사람이 동시에 수정한 경우 |
+| SFTP-20 | 큰 파일 처리: 설정한 크기 이상이면 열기 전 확인 (readFile은 파일 전체를 메모리에 올림) | P1 | |
+| SFTP-21 | 바이너리 파일 열기 시 VS Code 기본 동작 유지 (이미지 미리보기 등) | P2 | |
+| SFTP-22 | SFTP 채널 병렬 요청 수 제한 (동시 요청 과다로 서버가 끊는 것 방지) | P1 | |
+
+### 4.3 탐색기 연동·명령
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| SFTP-23 | 명령 "원격 폴더 열기": 경로 입력(기본값 `remotePath` 또는 홈) → 작업 영역 폴더로 추가 | P0 | `workspace.updateWorkspaceFolders` |
+| SFTP-24 | 명령 "원격 파일 열기": 경로 입력 또는 QuickPick 탐색으로 파일 하나만 에디터에 열기 | P0 | |
+| SFTP-25 | 원격 경로 탐색 QuickPick (폴더 이동, 상위로, 필터 입력) | P1 | 원본 SFTP 패널의 경로 이동·필터 |
+| SFTP-26 | 업로드: 탐색기로 OS 파일 끌어 놓기 (FileSystemProvider가 처리) | P1 | 동작 확인 필요 V-06 |
+| SFTP-27 | 다운로드: 우클릭 → "내 PC로 다운로드" (파일 / 폴더 재귀, 진행률 표시) | P1 | sftpPanel downloadFolder |
+| SFTP-28 | 업로드 명령: 우클릭 → "파일/폴더 업로드" (`showOpenDialog`, 폴더 재귀, 진행률) | P1 | sftpPanel uploadFolder |
+| SFTP-29 | 권한 변경 (chmod): 우클릭 → 8진수 입력 | P1 | `ssh/sftpContextMenu.ts` |
+| SFTP-30 | 원격 경로 복사 | P1 | `electron/sftpContextMenu.ts` |
+| SFTP-31 | "이 폴더에서 터미널 열기" → 해당 경로로 cd한 SSH 터미널 | P1 | |
+| SFTP-32 | 탭 제목에 호스트 이름 표시 (`ResourceLabelFormatter`: `sftp://id/path` → `이름: /path`) | P1 | |
+| SFTP-33 | 원격 텍스트 검색 명령: 서버의 `grep -rn` 실행 → 결과 QuickPick → 파일 열기 | P2 | VS Code 검색(Ctrl+Shift+F)은 원격 파일마다 SFTP로 받아야 해서 느림. 검색 API(TextSearchProvider)는 공개되지 않은 API |
+| SFTP-34 | 파일 이름 검색 명령: 서버의 `find` 실행 | P2 | |
+| SFTP-35 | SFTP 하위 시스템이 없는 서버 대체 경로 (`cat` / `base64` 명령으로 읽기·쓰기) | P3 | Dropbear 등 임베디드 장비 |
+
+## 5. 포트 포워딩 (FWD)
+
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| FWD-01 | Local 포워딩: 내 PC에서 대기 → `forwardOut` | P1 | `ssh/session/forwards.ts` |
+| FWD-02 | Remote 포워딩: `forwardIn` + `tcp connection` 이벤트 → 내 PC 대상에 연결 | P1 | ssh.ts 514행 |
+| FWD-03 | Remote 포워딩에서 등록하지 않은 포트로 들어온 연결 거부 | P1 | |
+| FWD-04 | Dynamic 포워딩 (내 PC에 SOCKS5 서버) | P2 | `@luminati-io/socksv5` 대신 다른 SOCKS 서버 패키지 검토 |
+| FWD-05 | 소켓과 채널 양방향 연결 + EOF·close·error 정리 | P1 | ssh.ts setupSocketChannelEvents (그대로 이식) |
+| FWD-06 | 프로필에 등록된 포워딩을 접속 시 자동 시작, 실패하면 알림 | P1 | |
+| FWD-07 | 실행 중 포워딩 추가 / 중지 (프로필에 저장할지 선택) | P1 | `sshPortForwardingModal.component.ts` |
+| FWD-08 | 포워딩만 하는 연결 (터미널 없이) | P1 | |
+| FWD-09 | 포트 사용 중 오류 → "다른 포트 사용" 제안 | P2 | |
+| FWD-10 | 트리 뷰에 포워딩 목록·상태 표시 (대기 중 / 활성 연결 수 / 오류) | P1 | |
+| FWD-11 | Local 포워딩 우클릭 → "브라우저에서 열기" (`env.openExternal`) | P2 | |
+| FWD-12 | 바인드 주소 기본 `127.0.0.1` (외부 노출 방지), `0.0.0.0` 선택 시 경고 | P1 | SEC 연관 |
+| FWD-13 | 연결 종료 시 모든 대기 소켓 정리 | P1 | ssh.ts willDestroy |
+
+## 6. UI (UI)
+
+### 6.1 사이드바 (Activity Bar + TreeView)
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| UI-01 | Activity Bar 전용 아이콘 + 뷰 컨테이너 | P0 | |
+| UI-02 | "호스트" 트리: 그룹 → 호스트 (내 호스트 / `~/.ssh/config` 구역 분리) | P0 | |
+| UI-03 | 호스트 항목 표시: 이름, 설명(`user@host:port`), 아이콘·색, 연결 상태 아이콘 | P0 | 원본 getDescription, getSuggestedName |
+| UI-04 | 연결된 호스트 아래 하위 노드: 열린 터미널, 열린 원격 폴더, 포워딩 | P1 | |
+| UI-05 | 호스트 비어 있을 때 환영 화면 (`viewsWelcome`): 호스트 추가 / ssh config 가져오기 버튼 | P0 | |
+| UI-06 | 트리 제목 버튼: 호스트 추가, 빠른 연결, 새로고침, 설정 열기 | P0 | |
+| UI-07 | 호스트 우클릭 메뉴: 터미널 열기 / 원격 폴더 열기 / 원격 파일 열기 / 편집 / 복제 / 삭제 / 비밀번호 설정 / 비밀번호 삭제 / 연결 끊기 / 포워딩 추가 | P0 | 나머지 항목은 기능별 우선순위를 따름 |
+| UI-08 | 호스트 더블클릭(또는 인라인 버튼) 기본 동작 = 터미널 열기 (설정으로 변경 가능) | P0 | |
+| UI-09 | 트리 필터 / 검색 | P2 | |
+| UI-10 | 트리에서 끌어서 그룹 이동 (`TreeDragAndDropController`) | P3 | |
+
+### 6.2 명령 팔레트·빠른 연결
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| UI-11 | `SSH: Connect…` QuickPick: 최근 접속 → 전체 호스트 → 입력값으로 빠른 연결 | P0 | core 최근 프로필 |
+| UI-12 | 빠른 연결 문자열 파싱 `user@host:port`, `[ipv6]:port`, 사용자명에 `@` 포함 | P0 | `profiles.ts` quickConnect (그대로 이식) |
+| UI-13 | 최근 접속 목록 `globalState` 저장 | P1 | 원본은 localStorage |
+| UI-14 | 전체 명령 등록 (6.6 명령 목록) | P0 | |
+
+### 6.3 호스트 편집
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| UI-15 | 호스트 추가 입력 단계: 이름 → 호스트 → 포트 → 사용자 → 인증 방식 → (키 선택 / 비밀번호 저장) | P0 | `createQuickPick` / `createInputBox` 다단계 |
+| UI-16 | 호스트 편집: 수정할 항목 선택 QuickPick → 해당 입력창 | P1 | |
+| UI-17 | "settings.json에서 편집" — 해당 호스트 위치로 이동 | P0 | |
+| UI-18 | 개인키 선택: `showOpenDialog` (기본 폴더 `~/.ssh`) | P0 | |
+| UI-19 | 점프호스트 선택 QuickPick (자기 자신과 순환 참조 제외) | P1 | |
+| UI-20 | Webview 편집기: Tabby 탭 구성 재현 (일반 / 포트 / 고급 / 알고리즘 / 로그인 스크립트 / 입력) | P2 | `sshProfileSettings.component.pug` |
+| UI-21 | Webview 편집기 VS Code 테마 색 적용, 키보드 접근성 | P2 | |
+
+### 6.4 인증·확인 입력창
+| ID | 작업 | 우선 | 출처 / 비고 |
+|---|---|---|---|
+| UI-22 | 사용자명 입력창 | P0 | PromptModal |
+| UI-23 | 비밀번호 입력창 (password 모드) + "기억하기" 토글 버튼 | P0 | PromptModal showRememberCheckbox |
+| UI-24 | 키 암호 입력창 + "기억하기" | P0 | |
+| UI-25 | keyboard-interactive 입력창: 프롬프트별, `echo=false`면 password 모드, 이전 / 다음 | P1 | `keyboardInteractiveAuthPanel.component.ts` |
+| UI-26 | 인증 입력창이 `ignoreFocusOut: true`로 떠 있게 (다른 곳 클릭해도 닫히지 않음) | P0 | |
+| UI-27 | 입력 취소 시 다음 인증 방법으로 넘어가거나 연결 중단 (원본 동작과 동일하게) | P0 | |
+| UI-28 | 여러 연결이 동시에 입력창을 요청할 때 순서대로 표시 (큐) | P1 | 점프호스트 + 대상 동시 인증 |
+| UI-29 | 입력창 제목에 어떤 호스트인지 표시 | P0 | |
+| UI-30 | 호스트키 확인 모달: 지문, 알고리즘, 처음 / 변경됨 구분 | P0 | `hostKeyPromptModal.component.ts` |
+
+### 6.5 상태·알림
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| UI-31 | 연결 중 진행 표시 (`withProgress`, 취소 가능) | P0 | 원본: 스피너 |
+| UI-32 | 오류 알림 + "로그 보기" / "다시 시도" 버튼 | P0 | |
+| UI-33 | 상태 표시줄: 연결된 호스트 수, 클릭 시 연결 목록 | P2 | |
+| UI-34 | SFTP 전송 진행률 (다운로드 / 업로드, 취소) | P1 | 원본: FileTransfer |
+| UI-35 | 연결이 끊긴 원격 폴더가 열려 있을 때 안내 + 재연결 버튼 | P1 | |
+| UI-36 | 원격 폴더가 열린 상태에서 연결 끊기 시 확인 | P2 | |
+
+### 6.6 명령 목록·단축키·메뉴
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| UI-37 | 명령 등록 (아래 표) | P0 | |
+| UI-38 | `contributes.keybindings` 기본 단축키는 최소한만 (`connect`만), `args`로 특정 호스트 연결 지원 | P1 | 원본: profile-selectors |
+| UI-39 | `menus` 등록: `view/title`, `view/item/context`, `explorer/context` (`resourceScheme == sftp`), `terminal/title/context`, `commandPalette` 숨김 조건 | P0 | |
+
+**명령 목록 (초안)**
+
+| 명령 id | 이름 | 우선 |
+|---|---|---|
+| `dari.connect` | SSH: 연결… (터미널 열기) | P0 |
+| `dari.addHost` | SSH: 호스트 추가 | P0 |
+| `dari.editHost` | SSH: 호스트 편집 | P1 |
+| `dari.editHostJson` | SSH: settings.json에서 편집 | P0 |
+| `dari.duplicateHost` | SSH: 호스트 복제 | P1 |
+| `dari.deleteHost` | SSH: 호스트 삭제 | P0 |
+| `dari.openRemoteFolder` | SSH: 원격 폴더 열기 | P0 |
+| `dari.openRemoteFile` | SSH: 원격 파일 열기 | P0 |
+| `dari.newTerminal` | SSH: 같은 호스트에 터미널 추가 | P0 |
+| `dari.disconnect` | SSH: 연결 끊기 | P0 |
+| `dari.disconnectAll` | SSH: 모든 연결 끊기 | P1 |
+| `dari.reconnect` | SSH: 다시 연결 | P1 |
+| `dari.setPassword` / `dari.forgetPassword` | SSH: 비밀번호 저장 / 삭제 | P1 |
+| `dari.forgetAllSecrets` | SSH: 저장된 모든 비밀번호·키 암호 삭제 | P1 |
+| `dari.addForward` / `dari.stopForward` | SSH: 포트 포워딩 추가 / 중지 | P1 |
+| `dari.importSshConfig` | SSH: ~/.ssh/config 가져오기 | P1 |
+| `dari.importTabby` | SSH: Tabby에서 가져오기 | P2 |
+| `dari.download` / `dari.upload` | SFTP: 다운로드 / 업로드 | P1 |
+| `dari.chmod` | SFTP: 권한 변경 | P1 |
+| `dari.copyRemotePath` | SFTP: 원격 경로 복사 | P1 |
+| `dari.openTerminalHere` | SFTP: 여기서 터미널 열기 | P1 |
+| `dari.revealCwd` | SSH: 현재 터미널 경로를 탐색기에 열기 | P1 |
+| `dari.searchRemote` | SFTP: 서버에서 텍스트 검색 | P2 |
+| `dari.showLog` | SSH: 로그 보기 | P0 |
+| `dari.refresh` | SSH: 호스트 목록 새로고침 | P0 |
+
+## 7. 보안 (SEC)
+
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| SEC-01 | 호스트·에이전트·proxyCommand 관련 설정은 `scope: "application"` — 작업 영역 설정에서 읽지 않음 | P0 | 악성 저장소의 명령 실행 방지 |
+| SEC-02 | 비밀번호·키 암호는 SecretStorage에만. settings.json에 `password` 필드가 있으면 경고 후 SecretStorage로 옮기기 제안 | P0 | Tabby는 평문 `password` 필드를 허용했음 |
+| SEC-03 | 로그·오류 메시지에서 비밀번호·키 암호·키 내용 마스킹 | P0 | |
+| SEC-04 | URI·최근 목록·창 제목에 비밀정보 넣지 않음 | P0 | SFTP-02 |
+| SEC-05 | 호스트키 변경 시 기본 거부 (CONN-13) | P0 | |
+| SEC-06 | 신뢰하지 않는 작업 영역 동작 (`capabilities.untrustedWorkspaces`) 정의 | P0 | |
+| SEC-07 | 원격 경로 명령 생성 시(`cd`, `grep`, `find`, `cp`) 셸 이스케이프 | P0 | shell.ts의 `'\\''` 처리 방식 |
+| SEC-08 | ProxyCommand 실행 전 처음 한 번 확인 (실행될 명령 표시) | P1 | |
+| SEC-09 | 포워딩 바인드 주소 기본 127.0.0.1 (FWD-12) | P1 | |
+| SEC-10 | 에이전트 포워딩은 프로필에서 명시적으로 켠 경우만, 요청하지 않은 에이전트 채널 거부 | P1 | |
+| SEC-11 | 키 파일 내용을 메모리에 오래 두지 않기 (인증 후 참조 해제) | P2 | |
+| SEC-12 | 의존성 취약점 점검 (`npm audit`, CI) | P1 | |
+
+## 8. 다국어·문서 (DOC)
+
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| DOC-01 | `package.nls.json` (영어) / `package.nls.ko.json` (한국어) — 명령·설정 설명 | P1 | |
+| DOC-02 | 코드 메시지 `vscode.l10n.t()` + `l10n/bundle.l10n.ko.json` | P1 | |
+| DOC-03 | README: 기능, 서버 설치 불필요 설명, 빠른 시작, 스크린샷 | P0 | |
+| DOC-04 | 설정 예시 (`settings.json` 호스트 예시, 점프호스트, 포워딩) | P0 | |
+| DOC-05 | 제한 사항 문서 (Git 탭 미동작, 언어 기능 제한, 검색 속도, SFTP 없는 서버) | P0 | |
+| DOC-06 | 셸 현재 디렉터리 보고(OSC 7) 설정 방법 안내 (bash/zsh/fish) | P1 | Tabby 위키 대응 |
+| DOC-07 | CHANGELOG | P1 | |
+| DOC-08 | Tabby에서 옮겨오는 방법 | P2 | |
+| DOC-09 | 기여·개발 가이드 (빌드, 테스트 서버 실행) | P2 | |
+
+## 9. 테스트 (TEST)
+
+### 9.1 단위 테스트
+| ID | 대상 | 우선 |
+|---|---|---|
+| TEST-01 | 빠른 연결 문자열 파싱 (IPv6, `@` 포함 사용자명, 포트 생략) | P0 |
+| TEST-02 | 인증 방법 선택 / partial success (`authMethodSelection`) | P0 |
+| TEST-03 | 프로필 기본값 병합, 경로 치환(`~` `%h` `%r`) | P0 |
+| TEST-04 | `~/.ssh/config` 파싱 (Include, 와일드카드, 포워딩, ProxyJump) | P1 |
+| TEST-05 | known_hosts 파싱·해시 매칭·쓰기 | P0 |
+| TEST-06 | 로그인 스크립트 처리 | P1 |
+| TEST-07 | Backspace 변환, UTF-8 경계 분할 디코딩 (한글·이모지) | P0 |
+| TEST-08 | 셸 이스케이프 (따옴표·공백·특수문자 경로) | P0 |
+| TEST-09 | SFTP 오류 코드 → FileSystemError 변환 | P1 |
+| TEST-10 | Tabby config.yaml 변환 | P2 |
+
+### 9.2 통합 테스트 (Docker OpenSSH 서버)
+| ID | 시나리오 | 우선 |
+|---|---|---|
+| TEST-11 | 테스트용 SSH 서버 컨테이너 구성 (비밀번호 / 키 / 암호 걸린 키 / keyboard-interactive / 2단계 인증 계정) | P0 |
+| TEST-12 | 인증 방식별 접속 성공·실패 | P0 |
+| TEST-13 | 점프호스트 (컨테이너 2개, 다단 점프) | P1 |
+| TEST-14 | SFTP 읽기·쓰기·이름 변경·삭제·권한 유지·심볼릭 링크 | P1 |
+| TEST-15 | 포워딩 Local / Remote / Dynamic | P1 |
+| TEST-16 | 연결 끊김·재연결 (컨테이너 재시작) | P1 |
+
+### 9.3 E2E·수동
+| ID | 작업 | 우선 |
+|---|---|---|
+| TEST-17 | `@vscode/test-electron` E2E: 확장 활성화, 명령 등록, sftp:// 파일 열기·저장 | P1 |
+| TEST-18 | 수동 테스트 체크리스트 (Windows / macOS / Linux, OpenSSH 버전, Pageant, 한글 파일명, 큰 파일) | P1 |
+
+## 10. 빌드·패키징·배포 (PKG)
+
+| ID | 작업 | 우선 | 비고 |
+|---|---|---|---|
+| PKG-01 | `npm run build` / `watch` / `package` 스크립트 | P0 | |
+| PKG-02 | `.vscodeignore` (소스·테스트 제외, 번들만 포함) | P0 | |
+| PKG-03 | `vsce package`로 단일 VSIX (전 플랫폼 공통) | P0 | ssh2 순수 JS라 가능 |
+| PKG-04 | VSIX 크기·활성화 시간 점검 | P1 | |
+| PKG-05 | GitHub Actions: lint → 단위 테스트 → 통합 테스트(Docker) → VSIX 빌드 | P1 | |
+| PKG-06 | 버전 규칙 (SemVer), 태그 시 자동 릴리스 | P2 | |
+| PKG-07 | Marketplace publisher 생성·게시 | P2 | 게시 여부는 사용자 결정 |
+| PKG-08 | Open VSX 게시 (VSCodium·Cursor 등 호환 에디터) | P3 | |
+| PKG-09 | 사내 배포만 할 경우: VSIX 직접 설치 안내 | P1 | |
+| PKG-10 | 라이선스 결정 + Tabby MIT 고지 포함 | P1 | BASE-11 |
+| PKG-11 | 원격 측정(telemetry) 없음 명시 | P1 | |
+| PKG-12 | 웹 VS Code 미지원 명시 (`browser` 진입점 없음) | P1 | |
+
+---
+
+## 11. 제외 목록 — 옮기지 않는 Tabby 기능
+
+빠뜨린 것이 아니라 **일부러 제외한 항목**입니다.
+
+| Tabby 기능 | 출처 | 제외 이유 |
+|---|---|---|
+| 창·탭 모양 (dock, frame, opacity, vibrancy, 탭 위치, 사용자 CSS) | core configDefaults | VS Code가 담당 |
+| 터미널 모양 (폰트, 커서, 색 테마, 스크롤백, 붙여넣기 경고 등) | `term/config.ts` | VS Code `terminal.integrated.*` 사용 |
+| 프로필별 터미널 색 테마 | `terminalColorScheme` | VS Code가 터미널별 색 테마를 지원하지 않음 → 탭 아이콘·색으로 대체 |
+| xterm 프론트엔드, WebGL, 리거처, 이미지(sixel) | `term/frontends/` | VS Code 터미널 내장 |
+| 화면 분할 (split pane), 창 레이아웃 저장 | core tabContextMenu | VS Code 터미널 분할 기능 사용 |
+| 탭 이름 변경, 고정, 색 지정 | core tabContextMenu | VS Code 터미널 탭 기능 사용 |
+| Vault (마스터 암호 암호화 저장소) | core `vault.service.ts` | SecretStorage(OS 키체인)로 대체 |
+| WinSCP 연동 | `ssh/services/ssh.service.ts` | VS Code 탐색기가 SFTP 역할 |
+| SFTP 패널 UI, 삭제·새 폴더 모달 | `ssh/components/sftp*` | VS Code 탐색기 기본 기능 |
+| 로컬로 받아 편집 후 변경 감지해서 다시 올리기 | `electron/sftpContextMenu.ts` | FileSystemProvider가 에디터에서 직접 편집하므로 불필요 |
+| 닫기 경고 (`warnOnClose`) | ssh config | VS Code API로 터미널 닫기를 취소할 수 없음 |
+| 자동 업데이트, 사용 통계, 시작 화면, 트레이, 전역 단축키 | core | Marketplace·VS Code가 담당 |
+| 플러그인 매니저 | `tabby-plugin-manager` | 해당 없음 |
+| 로컬 셸, 시리얼, 텔넷 | `tabby-local`, `tabby-serial`, `tabby-telnet` | 범위 밖 (SSH 전용) |
+| 링크 감지 | `tabby-linkifier` | VS Code 터미널 내장 |
+| 웹 버전 | `tabby-web` | 브라우저에서는 TCP 연결 불가 |
+
+### 보류 (P3, 요청 시 검토)
+
+| Tabby 기능 | 출처 | 보류 이유 |
+|---|---|---|
+| ZModem 파일 전송 (`rz`/`sz`) | `term/features/zmodem.ts` | SFTP로 대체 가능. 필요하면 Pseudoterminal 입출력에 끼워 넣는 방식으로 가능 |
+| 여러 터미널에 동시 입력 (broadcast) | `term/services/multifocus.service.ts` | VS Code에 없는 기능. "여러 호스트에 명령 보내기" 명령으로 대체 가능 |
+| 스트림 처리 (hex 출력, readline 입력 모드, 줄바꿈 변환) | `term/middleware/streamProcessing.ts` | 주로 시리얼용 |
+| 활동 / 완료 알림 | core tabContextMenu | 필요 시 출력 감지로 구현 가능 |
+| 디버그 상태 저장·불러오기 | `term/features/debug.ts` | 개발용 |
+
+## 12. 검증 필요 항목 (개발 초기에 확인)
+
+| ID | 확인할 것 | 영향 받는 항목 |
+|---|---|---|
+| V-01 | ssh2가 지원하는 알고리즘 목록 vs Tabby 기본 목록 (`mlkem768x25519-sha256`, `kex-strict-*` 등) | CONN-09 |
+| V-02 | ssh2의 Windows OpenSSH 에이전트(named pipe)·Pageant 지원 방식 | CONN-26 |
+| V-03 | ssh2 개인키 형식 지원 (PPK v3, 암호 걸린 OpenSSH ed25519) | CONN-23 |
+| V-04 | Pseudoterminal에서 연결 전 입력·초기 크기 전달 시점 | TERM-05, TERM-06 |
+| V-05 | `engines.vscode` 최소 버전에서 필요한 API(QuickInputButton 토글, `onDidChangeName` 등) 사용 가능 여부 | BASE-02 |
+| V-06 | 탐색기 끌어 놓기 업로드가 FileSystemProvider만으로 동작하는지 | SFTP-26 |
+| V-07 | 큰 파일(수백 MB) readFile 메모리·속도 한계 | SFTP-20 |
+| V-08 | 창 다시 로드 후 `sftp://` 탭 복원 시 활성화 순서·인증창 동작 | SFTP-15, BASE-06 |
+| V-09 | 언어 확장(Python, TS 등)이 `sftp://` 문서에서 어디까지 동작하는지 | DOC-05 |
+| V-10 | Dynamic 포워딩용 SOCKS 서버 패키지 선택 (`@luminati-io/socksv5` 유지 여부) | FWD-04 |
+
+---
+
+## 부록: MVP(P0) 완료 기준
+
+1. 사이드바에서 호스트를 추가하고 (입력 단계 또는 settings.json), `~/.ssh/config` 호스트도 목록에 보인다.
+2. 비밀번호·개인키(암호 포함)로 접속하고, 비밀번호·키 암호를 저장하면 다음 접속 때 다시 묻지 않는다.
+3. 처음 접속하는 서버는 호스트키를 확인받고, 키가 바뀐 서버는 접속을 막는다.
+4. VS Code 터미널에서 원격 셸이 동작한다 (한글 정상 출력, 창 크기 변경 반영, 같은 연결로 터미널 추가).
+5. "원격 폴더 열기"로 탐색기에 서버 폴더가 보이고, 파일을 VS Code 에디터로 열어 수정·저장할 수 있다 (권한 유지, 안전한 저장).
+6. 서버에는 아무것도 설치하지 않는다.
+
+---
+
+## 부록: MVP(0.1.0) 진행 현황 — 2026-11-14
+
+코드: `vscode-ssh-tool/` · 패키지: `vscode-ssh-tool-0.1.0.vsix`
+
+**완료한 P0:** BASE-02~09, DATA-01~03·05~07·10·11·13·18~20·22, CONN-01·07·08·10~14·16~22·28~30·32, TERM-01~09·12·19, SFTP-01~10·13·15·23·24, UI-01~08·11·12·14·15·17·18·22~24·26·27·29~31·37·39, SEC-01~07, DOC-03~05, TEST-01~03·05·07·08·11·12, PKG-01~03
+
+**P0 이외에 함께 넣은 것:** CONN-15·24·25·26·27(에이전트·OTP·2단계 인증), DATA-08 일부·09·21, TERM-10·11·13 일부(종료 후 Enter로 다시 연결, `exit` 시 자동 닫기, 시작 경로 `cd`), SFTP-12·16, UI-25·28, TEST-04·17, BASE-11, PKG-10·11
+
+**남은 P0:**
+- BASE-01 확장 이름·접두어 확정 (현재 임시 `sshTool`, publisher `idevel`)
+- UI-32 오류 알림의 "다시 시도" 버튼 (현재 "로그 보기"만)
+
+**테스트:** 단위 45 + 통합 25 (내장 ssh2 SSH/SFTP 서버) + E2E 6 (설치된 VS Code 1.146에서 실행, 개발·배포 빌드 모두 통과)
+
+**자동 테스트로 확인하지 못한 것 (수동 확인 필요):**
+- 실제 OpenSSH 서버와의 접속 (테스트 서버는 ssh2 구현)
+- 입력창·호스트 키 확인 창 등 사람이 조작하는 화면 (E2E는 키 인증 + 호스트 키 확인 끔으로 우회)
+- 사이드바 트리 표시, `~/.ssh/config` 호스트 표시
+- Windows OpenSSH 에이전트 / Pageant
+
+## 부록: 0.2.0 진행 현황 — 2026-11-14
+
+**완료:** UI-32(다시 시도, 남은 P0), CONN-02·03·04, FWD-01~13 (FWD-09 제외), SFTP-18·20·27~31, TERM-14·16·17·18·20~22, UI-13·16·19·38, DATA-24, SEC-08·09
+
+**남은 P0:** BASE-01 확장 이름·접두어 확정 (현재 임시 `sshTool`)
+
+**남은 P1 (다음 후보):** CONN-05·06 SOCKS/HTTP 프록시 경유, CONN-33 자동 재연결, CONN-34 에이전트 포워딩(SEC-10 포함), DATA-23 `Include`, SFTP-11 서버 안 복사, SFTP-17 캐시, SFTP-19 저장 충돌(VS Code 기본 동작 확인 필요), SFTP-22 동시 요청 제한, TERM-10 세션 종료 동작 설정, UI-20 Webview 편집기, DOC-01·02 영어/한국어 분리, PKG-05 CI
+
+**테스트:** 단위 65 + 통합 42 (점프 호스트·ProxyCommand·포워딩 포함) + E2E 9 (VS Code 1.146, 배포 빌드)
+
+**자동 테스트로 확인하지 못한 것:** 실제 OpenSSH 서버·bastion, 포워딩 추가·호스트 편집 입력 화면, 다운로드/업로드/chmod 대화 상자, 터미널 `+` 메뉴의 SSH 항목, 큰 파일 확인 창
+
+## 부록: 0.3.0 진행 현황 — 2026-11-14
+
+**완료:** CONN-05·06 (SOCKS5/HTTP 프록시), CONN-33 + TERM-10 (세션 종료 동작·자동 재연결), CONN-34 + SEC-10 (에이전트 포워딩), DATA-23 (`Include`), SFTP-22 (동시 요청 16개 제한), SFTP-19 (저장 충돌 — VS Code 기본 동작으로 충족, E2E 확인)
+
+**확인한 사실:** SFTP-11 서버 안 복사는 VS Code가 읽기+쓰기로 대신 처리 (별도 구현 불필요). 프록시 소켓은 핸드셰이크 뒤 `pause()` 해서 넘겨야 SSH 배너가 유실되지 않음 (통합 테스트에서 발견).
+
+**남은 P0:** BASE-01 확장 이름·접두어 확정
+
+**남은 P1:** SFTP-17 stat 캐시, UI-20 Webview 호스트 편집기(P2), DOC-01·02 영어/한국어 분리, PKG-05 CI (git 저장소 필요), TERM-24 X11, TERM-25 sudo 자동 입력, SFTP-33·34 서버 검색
+
+**테스트:** 단위 + 통합 133 · Docker 6 시나리오 (점프 호스트 5 + OpenSSH SOCKS5) · E2E 11
+
+**수동 확인 목록:** [manual-test-checklist.md](manual-test-checklist.md)
+
+## 부록: 0.4.0 진행 현황 — 2026-11-14
+
+**완료:** BASE-01 (이름 **Dari SSH**, 확장 id `idevel.dari-ssh`, 설정 접두어 `dari.`, 이전 `sshTool.*` 사용자 설정 자동 이전), PKG-05 (GitHub Actions CI: lint·typecheck·단위·통합 테스트, Ubuntu + Windows), 커밋 규칙 (Conventional Commits, [CONTRIBUTING.md](../CONTRIBUTING.md))
+
+**남은 P0:** 없음
+
+**남은 P1:** SFTP-17 stat 캐시, UI-20 Webview 호스트 편집기(P2), DOC-01·02 영어/한국어 분리, TERM-24 X11, TERM-25 sudo 자동 입력, SFTP-33·34 서버 검색
