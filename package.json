@@ -790,6 +790,83 @@
                   }
                 }
               },
+              "algorithms": {
+                "type": "object",
+                "additionalProperties": false,
+                "markdownDescription": "%config.hosts.items.algorithms.description%",
+                "properties": {
+                  "kex": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ],
+                    "markdownDescription": "%config.hosts.items.algorithms.kex.description%"
+                  },
+                  "serverHostKey": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ],
+                    "markdownDescription": "%config.hosts.items.algorithms.serverHostKey.description%"
+                  },
+                  "cipher": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ],
+                    "markdownDescription": "%config.hosts.items.algorithms.cipher.description%"
+                  },
+                  "hmac": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ],
+                    "markdownDescription": "%config.hosts.items.algorithms.hmac.description%"
+                  },
+                  "compress": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ],
+                    "markdownDescription": "%config.hosts.items.algorithms.compress.description%"
+                  }
+                }
+              },
               "agentForward": {
                 "type": "boolean",
                 "default": false,
@@ -924,6 +1001,83 @@
             "x11": {
               "type": "boolean",
               "markdownDescription": "%config.hosts.items.x11.description%"
+            },
+            "algorithms": {
+              "type": "object",
+              "additionalProperties": false,
+              "markdownDescription": "%config.hosts.items.algorithms.description%",
+              "properties": {
+                "kex": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "markdownDescription": "%config.hosts.items.algorithms.kex.description%"
+                },
+                "serverHostKey": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "markdownDescription": "%config.hosts.items.algorithms.serverHostKey.description%"
+                },
+                "cipher": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "markdownDescription": "%config.hosts.items.algorithms.cipher.description%"
+                },
+                "hmac": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "markdownDescription": "%config.hosts.items.algorithms.hmac.description%"
+                },
+                "compress": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "markdownDescription": "%config.hosts.items.algorithms.compress.description%"
+                }
+              }
             },
             "icon": {
               "type": "string",

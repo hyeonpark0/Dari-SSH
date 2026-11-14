@@ -6,6 +6,7 @@ import { ForwardSpec, parseForwardSetting } from '../forward/spec'
 import { t } from '../core/l10n'
 import { LoginScript, parseLoginScripts } from '../terminal/loginScripts'
 import { parseProxySetting, ProxySpec } from '../ssh/proxy'
+import { AlgorithmSettings, parseAlgorithmSetting } from '../ssh/algorithms'
 
 export type AuthMode = 'auto' | 'password' | 'publicKey' | 'agent' | 'keyboardInteractive'
 
@@ -58,6 +59,8 @@ export interface HostProfile {
     proxyCommand?: string
     /** SOCKS5 / HTTP CONNECT proxy to reach the server through (CONN-05/06) */
     proxy?: ProxySpec
+    /** CONN-09: algorithm lists in OpenSSH syntax (+append, -remove, ^first) */
+    algorithms?: AlgorithmSettings
     /** Forward the local SSH agent to the server (CONN-34) */
     agentForward: boolean
     onSessionEnd: SessionEndMode
@@ -163,6 +166,10 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
     if (typeof proxy === 'string') {
         errors.push(proxy)
     }
+    const algorithms = parseAlgorithmSetting(r.algorithms)
+    if (typeof algorithms === 'string') {
+        errors.push(t('Invalid {0} value (lists of algorithm names)', algorithms))
+    }
     const forwards: ForwardSpec[] = []
     if (Array.isArray(r.forwards)) {
         for (const f of r.forwards) {
@@ -213,6 +220,7 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
         jumpHosts,
         proxyCommand: str(r.proxyCommand),
         proxy: typeof proxy === 'object' ? proxy : undefined,
+        algorithms: typeof algorithms === 'string' ? undefined : algorithms,
         agentForward: r.agentForward === true,
         onSessionEnd,
         forwards,
@@ -271,7 +279,7 @@ export function resolveUsername (user: string | undefined, env: NodeJS.ProcessEn
 /** DATA-04: fields `dari.hostDefaults` may provide for every host in `dari.hosts`. */
 export const HOST_DEFAULT_KEYS = [
     'user', 'port', 'auth', 'privateKeys', 'keepaliveInterval', 'keepaliveCountMax', 'readyTimeout', 'term',
-    'skipBanner', 'reuseConnection', 'agentForward', 'onSessionEnd', 'backspace', 'dynamicTitle', 'rememberCwd', 'x11', 'icon', 'color',
+    'skipBanner', 'reuseConnection', 'agentForward', 'onSessionEnd', 'backspace', 'dynamicTitle', 'rememberCwd', 'x11', 'algorithms', 'icon', 'color',
 ] as const
 
 function isRecord (v: unknown): v is Record<string, unknown> {

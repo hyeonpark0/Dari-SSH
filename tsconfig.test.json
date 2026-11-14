@@ -4,5 +4,5 @@
     "types": ["node", "vscode"],
     "outDir": "out"
   },
-  "include": ["test/**/*.ts"]
+  "include": ["test/**/*.ts", "src/types/**/*.d.ts"]
 }
