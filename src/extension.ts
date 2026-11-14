@@ -17,6 +17,7 @@ import { registerTerminalProfile, trackActiveTerminal } from './ui/terminalComma
 import { createConnectionStatus } from './ui/statusBar'
 import { watchLostConnections } from './ui/connectionLost'
 import { setupTerminalSessions } from './ui/terminalSession'
+import { HostDragAndDrop } from './ui/hostMove'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
@@ -101,7 +102,6 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     await store.reload()
 
     const tree = new HostTreeProvider(store, connections)
-    context.subscriptions.push(tree, vscode.window.createTreeView('dari.hosts', { treeDataProvider: tree, showCollapseAll: true }))
 
     const holds = new ConnectionHolds(connections)
     context.subscriptions.push({ dispose: () => holds.releaseAll() })
@@ -117,6 +117,12 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         holds,
         extensionUri: context.extensionUri,
     }
+    context.subscriptions.push(tree, vscode.window.createTreeView('dari.hosts', {
+        treeDataProvider: tree,
+        showCollapseAll: true,
+        canSelectMany: true,
+        dragAndDropController: new HostDragAndDrop(commandContext),
+    }))
     context.subscriptions.push(
         ...registerCommands(commandContext),
         registerTerminalProfile(commandContext),
