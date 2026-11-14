@@ -13,6 +13,7 @@ import { openSshTerminal } from './terminal/sshPty'
 import { VscodeConnectionUi } from './ui/prompts'
 import { ConnectionHolds, RecentHosts } from './ui/common'
 import { registerTerminalProfile, trackActiveTerminal } from './ui/terminalCommands'
+import { createConnectionStatus } from './ui/statusBar'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
@@ -110,6 +111,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         ...registerCommands(commandContext),
         registerTerminalProfile(commandContext),
         trackActiveTerminal(),
+        createConnectionStatus(commandContext),
     )
 
     logger.info(`Dari SSH activated (VS Code ${vscode.version})`)
