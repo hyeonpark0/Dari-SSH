@@ -271,6 +271,18 @@
         "title": "%command.importTabby.title%",
         "category": "SSH",
         "icon": "$(cloud-download)"
+      },
+      {
+        "command": "dari.moveToGroup",
+        "title": "%command.moveToGroup.title%",
+        "category": "SSH",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "dari.renameGroup",
+        "title": "%command.renameGroup.title%",
+        "category": "SSH",
+        "icon": "$(edit)"
       }
     ],
     "menus": {
@@ -376,6 +388,16 @@
           "command": "dari.editHostQuick",
           "when": "view == dari.hosts && viewItem =~ /^host\\.settings/",
           "group": "3_edit@1"
+        },
+        {
+          "command": "dari.moveToGroup",
+          "when": "view == dari.hosts && viewItem =~ /^host\\.settings/",
+          "group": "3_edit@2"
+        },
+        {
+          "command": "dari.renameGroup",
+          "when": "view == dari.hosts && viewItem == group.settings",
+          "group": "3_edit@0"
         },
         {
           "command": "dari.copyToMyHosts",

@@ -10,16 +10,26 @@ import { ConnectionManager } from '../ssh/connectionManager'
 import { ActiveForward } from '../forward/forwarder'
 import { describeForward } from '../forward/spec'
 
-type Node = SectionNode | GroupNode | HostNode | ForwardNode
+export type Node = SectionNode | GroupNode | HostNode | ForwardNode
 
-class SectionNode {
+export class SectionNode {
     readonly kind = 'section'
     constructor (readonly label: string, readonly source: 'settings' | 'sshConfig', readonly hosts: HostProfile[]) { }
 }
 
-class GroupNode {
+export class GroupNode {
     readonly kind = 'group'
     constructor (readonly key: string, readonly label: string, readonly hosts: HostProfile[], readonly depth: number) { }
+
+    /** "settings" (my hosts) or "sshConfig" */
+    get source (): string {
+        return this.key.split('/')[0]
+    }
+
+    /** Full group path, e.g. "Prod/Web" */
+    get path (): string {
+        return this.key.split('/').slice(1).join('/')
+    }
 }
 
 export class HostNode {
@@ -144,7 +154,7 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
         if (node instanceof GroupNode) {
             const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded)
             item.id = `group:${node.key}`
-            item.contextValue = 'group'
+            item.contextValue = node.source === 'settings' ? 'group.settings' : 'group.sshConfig'
             item.iconPath = vscode.ThemeIcon.Folder
             return item
         }
