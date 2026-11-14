@@ -575,3 +575,13 @@
 **확인한 사실:** Alpine 의 sudo 1.9.15 프롬프트는 `[sudo] password for subroot: ` — Docker 시나리오 8에서 실제 감지·입력 확인
 
 **남은 것 (P2~P3):** UI-20·21 Webview 호스트 편집기, TERM-24 X11, SFTP-35 SFTP 없는 서버, FWD-09 포트 사용 중일 때 다른 포트 제안
+
+## 부록: 0.9.0 진행 현황 — 2026-11-15
+
+**완료:** UI-20·21 (Webview 호스트 편집기: 탭 5개, 테마 색, 키보드·스크린 리더 속성, 항목별 오류), FWD-09 (사용 중 포트 → 다음 빈 포트 제안)
+
+**설계:** 화면(media/hostEditor.js)은 받은 레이아웃만 그리고, 변환·검증·저장은 `config/hostForm.ts` (단위 테스트) 와 `ui/hostEditor.ts`. CSP: 스크립트는 nonce, 스타일은 webview 출처만
+
+**확인한 사실:** 화면을 모의 데이터로 브라우저에 띄워 확인하다가 두 가지 버그를 찾음 — 조건식의 `0`·`null` 이 글자로 찍힘, 표의 행 배열이 한 단계만 펼쳐져 `[object HTMLTableRowElement]` 로 보임 (둘 다 수정)
+
+**남은 것 (P3):** TERM-24 X11, SFTP-35 SFTP 없는 서버

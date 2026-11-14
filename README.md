@@ -102,6 +102,7 @@ Right-click a host → **Add Port Forward…**, choose the type, port and target
 
 - By default, forwards listen on `127.0.0.1` only, so only this machine can connect. To expose a forward to other machines, use `"host": "0.0.0.0"` (a warning is shown).
 - To use forwarding without a terminal, right-click the host → **Start Forwards Only (No Terminal)**.
+- If a forward's port on this PC is already taken, the next free port is offered for this time (the setting is not changed).
 
 ## Terminal
 
@@ -138,7 +139,7 @@ In the Explorer, right-click a remote folder → **Search Text on Server…** / 
 |---|---|
 | Connect… (Open Terminal) | Pick a host or type `user@host:port` |
 | Open Remote Folder / Open Remote File | Open in the Explorer or editor via `sftp://` |
-| Add Host / Edit Host… / Edit in settings.json / Delete Host | Host management |
+| Add Host / Edit Host… / Edit in settings.json / Delete Host | Host management. **Edit Host…** opens a tabbed editor (General, Connection, Terminal, Port forwarding, Login scripts; Ctrl+S saves); **Edit Host (Quick Pick)…** edits one field at a time |
 | Copy to My Hosts | Turn a `~/.ssh/config` host into an editable host of your own |
 | Add Port Forward… / Start Forwards Only (No Terminal) | Port forwarding |
 | Disconnect / Disconnect All / Show Connected Hosts | You can also click the host name in the status bar |
