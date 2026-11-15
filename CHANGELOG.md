@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.31.0
 
 - **호스트 목록에 서버 상태**: 연결된 호스트 옆에 `● CPU 12% · MEM 40% · DISK 71%` (처음엔 MEM·DISK, 두 번째 측정부터 CPU)
   - 90% 이상이면 경고 아이콘과 색 (테마 색 `dari.hostStatusWarningForeground`), 툴팁에 메모리 사용/전체·디스크·측정 시각
