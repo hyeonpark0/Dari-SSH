@@ -126,7 +126,9 @@ export class KnownHostsStore {
         try {
             text = await fs.readFile(this.filePath, 'utf8')
         } catch (e) {
-            if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+            // Missing file, or a path component is a file (Linux reports ENOTDIR, Windows ENOENT)
+            const code = (e as NodeJS.ErrnoException).code
+            if (code !== 'ENOENT' && code !== 'ENOTDIR') {
                 throw e
             }
         }

@@ -120,7 +120,8 @@ export class ProfileStore implements vscode.Disposable {
                 watched = expanded.files
                 this.configHosts = parseSshConfigHosts(expanded.text).filter(h => !seen.has(h.id))
             } catch (e) {
-                if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+                const code = (e as NodeJS.ErrnoException).code
+                if (code !== 'ENOENT' && code !== 'ENOTDIR') {
                     this.logger.warn(`could not read ~/.ssh/config: ${errorMessage(e)}`)
                 }
             }
