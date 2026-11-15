@@ -16,6 +16,7 @@ import { ConnectionHolds, RecentHosts } from './ui/common'
 import { registerTerminalProfile, trackActiveTerminal } from './ui/terminalCommands'
 import { createConnectionStatus } from './ui/statusBar'
 import { createLogStatus } from './ui/terminalLogging'
+import { createServerStatusBar } from './ui/serverStatusBar'
 import { watchSaves } from './ui/sync'
 import { watchLostConnections } from './ui/connectionLost'
 import { setupTerminalSessions } from './ui/terminalSession'
@@ -152,6 +153,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         trackActiveTerminal(),
         createConnectionStatus(commandContext),
         createLogStatus(),
+        createServerStatusBar(commandContext),
         watchSaves(commandContext),
         watchLostConnections(commandContext),
         setupTerminalSessions(commandContext, context.workspaceState, context.globalState),

@@ -24,6 +24,9 @@ export const STATUS_SCRIPT = [
     'echo @@end',
 ].join('\n')
 
+/** Without the per-process lines: what the status bar needs (about 1 KB per refresh instead of tens) */
+export const STATUS_SCRIPT_BRIEF = STATUS_SCRIPT.split('\n').filter(line => !line.startsWith('echo @@proc')).join('\n')
+
 export interface CpuTimes {
     /** All ticks of all cores */
     total: number
@@ -263,3 +266,43 @@ export function summarize (prev: StatusSample | undefined, cur: StatusSample, to
     return { ...rest, cpuPercent, top: top.slice(0, topN), unsupported: isUnsupported(cur) }
 }
 
+
+/** "1.5 GB" */
+export function formatBytes (n: number): string {
+    const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+    let i = 0
+    while (n >= 1024 && i < units.length - 1) {
+        n /= 1024
+        i++
+    }
+    return `${n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)} ${units[i]}`
+}
+
+export interface BriefStatus {
+    /** % of all cores; undefined until the second sample */
+    cpu?: number
+    memory?: number
+    /** Usage of the root file system (or the first one) */
+    disk?: number
+    diskMount?: string
+    /** 90% or more somewhere */
+    high: boolean
+}
+
+/** The three numbers of the status bar */
+export function briefStatus (st: ServerStatus): BriefStatus {
+    const memory = st.memory && st.memory.total > 0 ? Math.round(100 * (st.memory.total - st.memory.available) / st.memory.total) : undefined
+    const root = st.disks.find(d => d.mount === '/') ?? st.disks[0]
+    const disk = root && root.used + root.available > 0 ? Math.round(100 * root.used / (root.used + root.available)) : undefined
+    const cpu = st.cpuPercent === undefined ? undefined : Math.round(st.cpuPercent)
+    return { cpu, memory, disk, diskMount: root?.mount, high: [cpu, memory, disk].some(v => v !== undefined && v >= 90) }
+}
+
+/** "CPU 23%  MEM 54%  DISK 71%" — parts without data are left out (CPU on the first sample) */
+export function briefText (b: BriefStatus): string {
+    return [
+        b.cpu !== undefined ? `CPU ${b.cpu}%` : undefined,
+        b.memory !== undefined ? `MEM ${b.memory}%` : undefined,
+        b.disk !== undefined ? `DISK ${b.disk}%` : undefined,
+    ].filter(Boolean).join('  ')
+}

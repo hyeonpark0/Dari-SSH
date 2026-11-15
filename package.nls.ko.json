@@ -121,6 +121,7 @@
   "config.snippets.items.hosts.description": "이 호스트에서만: 호스트 이름, id, 그룹 (그룹은 하위 그룹 포함). 비우면 모든 호스트.",
   "config.snippets.items.name.description": "목록에 보일 이름",
   "config.sshConfigPath.description": "OpenSSH 설정 파일 경로. 비우면 `~/.ssh/config`.",
+  "config.statusBar.serverStatus": "지금 서버(활성 SSH 터미널이나 `sftp://` 파일의 호스트)의 CPU·메모리·디스크 사용률을 상태 표시줄에 표시 (연결된 호스트만, 서버에 설치 없음). 누르면 서버 상태 패널.",
   "config.sync.description": "서버 폴더와 연결한 로컬 폴더 (탐색기 → 폴더 우클릭 → **서버 폴더와 연결…**). 저장한 파일을 자동으로 올리고, 업로드·다운로드·비교를 할 수 있습니다.",
   "config.sync.items.host.description": "호스트 이름 또는 id",
   "config.sync.items.ignore.description": "올리거나 내려받지 않을 항목. 이름(`node_modules`)은 어느 깊이에서나, `/` 가 있는 경로는 `*`·`**` 사용 가능 (`dist/**/*.map`).",

@@ -54,8 +54,8 @@ function pageStrings (): Record<string, string> {
 const panels = new Map<string, vscode.WebviewPanel>()
 
 /** One refresh: run the script and parse its output */
-export async function sampleStatus (conn: SshConnection, signal?: AbortSignal): Promise<StatusSample> {
-    const r = await conn.exec('sh -s', { signal, maxBytes: MAX_OUTPUT, stdin: Buffer.from(STATUS_SCRIPT + '\n') })
+export async function sampleStatus (conn: SshConnection, signal?: AbortSignal, script = STATUS_SCRIPT): Promise<StatusSample> {
+    const r = await conn.exec('sh -s', { signal, maxBytes: MAX_OUTPUT, stdin: Buffer.from(script + '\n') })
     try {
         return parseStatus(r.stdout.toString('utf8'))
     } catch {
