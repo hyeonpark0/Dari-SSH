@@ -432,6 +432,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "dari.firewall",
+        "title": "%command.firewall.title%",
+        "category": "SSH",
+        "icon": "$(shield)"
+      },
+      {
         "command": "dari.tlsCertificates",
         "title": "%command.tlsCertificates.title%",
         "category": "SSH",
@@ -988,6 +994,10 @@
         {
           "command": "dari.packageUpdates",
           "group": "2_manage@6"
+        },
+        {
+          "command": "dari.firewall",
+          "group": "2_manage@7"
         },
         {
           "command": "dari.editCrontab",
@@ -1849,7 +1859,8 @@
     "test:updates": "npm run test:compile && node out/test/docker/packageUpdates.js",
     "test:logins": "npm run test:compile && node out/test/docker/loginHistory.js",
     "test:errors": "npm run test:compile && node out/test/docker/recentErrors.js",
-    "test:certs": "npm run test:compile && node out/test/docker/tlsCertificates.js"
+    "test:certs": "npm run test:compile && node out/test/docker/tlsCertificates.js",
+    "test:firewall": "npm run test:compile && node out/test/docker/firewall.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",

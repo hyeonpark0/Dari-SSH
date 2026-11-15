@@ -164,5 +164,6 @@
   "viewsWelcome.hosts": "No SSH hosts registered.\n[$(add) Add Host](command:dari.addHost)\n[$(plug) Quick Connect (user@host)](command:dari.connect)\nHosts from ~/.ssh/config are shown automatically. Nothing is installed on the server.\n[Open Settings](command:dari.openSettings)",
   "viewsWelcome.snippets": "Save commands you type often and run them with one click in an SSH terminal.\n[$(add) Add Snippet](command:dari.addSnippet)\nValues can be asked each time, e.g. `tail -f {{file:/var/log/syslog}}`.",
   "submenu.serverTools.label": "Server Tools",
-  "command.tlsCertificates.title": "TLS Certificates…"
+  "command.tlsCertificates.title": "TLS Certificates…",
+  "command.firewall.title": "Firewall…"
 }

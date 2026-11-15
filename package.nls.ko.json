@@ -164,5 +164,6 @@
   "viewsWelcome.hosts": "등록된 SSH 호스트가 없습니다.\n[$(add) 호스트 추가](command:dari.addHost)\n[$(plug) 빠른 연결 (user@host)](command:dari.connect)\n~/.ssh/config 의 호스트는 자동으로 표시됩니다. 서버에는 아무것도 설치하지 않습니다.\n[설정 열기](command:dari.openSettings)",
   "viewsWelcome.snippets": "자주 입력하는 명령을 저장해 두고 SSH 터미널에서 한 번 클릭으로 실행합니다.\n[$(add) 스니펫 추가](command:dari.addSnippet)\n실행할 때마다 값을 물어볼 수도 있습니다. 예: `tail -f {{파일:/var/log/syslog}}`",
   "submenu.serverTools.label": "서버 도구",
-  "command.tlsCertificates.title": "TLS 인증서…"
+  "command.tlsCertificates.title": "TLS 인증서…",
+  "command.firewall.title": "방화벽…"
 }

@@ -686,6 +686,23 @@ export async function run (): Promise<void> {
             }
         })
 
+        await step('firewall: report (ufw through sudo -n, rules, listening but blocked, open with nothing listening), the list opens', async () => {
+            srv.events.length = 0
+            type Firewall = {
+                kind: string, active: boolean, via: string, needsRoot: boolean, sshPort: number, defaults: { incoming: string }
+                rules: { ports: string, from?: string, remove: string[] }[], findings: { kind: string, port: number }[]
+            }
+            const fw = await vscode.commands.executeCommand<Firewall>('dari.firewall', { profileId: HOST_ID, action: 'report' })
+            assert.deepEqual([fw.kind, fw.active, fw.via, fw.needsRoot, fw.sshPort, fw.defaults.incoming], ['ufw', true, 'sudo', false, 22, 'deny'])
+            assert.deepEqual(fw.rules.map(r => [r.ports, r.from ?? '', r.remove.join(' ')]), [['22', '', 'ufw delete 1'], ['443', '', 'ufw delete 2'], ['5432', '10.0.0.0/8', 'ufw delete 3']])
+            assert.deepEqual(fw.findings.map(f => `${f.kind} ${f.port}`), ['blocked 8080', 'unused 443'])
+            const shown = vscode.commands.executeCommand('dari.firewall', { profileId: HOST_ID })
+            await waitFor('read for the list', () => srv.events.filter(e => e === 'firewall:read').length === 2)
+            await new Promise(r => setTimeout(r, 300))
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await shown
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

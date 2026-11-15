@@ -269,6 +269,15 @@ Right-click a host → **Server Tools** → **TLS Certificates…**: the certifi
 
 Other extensions or tasks: `executeCommand('dari.tlsCertificates', { host: 'web', action: 'report' })` returns the certificates without showing anything.
 
+## Firewall
+
+Right-click a host → **Server Tools** → **Firewall…**: which firewall the server uses — ufw, firewalld, nftables or iptables (legacy or nf_tables) — and whether it is active, the default policies (incoming / outgoing), and the rules: port and protocol, action, source, zone (firewalld), IPv6. **Show the full ruleset** opens what the firewall printed in a read-only tab. Nothing is changed or installed on the server.
+
+- Reading the rules needs root: the account's own access is tried first, then passwordless `sudo -n` (it never asks for a password). If sudo wants a password, it offers to run the read command (e.g. `sudo ufw status verbose`) in a terminal where sudo can ask.
+- **Ports to check** compares the rules with the ports programs listen on: a program listening on the network that the firewall blocks (or lets in from some sources only), and a port the firewall opens to everyone with nothing listening. Best effort: rules it cannot read (jumps to other chains, unusual matches) are left out rather than guessed.
+- Changes are typed into an SSH terminal and **not run**: you check the command and press Enter. **Allow a port…** (e.g. `sudo ufw allow 8080/tcp`, `sudo firewall-cmd --permanent --zone=public --add-port=8080/tcp && sudo firewall-cmd --reload`, `sudo nft insert rule …`, `sudo iptables -I INPUT …`), **Delete this rule** (row button: `sudo ufw delete 3`, `--remove-port`, `nft delete rule … handle 7`, `iptables -D …`), and **Turn on ufw** (allows the SSH port first). Deleting a rule that lets the SSH port in (or keeps established connections) asks first, since it could lock you out. nftables and iptables changes last until the next reboot unless you save them.
+- Other extensions or tasks: `executeCommand('dari.firewall', { host: 'web', action: 'report' })` returns the parsed firewall and the port check without showing anything.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

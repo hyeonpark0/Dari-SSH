@@ -269,6 +269,15 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 
 다른 확장·작업: `executeCommand('dari.tlsCertificates', { host: 'web', action: 'report' })` 는 화면 없이 인증서 목록을 돌려줍니다.
 
+## 방화벽
+
+호스트 우클릭 → **서버 도구** → **방화벽…**: 서버가 쓰는 방화벽 — ufw, firewalld, nftables, iptables (legacy 또는 nf_tables) — 과 켜져 있는지, 기본 정책 (들어옴 / 나감), 규칙 (포트·프로토콜, 동작, 출발지, firewalld 영역, IPv6). **전체 규칙 보기** 는 방화벽이 출력한 내용을 읽기 전용 탭으로 엽니다. 서버에서 바꾸거나 설치하는 것은 없습니다.
+
+- 규칙을 읽으려면 root 가 필요합니다. 먼저 계정 권한으로, 안 되면 비밀번호 없는 `sudo -n` 으로 읽고 (비밀번호는 묻지 않음), sudo 가 비밀번호를 원하면 sudo 가 물을 수 있는 터미널에서 읽기 명령 (예: `sudo ufw status verbose`) 을 실행할지 묻습니다.
+- **확인할 포트** 는 규칙과 프로그램이 기다리는 포트를 비교합니다: 네트워크에서 기다리는데 방화벽이 막는 (또는 일부 출발지만 허용하는) 포트, 방화벽이 모두에게 열었는데 기다리는 프로그램이 없는 포트. 최선의 추정이라, 읽지 못하는 규칙 (다른 체인으로 jump, 흔하지 않은 조건) 이 걸리면 추측하지 않고 빼 둡니다.
+- 바꾸는 명령은 SSH 터미널에 입력만 하고 **실행하지 않습니다**: 명령을 확인하고 Enter 를 누르세요. **포트 허용…** (예: `sudo ufw allow 8080/tcp`, `sudo firewall-cmd --permanent --zone=public --add-port=8080/tcp && sudo firewall-cmd --reload`, `sudo nft insert rule …`, `sudo iptables -I INPUT …`), **이 규칙 삭제** (줄 버튼: `sudo ufw delete 3`, `--remove-port`, `nft delete rule … handle 7`, `iptables -D …`), **ufw 켜기** (SSH 포트를 먼저 허용). SSH 포트를 허용하는 규칙 (또는 이미 맺어진 연결을 유지하는 규칙) 을 지우면 접속이 끊길 수 있어서 먼저 묻습니다. nftables·iptables 변경은 저장하지 않으면 다음 재부팅까지만 유지됩니다.
+- 다른 확장·작업: `executeCommand('dari.firewall', { host: 'web', action: 'report' })` 는 화면 없이 읽은 방화벽과 포트 비교 결과를 돌려줍니다.
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).

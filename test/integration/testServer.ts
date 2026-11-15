@@ -666,6 +666,28 @@ ${TEST_GID} 27
                                 finish(0)
                                 return
                             }
+                            if (script.includes('@@dari-firewall')) {
+                                // (before @@dari-ports: the firewall script includes the ports script)
+                                // like ufw on Debian as a normal account through sudo -n: deny by default, 22 and 443 open,
+                                // 5432 for 10.0.0.0/8; sshd listens on 22 and 8080, nothing on 443
+                                events.push('firewall:read')
+                                stream.write([
+                                    '@@dari-firewall 1', `@@uid ${TEST_UID}`, '@@ssh 127.0.0.1 50000 127.0.0.1 22', '@@has ufw', '@@ufwconf yes',
+                                    '@@out ufw sudo 0', 'Status: active', 'Logging: on (low)', 'Default: deny (incoming), allow (outgoing), disabled (routed)',
+                                    'New profiles: skip', '', 'To                         Action      From', '--                         ------      ----',
+                                    '22/tcp                     ALLOW IN    Anywhere', '443/tcp                    ALLOW IN    Anywhere',
+                                    '5432/tcp                   ALLOW IN    10.0.0.0/8',
+                                    '@@out ufwnum sudo 0', 'Status: active', '', '     To                         Action      From', '     --                         ------      ----',
+                                    '[ 1] 22/tcp                     ALLOW IN    Anywhere', '[ 2] 443/tcp                    ALLOW IN    Anywhere',
+                                    '[ 3] 5432/tcp                   ALLOW IN    10.0.0.0/8', '@@end',
+                                    '@@dari-ports 1', `@@uid ${TEST_UID}`, '@@tcp', '  sl  local_address rem_address   st',
+                                    '   0: 00000000:0016 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 900 1',
+                                    '   1: 00000000:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 901 1',
+                                    '@@tcp6', '@@sockets', '@@procs', '@@users', '0 root', '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-ports')) {
                                 // like /proc/net/tcp: sshd of root on 0.0.0.0:22 (program hidden), the test ports on 127.0.0.1
                                 events.push('ports:list')
