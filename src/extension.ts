@@ -18,6 +18,7 @@ import { createConnectionStatus } from './ui/statusBar'
 import { watchLostConnections } from './ui/connectionLost'
 import { setupTerminalSessions } from './ui/terminalSession'
 import { HostDragAndDrop } from './ui/hostMove'
+import { registerFileSystemSafely, warnAboutOldExtension } from './ui/conflicts'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
@@ -82,10 +83,9 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     // Register the file system before the first reload so sftp:// editors restored on startup resolve
     const fsProvider = new SftpFileSystemProvider(id => store.get(id), connections, logger)
     fileSystem = fsProvider
-    context.subscriptions.push(
-        fsProvider,
-        vscode.workspace.registerFileSystemProvider(SFTP_SCHEME, fsProvider, { isCaseSensitive: true }),
-    )
+    context.subscriptions.push(fsProvider)
+    // Another extension (usually the pre-rename build) may own sftp:// already: keep going without files
+    const fileSystemOk = registerFileSystemSafely(SFTP_SCHEME, fsProvider, logger, context.subscriptions)
     const applySftpSettings = () => {
         const c = config()
         fsProvider.setPollInterval(Math.max(0, c.get<number>('sftp.watchInterval', 5)))
@@ -131,6 +131,8 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         watchLostConnections(commandContext),
         setupTerminalSessions(commandContext, context.workspaceState, context.globalState),
     )
+
+    void warnAboutOldExtension(fileSystemOk)
 
     // PKG-04: activation cost, visible in the output channel
     logger.info(`Dari SSH activated in ${Date.now() - started} ms (VS Code ${vscode.version})`)
