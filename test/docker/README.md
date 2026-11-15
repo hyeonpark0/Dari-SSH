@@ -42,6 +42,7 @@ cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpat
 | 9 | (0.10.0) X11 포워딩: 서버 `xdpyinfo` → 이 PC의 가짜 X 서버, 쿠키 교체 (이미지에 xauth·xdpyinfo, `X11Forwarding yes`) | 성공 | — |
 | 10 | (0.11.0) SFTP 없는 서버(`Subsystem` 줄 삭제) → 셸 명령으로 쓰기·읽기·권한·목록·이름 바꾸기 | 성공 | `ssh -s sftp`: subsystem request failed |
 | 11 | (0.14.0) `docker restart dari-target` → 끊김 즉시 감지·다시 연결, `docker pause` (응답 없음) → keepalive(1초×3)로 3.9초에 감지·다시 연결 | 성공 | — |
+| 12 | (0.15.0) 키 로그인 설정: 비밀번호 로그인으로 `authorized_keys` 등록(두 번 해도 중복 없음, 700/600) → 새 키(암호 있음)만으로 로그인 | 성공 | — |
 
 ## VS Code에서 직접 해 보기
 
