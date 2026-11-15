@@ -92,3 +92,22 @@ jobs:
           name: dari-ssh-vsix
           path: '*.vsix'
           if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dari-ssh-vsix
+      - name: Release notes from CHANGELOG.md (tag must match package.json)
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
+      - name: Create the release with the VSIX
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" ./*.vsix --title "Dari SSH ${GITHUB_REF_NAME#v}" --notes-file release-notes.md --verify-tag
