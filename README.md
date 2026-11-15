@@ -112,10 +112,7 @@ Right-click a host → **Add Port Forward…**, choose the type, port and target
 ## Terminal
 
 - **Ports of the server**: when the terminal shows a local web address of the server (e.g. `http://localhost:5173/` from a dev server), a notification offers to forward that port to this PC and open it. Turn off with `"dari.terminal.detectPorts": "off"`.
-- **Snippets**: save commands you use often (**Add Snippet…**, or `dari.snippets` in settings) and run them with **Run Snippet…** (also in the terminal tab menu). `{{name}}` / `{{name:default}}` asks for a value each time, `hosts` limits a snippet to hosts or groups:
-  ```jsonc
-  "dari.snippets": [ { "name": "Follow a log", "command": "tail -f {{file:/var/log/syslog}}" }, { "name": "Restart app", "command": "sudo systemctl restart app", "hosts": ["Prod"] } ]
-  ```
+- **Snippets**: the **Snippets** view below the hosts keeps commands you type often. **+** opens a form (name, command, which hosts); click a snippet to run it in the SSH terminal (or pick a terminal / host when none is active), ✎ edits it, drag to reorder. Write `{{name}}` or `{{name:default}}` where a value should be asked each time — the form shows which values will be asked. Also in the terminal tab menu (**Run Snippet…**); stored in `dari.snippets`.
 - Right-click a terminal tab: **Reconnect**, **Open Current Remote Path in Explorer**, **Copy Current Remote Path**, and for quick-connect terminals **Save as Host**
 - Choose **SSH** from the menu next to `+` in the terminal panel to pick a host and open it right away.
 - Login scripts: automatically type input when a given string appears in the output (e.g. a password after `sudo su -`)
