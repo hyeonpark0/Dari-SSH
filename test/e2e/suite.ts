@@ -115,7 +115,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -260,6 +260,27 @@ export async function run (): Promise<void> {
             await waitFor('snippet typed', () => srv.events.join('').includes('echo snippet-ok'))
             terminal.dispose()
             await vscode.workspace.getConfiguration('dari').update('snippets', undefined, vscode.ConfigurationTarget.Global)
+        })
+
+        await step('terminal output is saved to a log file without color codes', async () => {
+            const logDir = path.join(tmp, 'logs')
+            await vscode.workspace.getConfiguration('dari').update('terminal.logDirectory', logDir, vscode.ConfigurationTarget.Global)
+            srv.events.length = 0
+            const terminal = api!.openTerminal(HOST_ID)!
+            await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
+            await vscode.commands.executeCommand('dari.terminalToggleLog')
+            terminal.sendText('echo log-ok')
+            await waitFor('echo', () => srv.events.join('').includes('echo log-ok'))
+            await new Promise(r => setTimeout(r, 300))
+            await vscode.commands.executeCommand('dari.terminalToggleLog')
+            await new Promise(r => setTimeout(r, 300))
+            const [file] = fs.readdirSync(logDir)
+            assert.match(file, /^E2E_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.log$/)
+            const text = fs.readFileSync(path.join(logDir, file), 'utf8')
+            assert.match(text, /echo:echo log-ok/)
+            assert.ok(!text.includes('\x1b'), 'no escape codes')
+            terminal.dispose()
+            await vscode.workspace.getConfiguration('dari').update('terminal.logDirectory', undefined, vscode.ConfigurationTarget.Global)
         })
 
         await step('copy diagnostics: anonymous summary on the clipboard', async () => {
