@@ -359,7 +359,15 @@ export async function run (): Promise<void> {
             await new Promise(r => setTimeout(r, 6000))
             assert.equal(briefRuns(), off, 'no sampling while turned off')
             await vscode.workspace.getConfiguration('dari').update('statusBar.serverStatus', undefined, vscode.ConfigurationTarget.Global)
+            await waitFor('sampling again', () => briefRuns() > off, 15000)
+            // No SSH terminal any more (the connection may stay open): this PC is shown, the server is not read
+            await vscode.commands.executeCommand('workbench.action.closeAllEditors')
             terminal.dispose()
+            await waitFor('no SSH terminal', () => !vscode.window.terminals.includes(terminal))
+            await new Promise(r => setTimeout(r, 1500))
+            const local = briefRuns()
+            await new Promise(r => setTimeout(r, 6000))
+            assert.equal(briefRuns(), local, 'the server is not read while this PC is shown')
         })
 
         console.log('E2E passed')

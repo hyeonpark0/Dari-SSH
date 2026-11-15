@@ -121,6 +121,7 @@
   "config.snippets.items.hosts.description": "Only for these hosts: host names, ids or groups (a group includes its sub-groups). Empty: all hosts.",
   "config.snippets.items.name.description": "Name shown in the list",
   "config.sshConfigPath.description": "Path to the OpenSSH config file. If empty, `~/.ssh/config` is used.",
+  "config.statusBar.localStatus": "When no SSH terminal is active (a local terminal, or none), show the CPU, memory and system disk use of this PC in the status bar instead.",
   "config.statusBar.serverStatus": "Show CPU, memory and disk use of the current server in the status bar (the host of the active SSH terminal or `sftp://` file; connected hosts only, nothing is installed). Click it for the Server Status panel.",
   "config.sync.description": "Local folders linked with a server folder (Explorer → right-click a folder → **Link with Server Folder…**). Saved files are uploaded automatically, and files can be uploaded, downloaded and compared.",
   "config.sync.items.host.description": "Host name or id",
