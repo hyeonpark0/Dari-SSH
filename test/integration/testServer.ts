@@ -437,6 +437,7 @@ ${TEST_GID} 27
                                 return
                             }
                             statusCalls++
+                            events.push(script.includes('@@proc') ? 'status:full' : 'status:brief')
                             const busy = statusCalls * 60
                             stream.write([
                                 '@@dari-status 1', '@@host', 'e2e-box', '@@kernel', 'Linux 6.1.0 x86_64', '@@os', 'Test Linux',

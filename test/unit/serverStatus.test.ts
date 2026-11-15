@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
-import { parseDisks, parseProcesses, parseStatus, STATUS_MARKER, STATUS_SCRIPT, summarize } from '../../src/ssh/serverStatus'
+import { briefStatus, briefText, formatBytes, parseDisks, parseProcesses, parseStatus, STATUS_MARKER, STATUS_SCRIPT, STATUS_SCRIPT_BRIEF, summarize } from '../../src/ssh/serverStatus'
 
 /** Output of the script on a 2-core Linux box (GNU), with `busy` extra ticks for CPU and pid 42 */
 function linuxOutput (busy: number, idle: number, nginxTicks: number): string {
@@ -131,5 +131,27 @@ describe('server status', () => {
 
     it('rejects output without the marker (the script did not run)', () => {
         assert.throws(() => parseStatus('fish: Unknown command\n'), /no status marker/)
+    })
+
+    it('status bar: a brief script without processes, and the three numbers', () => {
+        assert.ok(!STATUS_SCRIPT_BRIEF.includes('@@proc'))
+        assert.ok(STATUS_SCRIPT_BRIEF.includes('@@cpu') && STATUS_SCRIPT_BRIEF.includes('@@df') && STATUS_SCRIPT_BRIEF.endsWith('echo @@end'))
+        const first = parseStatus(linuxOutput(0, 0, 50))
+        const initial = briefStatus(summarize(undefined, first))
+        // memory 1 - 3000000/4000000 = 25%, root disk 15000000 / 20000000 = 75%
+        assert.deepEqual(initial, { cpu: undefined, memory: 25, disk: 75, diskMount: '/', high: false })
+        assert.equal(briefText(initial), 'MEM 25%  DISK 75%')
+        const b = briefStatus(summarize(first, parseStatus(linuxOutput(190, 10, 60))))
+        assert.equal(b.cpu, 95)
+        assert.equal(b.high, true)
+        assert.equal(briefText(b), 'CPU 95%  MEM 25%  DISK 75%')
+        assert.equal(briefText({ high: false }), '')
+    })
+
+    it('formats sizes', () => {
+        assert.equal(formatBytes(512), '512 B')
+        assert.equal(formatBytes(1536), '1.5 KB')
+        assert.equal(formatBytes(4000000 * 1024), '3.8 GB')
+        assert.equal(formatBytes(300 * 1024 * 1024), '300 MB')
     })
 })

@@ -332,7 +332,7 @@ export async function run (): Promise<void> {
         })
 
         await step('server status: a panel that samples over exec, and stops when closed', async () => {
-            const runs = () => server!.events.filter(e => e === 'exec:sh -s').length
+            const runs = () => server!.events.filter(e => e === 'status:full').length
             const before = runs()
             await vscode.commands.executeCommand('dari.serverStatus', { profileId: HOST_ID })
             const tabs = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(tab => tab.input instanceof vscode.TabInputWebview && tab.label === 'Status: E2E')
@@ -345,6 +345,21 @@ export async function run (): Promise<void> {
             const afterClose = runs()
             await new Promise(r => setTimeout(r, 4000))
             assert.equal(runs(), afterClose, 'no sampling after the panel is closed')
+        })
+
+        await step('status bar: the current server is sampled with the brief script, and the setting turns it off', async () => {
+            const briefRuns = () => srv.events.filter(e => e === 'status:brief').length
+            srv.events.length = 0
+            const terminal = api!.openTerminal(HOST_ID)!
+            terminal.show()
+            await waitFor('status bar sample', () => briefRuns() >= 1, 15000)
+            await vscode.workspace.getConfiguration('dari').update('statusBar.serverStatus', false, vscode.ConfigurationTarget.Global)
+            await new Promise(r => setTimeout(r, 1500))   // a sample that was already running may finish
+            const off = briefRuns()
+            await new Promise(r => setTimeout(r, 6000))
+            assert.equal(briefRuns(), off, 'no sampling while turned off')
+            await vscode.workspace.getConfiguration('dari').update('statusBar.serverStatus', undefined, vscode.ConfigurationTarget.Global)
+            terminal.dispose()
         })
 
         console.log('E2E passed')
