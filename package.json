@@ -289,6 +289,18 @@
         "title": "%command.setupKeyAuth.title%",
         "category": "SSH",
         "icon": "$(key)"
+      },
+      {
+        "command": "dari.runSnippet",
+        "title": "%command.runSnippet.title%",
+        "category": "SSH",
+        "icon": "$(play)"
+      },
+      {
+        "command": "dari.addSnippet",
+        "title": "%command.addSnippet.title%",
+        "category": "SSH",
+        "icon": "$(add)"
       }
     ],
     "menus": {
@@ -515,6 +527,11 @@
           "command": "dari.terminalSaveHost",
           "when": "dari.isQuickSshTerminal",
           "group": "dari@4"
+        },
+        {
+          "command": "dari.runSnippet",
+          "when": "dari.isSshTerminal",
+          "group": "dari@0"
         }
       ],
       "terminal/context": [
@@ -1254,6 +1271,46 @@
             "%config.terminal.detectPorts.enumDescriptions.off%"
           ],
           "markdownDescription": "%config.terminal.detectPorts.description%"
+        },
+        "dari.snippets": {
+          "type": "array",
+          "default": [],
+          "scope": "application",
+          "markdownDescription": "%config.snippets.description%",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "command"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "markdownDescription": "%config.snippets.items.name.description%"
+              },
+              "command": {
+                "type": "string",
+                "markdownDescription": "%config.snippets.items.command.description%"
+              },
+              "description": {
+                "type": "string",
+                "markdownDescription": "%config.snippets.items.description.description%"
+              },
+              "hosts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "markdownDescription": "%config.snippets.items.hosts.description%"
+              },
+              "enter": {
+                "type": "boolean",
+                "default": true,
+                "markdownDescription": "%config.snippets.items.enter.description%"
+              }
+            }
+          }
         }
       }
     },
