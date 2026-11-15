@@ -18,6 +18,7 @@ import { createConnectionStatus } from './ui/statusBar'
 import { watchLostConnections } from './ui/connectionLost'
 import { setupTerminalSessions } from './ui/terminalSession'
 import { HostDragAndDrop } from './ui/hostMove'
+import { SnippetTreeProvider } from './ui/snippetView'
 import { registerFileSystemSafely, warnAboutOldExtension } from './ui/conflicts'
 import { LogRing } from './core/diagnostics'
 import { registerDiagnosticsCommands } from './ui/diagnostics'
@@ -140,6 +141,8 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         canSelectMany: true,
         dragAndDropController: new HostDragAndDrop(commandContext),
     }))
+    const snippetTree = new SnippetTreeProvider()
+    context.subscriptions.push(snippetTree, vscode.window.createTreeView('dari.snippetView', { treeDataProvider: snippetTree, dragAndDropController: snippetTree }))
     context.subscriptions.push(
         ...registerCommands(commandContext),
         ...registerDiagnosticsCommands(commandContext, registrar(commandContext), ring, String((context.extension.packageJSON as { version?: string }).version)),

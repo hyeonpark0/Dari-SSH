@@ -8,12 +8,15 @@
   "command.copyRemotePath.title": "Copy Remote Path",
   "command.copyToMyHosts.title": "Copy to My Hosts",
   "command.deleteHost.title": "Delete Host",
+  "command.deleteSnippet.title": "Delete Snippet",
   "command.disconnect.title": "Disconnect",
   "command.disconnectAll.title": "Disconnect All",
   "command.download.title": "Download to Local Machine…",
+  "command.duplicateSnippet.title": "Duplicate Snippet",
   "command.editHost.title": "Edit Host…",
   "command.editHostJson.title": "Edit in settings.json",
   "command.editHostQuick.title": "Edit Host (Quick Pick)…",
+  "command.editSnippet.title": "Edit Snippet…",
   "command.forgetPassword.title": "Delete Saved Password",
   "command.importTabby.title": "Import from Tabby…",
   "command.moveToGroup.title": "Move to Group…",
@@ -121,6 +124,8 @@
   "description": "SSH terminal and SFTP remote file editing with nothing to install on the server (design based on Tabby)",
   "terminal.profile.title": "SSH",
   "views.dari.hosts.name": "Hosts",
+  "views.dari.snippetView.name": "Snippets",
   "viewsContainers.dari.title": "SSH",
-  "viewsWelcome.hosts": "No SSH hosts registered.\n[$(add) Add Host](command:dari.addHost)\n[$(plug) Quick Connect (user@host)](command:dari.connect)\nHosts from ~/.ssh/config are shown automatically. Nothing is installed on the server.\n[Open Settings](command:dari.openSettings)"
+  "viewsWelcome.hosts": "No SSH hosts registered.\n[$(add) Add Host](command:dari.addHost)\n[$(plug) Quick Connect (user@host)](command:dari.connect)\nHosts from ~/.ssh/config are shown automatically. Nothing is installed on the server.\n[Open Settings](command:dari.openSettings)",
+  "viewsWelcome.snippets": "Save commands you type often and run them with one click in an SSH terminal.\n[$(add) Add Snippet](command:dari.addSnippet)\nValues can be asked each time, e.g. `tail -f {{file:/var/log/syslog}}`."
 }

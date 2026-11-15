@@ -21,19 +21,44 @@ export interface Placeholder {
 
 const PLACEHOLDER = /\{\{([^{}:]+)(?::([^{}]*))?\}\}/g
 
-export function parseSnippets (raw: unknown): Snippet[] {
-    if (!Array.isArray(raw)) {
-        return []
+export function parseSnippet (raw: unknown): Snippet | undefined {
+    if (typeof raw !== 'object' || raw === null) {
+        return undefined
     }
-    return raw.filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null)
-        .filter(s => typeof s.name === 'string' && s.name.trim() && typeof s.command === 'string' && s.command !== '')
-        .map(s => ({
-            name: (s.name as string).trim(),
-            command: s.command as string,
-            description: typeof s.description === 'string' ? s.description : undefined,
-            hosts: Array.isArray(s.hosts) ? s.hosts.filter((h): h is string => typeof h === 'string' && h.trim() !== '') : undefined,
-            enter: s.enter !== false,
-        }))
+    const s = raw as Record<string, unknown>
+    if (typeof s.name !== 'string' || !s.name.trim() || typeof s.command !== 'string' || s.command === '') {
+        return undefined
+    }
+    return {
+        name: s.name.trim(),
+        command: s.command,
+        description: typeof s.description === 'string' ? s.description : undefined,
+        hosts: Array.isArray(s.hosts) ? s.hosts.filter((h): h is string => typeof h === 'string' && h.trim() !== '') : undefined,
+        enter: s.enter !== false,
+    }
+}
+
+export function parseSnippets (raw: unknown): Snippet[] {
+    return (Array.isArray(raw) ? raw : []).map(parseSnippet).filter((s): s is Snippet => !!s)
+}
+
+/** Settings entry for a snippet: defaults left out so settings.json stays short */
+export function snippetToSetting (s: Snippet): Record<string, unknown> {
+    return {
+        name: s.name.trim(),
+        command: s.command,
+        ...(s.description?.trim() ? { description: s.description.trim() } : {}),
+        ...(s.hosts?.length ? { hosts: s.hosts } : {}),
+        ...(s.enter === false ? { enter: false } : {}),
+    }
+}
+
+/** Moves entry `from` to position `to` (both indexes into the same list) */
+export function moveItem<T> (list: T[], from: number, to: number): T[] {
+    const out = [...list]
+    const [item] = out.splice(from, 1)
+    out.splice(Math.max(0, Math.min(to > from ? to - 1 : to, out.length)), 0, item)
+    return out
 }
 
 /** Unique placeholders in order of appearance */
@@ -52,14 +77,15 @@ export function fillPlaceholders (command: string, values: Record<string, string
     return command.replace(PLACEHOLDER, (whole, label: string) => values[label.trim()] ?? whole)
 }
 
-/** Snippets meant for a host: no host list, or one entry matching its name, id or group (prefix) */
-export function snippetsFor (snippets: Snippet[], host: { id: string, name: string, group?: string } | undefined): Snippet[] {
-    if (!host) {
-        return snippets
-    }
-    const group = (host.group ?? '').split('/').map(s => s.trim()).filter(Boolean).join('/')
-    return snippets.filter(s => !s.hosts?.length || s.hosts.some(h => {
+/** True when the snippet is meant for a host: no host list, or one entry matching its name, id or group (prefix) */
+export function snippetMatches (s: Snippet, host: { id: string, name: string, group?: string }): boolean {
+    const group = (host.group ?? '').split('/').map(x => x.trim()).filter(Boolean).join('/')
+    return !s.hosts?.length || s.hosts.some(h => {
         const want = h.trim()
         return want === host.name || want === host.id || (group !== '' && (group === want || group.startsWith(want + '/')))
-    }))
+    })
+}
+
+export function snippetsFor (snippets: Snippet[], host: { id: string, name: string, group?: string } | undefined): Snippet[] {
+    return host ? snippets.filter(s => snippetMatches(s, host)) : snippets
 }

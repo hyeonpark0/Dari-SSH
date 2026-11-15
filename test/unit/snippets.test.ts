@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
-import { fillPlaceholders, parseSnippets, placeholders, snippetsFor } from '../../src/terminal/snippets'
+import { fillPlaceholders, moveItem, parseSnippets, placeholders, snippetsFor, snippetToSetting } from '../../src/terminal/snippets'
 
 describe('snippets', () => {
     it('reads the setting, skipping invalid entries', () => {
@@ -34,5 +34,16 @@ describe('snippets', () => {
         assert.deepEqual(names({ id: 'web-1-ab12', name: 'web-1', group: 'Prod/Web' }), ['all', 'web', 'prod'])
         assert.deepEqual(names({ id: 'db-9f3c', name: 'db', group: 'Production' }), ['all', 'id'], 'Prod must not match Production')
         assert.equal(snippetsFor(s, undefined).length, 4)
+    })
+
+    it('writes short settings entries', () => {
+        assert.deepEqual(snippetToSetting({ name: ' Logs ', command: 'ls', enter: true, hosts: [], description: ' ' }), { name: 'Logs', command: 'ls' })
+        assert.deepEqual(snippetToSetting({ name: 'x', command: 'cd /', enter: false, hosts: ['web'], description: 'go' }), { name: 'x', command: 'cd /', description: 'go', hosts: ['web'], enter: false })
+    })
+
+    it('reorders entries for drag and drop', () => {
+        assert.deepEqual(moveItem(['a', 'b', 'c', 'd'], 0, 2), ['b', 'a', 'c', 'd'], 'dropped onto c: before c')
+        assert.deepEqual(moveItem(['a', 'b', 'c', 'd'], 3, 1), ['a', 'd', 'b', 'c'])
+        assert.deepEqual(moveItem(['a', 'b', 'c'], 0, 3), ['b', 'c', 'a'], 'dropped below the list: last')
     })
 })

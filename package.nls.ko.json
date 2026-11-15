@@ -8,12 +8,15 @@
   "command.copyRemotePath.title": "원격 경로 복사",
   "command.copyToMyHosts.title": "내 호스트로 복사",
   "command.deleteHost.title": "호스트 삭제",
+  "command.deleteSnippet.title": "스니펫 삭제",
   "command.disconnect.title": "연결 끊기",
   "command.disconnectAll.title": "모든 연결 끊기",
   "command.download.title": "내 PC로 다운로드…",
+  "command.duplicateSnippet.title": "스니펫 복제",
   "command.editHost.title": "호스트 편집…",
   "command.editHostJson.title": "settings.json에서 편집",
   "command.editHostQuick.title": "호스트 편집 (목록)…",
+  "command.editSnippet.title": "스니펫 편집…",
   "command.forgetPassword.title": "저장된 비밀번호 삭제",
   "command.importTabby.title": "Tabby에서 가져오기…",
   "command.moveToGroup.title": "그룹으로 이동…",
@@ -121,6 +124,8 @@
   "description": "서버 설치 없이 SSH 터미널과 SFTP 원격 파일 편집 (Tabby 기반 설계)",
   "terminal.profile.title": "SSH",
   "views.dari.hosts.name": "호스트",
+  "views.dari.snippetView.name": "스니펫",
   "viewsContainers.dari.title": "SSH",
-  "viewsWelcome.hosts": "등록된 SSH 호스트가 없습니다.\n[$(add) 호스트 추가](command:dari.addHost)\n[$(plug) 빠른 연결 (user@host)](command:dari.connect)\n~/.ssh/config 의 호스트는 자동으로 표시됩니다. 서버에는 아무것도 설치하지 않습니다.\n[설정 열기](command:dari.openSettings)"
+  "viewsWelcome.hosts": "등록된 SSH 호스트가 없습니다.\n[$(add) 호스트 추가](command:dari.addHost)\n[$(plug) 빠른 연결 (user@host)](command:dari.connect)\n~/.ssh/config 의 호스트는 자동으로 표시됩니다. 서버에는 아무것도 설치하지 않습니다.\n[설정 열기](command:dari.openSettings)",
+  "viewsWelcome.snippets": "자주 입력하는 명령을 저장해 두고 SSH 터미널에서 한 번 클릭으로 실행합니다.\n[$(add) 스니펫 추가](command:dari.addSnippet)\n실행할 때마다 값을 물어볼 수도 있습니다. 예: `tail -f {{파일:/var/log/syslog}}`"
 }
