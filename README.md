@@ -30,6 +30,10 @@ Unlike Remote-SSH, no VS Code Server is installed on the server. All the server 
 4. The first time you connect to a server, a dialog asks you to confirm its host key fingerprint. Click **Trust and save** to record it in `~/.ssh/known_hosts`.
 5. Organize hosts in groups: drag hosts (several with Ctrl/Shift) or whole groups onto a group, a host or "My hosts". From the keyboard: right-click → **Move to Group…** / **Rename Group…**.
 
+### Switching to key login
+
+Right-click a host → **Set Up Key Login…**: pick a key from `~/.ssh` or create a new ed25519 key (with an optional passphrase). The key is added to `~/.ssh/authorized_keys` on the server over your current login (like `ssh-copy-id`, nothing installed), then a test login with only the key must succeed before the host is switched to it. Afterwards you can delete the saved password.
+
 ### Saving passwords
 
 - Below the password box you will see `☐ Save password`. Click the **○ button at the top right** of the box to switch it to `☑ Save password`; after a successful login the password is stored in the OS keychain and you are not asked again.
