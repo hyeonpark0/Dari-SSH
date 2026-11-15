@@ -7,7 +7,9 @@ import * as fs from 'fs'
 import * as http from 'http'
 import * as os from 'os'
 import * as path from 'path'
+import * as tls from 'tls'
 import * as vscode from 'vscode'
+import { makeCert } from '../integration/testCert'
 import { startTestServer, TestServer } from '../integration/testServer'
 
 interface DariApi {
@@ -629,6 +631,59 @@ export async function run (): Promise<void> {
             assert.ok(text.includes('node[812]: cannot open /etc/web.conf'), text)
             assert.ok(!text.includes('backup aborted'), text)
             await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+        })
+
+        await step('TLS certificates: ports through the SSH connection (SNI finds a second site), files through sudo -n, soonest first; the list opens', async () => {
+            srv.events.length = 0
+            const day = 86400000
+            const now = Date.now()
+            const ca = makeCert({ cn: 'E2E CA', notAfter: now + 3650 * day })
+            const site = makeCert({ cn: 'e2e.example.test', altNames: ['e2e.example.test'], notAfter: now + 12 * day + 3600000, issuer: { cn: 'E2E CA', key: ca.key } })
+            const old = makeCert({ cn: 'old.e2e.test', altNames: ['old.e2e.test'], notAfter: now - 3 * day + 3600000, issuer: { cn: 'E2E CA', key: ca.key } })
+            const self = makeCert({ cn: 'self.e2e.test', notAfter: now + 400 * day + 3600000 })
+            // "nginx on the server": the test server's direct-tcpip connects to this PC's 127.0.0.1
+            const oldCtx = tls.createSecureContext({ key: old.key, cert: old.cert })
+            const web = tls.createServer({ key: site.key, cert: site.cert, SNICallback: (name, cb) => cb(null, name === 'old.e2e.test' ? oldCtx : undefined) }, s => s.end())
+            await new Promise<void>(resolve => web.listen(0, '127.0.0.1', resolve))
+            const webPort = (web.address() as { port: number }).port
+            srv.listeningPorts.push(webPort)
+            srv.certs.files['/etc/letsencrypt/live/e2e.example.test/cert.pem'] = site.cert
+            srv.certs.files['/etc/nginx/certs/self.crt'] = self.cert
+            srv.certs.serverNames.push('e2e.example.test', 'old.e2e.test')
+            type Report = {
+                certificates: { name: string, status: string, daysLeft: number, selfSigned: boolean, issuerName: string, locations: { kind: string, port?: number, serverName?: string, path?: string, viaSudo?: boolean }[] }[]
+                ports: { method: string, tls: number[] }
+            }
+            try {
+                const r = await vscode.commands.executeCommand<Report>('dari.tlsCertificates', { profileId: HOST_ID, action: 'report' })
+                assert.ok(srv.events.includes('certs:discover') && srv.events.includes('certs:read:2'), srv.events.join(' | '))
+                assert.ok(srv.events.includes(`tcpip:127.0.0.1:${webPort}`), 'the port was reached through the SSH connection')
+                assert.equal(r.ports.method, 'forward')
+                assert.deepEqual(r.ports.tls, [webPort])
+                assert.deepEqual(r.certificates.map(c => [c.name, c.status, c.daysLeft, c.selfSigned]), [
+                    ['old.e2e.test', 'expired', -3, false], ['e2e.example.test', 'warning', 12, false], ['self.e2e.test', 'ok', 400, true],
+                ])
+                assert.deepEqual(r.certificates[0].locations, [{ kind: 'port', port: webPort, serverName: 'old.e2e.test' }])
+                assert.deepEqual(r.certificates[1].locations, [{ kind: 'port', port: webPort }, { kind: 'file', path: '/etc/letsencrypt/live/e2e.example.test/cert.pem', viaSudo: true }])
+                assert.equal(r.certificates[1].issuerName, 'E2E CA')
+
+                const shown = vscode.commands.executeCommand('dari.tlsCertificates', { profileId: HOST_ID })
+                await waitFor('read for the list', () => srv.events.filter(e => e === 'certs:read:2').length === 2)
+                await new Promise(r => setTimeout(r, 800))
+                await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem') // the first: the expired one
+                await waitFor('details opened', () => vscode.window.activeTextEditor?.document.uri.scheme === 'dari-output')
+                const doc = vscode.window.activeTextEditor!.document
+                assert.match(doc.getText(), /^# old\.e2e\.test/)
+                assert.match(doc.getText(), /-----BEGIN CERTIFICATE-----/)
+                assert.equal(doc.isDirty, false)
+                await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+                await shown
+            } finally {
+                srv.listeningPorts.length = 0
+                srv.certs.files = {}
+                srv.certs.serverNames.length = 0
+                web.close()
+            }
         })
 
         console.log('E2E passed')

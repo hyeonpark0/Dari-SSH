@@ -34,6 +34,11 @@ export interface TestServer {
     listeningPorts: number[]
     /** The fake crontab of the login account (undefined: none installed); a test may change it "on the server" */
     crontab: { text?: string }
+    /**
+     * What the fake TLS certificates answer reports: certificate files (path → PEM; those below
+     * /etc/letsencrypt/live are root's and read through sudo -n) and nginx server_name values
+     */
+    certs: { files: Record<string, string>, serverNames: string[] }
     close(): Promise<void>
 }
 
@@ -240,6 +245,7 @@ export async function startTestServer (): Promise<TestServer> {
     let statusCalls = 0
     const listeningPorts: number[] = []
     const crontab: { text?: string } = {}
+    const certs: TestServer['certs'] = { files: {}, serverNames: [] }
     const connections = new Set<Connection>()
 
     const server = new Server({ hostKeys: [hostKey.private] }, client => {
@@ -632,6 +638,34 @@ ${TEST_GID} 27
                                 finish(0)
                                 return
                             }
+                            if (script.includes('@@dari-certs-read')) {
+                                // the certificate files asked for, one `r '<path>'` line each
+                                const paths = [...script.matchAll(/^r '(.*)'$/gm)].map(m => m[1].replace(/'\\''/g, "'"))
+                                events.push(`certs:read:${paths.length}`)
+                                stream.write(['@@dari-certs-read 1', ...paths.flatMap(p => certs.files[p]
+                                    ? [`@@file ${p.startsWith('/etc/letsencrypt/') ? 'sudo' : '-'} ${p}`, certs.files[p]]
+                                    : [`@@missing ${p}`]), '@@end', ''].join('\n'))
+                                finish(0)
+                                return
+                            }
+                            if (script.includes('@@dari-certs')) {
+                                // like nginx with a Let's Encrypt folder only root can list (sudo -n ls allowed), then the listening ports
+                                events.push('certs:discover')
+                                const hex = (n: number) => n.toString(16).toUpperCase().padStart(4, '0')
+                                const le = Object.keys(certs.files).map(p => /^\/etc\/letsencrypt\/live\/([^/]+)\/cert\.pem$/.exec(p)?.[1]).filter(Boolean)
+                                stream.write([
+                                    '@@dari-certs 1', `@@uid ${TEST_UID}`, '@@now 1794761582', '@@hostname e2e-box', '@@openssl OpenSSL 3.0.13 30 Jan 2024',
+                                    '@@letsencrypt', '@@via sudo', 'README', ...le as string[],
+                                    '@@config', `/etc/nginx/sites-enabled/default:    server_name ${certs.serverNames.join(' ')};`,
+                                    ...Object.keys(certs.files).filter(p => !p.startsWith('/etc/letsencrypt/')).map(p => `/etc/nginx/sites-enabled/default:    ssl_certificate ${p};`),
+                                    '@@end',
+                                    '@@dari-ports 1', `@@uid ${TEST_UID}`, '@@tcp',
+                                    ...listeningPorts.map((p, i) => `   ${i}: 0100007F:${hex(p)} 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 ${2000 + i} 1`),
+                                    '@@tcp6', '@@sockets', '@@procs', '@@users', '0 root', '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-ports')) {
                                 // like /proc/net/tcp: sshd of root on 0.0.0.0:22 (program hidden), the test ports on 127.0.0.1
                                 events.push('ports:list')
@@ -735,6 +769,7 @@ ${TEST_GID} 27
         events,
         listeningPorts,
         crontab,
+        certs,
         close: async () => {
             for (const c of connections) {
                 c.end()

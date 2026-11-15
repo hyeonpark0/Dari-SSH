@@ -259,6 +259,16 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 
 다른 확장·작업: `executeCommand('dari.recentErrors', { host: 'web', action: 'report', hours: 24 })` 는 화면 없이 읽은 결과를 돌려줍니다.
 
+## TLS 인증서
+
+호스트 우클릭 → **서버 도구** → **TLS 인증서…**: 서버가 쓰는 인증서와 남은 날짜, 빨리 만료되는 것부터 — 30일 미만은 경고, 만료되면 오류. 맨 위 줄에 요약 ("인증서 3개 · 1개가 12일 뒤 만료"). 읽기만 하고, 서버에 아무것도 설치하지 않습니다.
+
+- **포트**: 열린 TCP 포트마다 SSH 연결을 통해 (포워딩처럼) TLS 연결을 해 보고, 인증서는 VS Code 쪽에서 읽어서 서버에는 아무 도구도 필요 없습니다. nginx·Apache 설정과 인증서에 있는 이름을 SNI 로 보내서 같은 포트의 다른 사이트도 찾습니다. 서버가 TCP 포워딩을 허용하지 않으면 서버의 `openssl s_client` 를 쓰고, 둘 다 없으면 포트는 건너뛰고 그렇다고 알려 줍니다.
+- **파일**: `/etc/letsencrypt/live/*/cert.pem` 과 `ssl_certificate` (nginx)·`SSLCertificateFile` (Apache) 이 가리키는 파일. Let's Encrypt 폴더는 root 것이라 먼저 계정 권한으로, 안 되면 비밀번호 없는 `sudo -n` (`ls`, `cat`; 비밀번호는 묻지 않음) 으로 읽고, 그래도 안 되면 읽을 수 없다고 표시합니다. CA 저장소(`/etc/ssl/certs`)는 보지 않습니다.
+- 줄마다: 이름, 남은 날짜와 만료일, 찾은 곳 (포트·사이트 이름·파일), 발급자 또는 *자체 서명*. 고르면 자세한 내용 (대체 이름·발급자·유효 기간·키·SHA-256·PEM) 이 읽기 전용 탭에 열리고, 위쪽 **텍스트로 열기** 는 전부를 보여 줍니다.
+
+다른 확장·작업: `executeCommand('dari.tlsCertificates', { host: 'web', action: 'report' })` 는 화면 없이 인증서 목록을 돌려줍니다.
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).

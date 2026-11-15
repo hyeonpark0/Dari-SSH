@@ -259,6 +259,16 @@ Right-click a host → **Server Tools** → **Recent Errors…**: the error-leve
 
 Other extensions or tasks: `executeCommand('dari.recentErrors', { host: 'web', action: 'report', hours: 24 })` returns the parsed groups without showing anything.
 
+## TLS certificates
+
+Right-click a host → **Server Tools** → **TLS Certificates…**: the certificates the server uses and how many days are left, soonest first — a warning under 30 days, an error once expired. The top line sums it up ("3 certificates · 1 expires in 12 days"). Read-only, and nothing is installed on the server.
+
+- **Ports**: every listening TCP port gets a TLS handshake through the SSH connection (like a forward), and the certificate is read here in VS Code, so the server needs no tool at all. Names from the nginx / Apache configs and from the certificates are sent as SNI, which finds the other sites on the same port. If the server does not allow TCP forwarding, its own `openssl s_client` is used instead; without either, ports are skipped and the list says so.
+- **Files**: `/etc/letsencrypt/live/*/cert.pem` and the files named by `ssl_certificate` (nginx) and `SSLCertificateFile` (Apache). The Let's Encrypt folders are root's: the account's own access first, then passwordless `sudo -n` (`ls`, `cat`; it never asks for a password), otherwise they are listed as not readable. The CA store (`/etc/ssl/certs`) is not looked at.
+- Each row: name, days left and expiry date, where it was found (port, site name, file), issuer or *self-signed*. Picking one opens the details (alternative names, issuer, validity, key, SHA-256, PEM) in a read-only tab; **Open as text** at the top shows them all.
+
+Other extensions or tasks: `executeCommand('dari.tlsCertificates', { host: 'web', action: 'report' })` returns the certificates without showing anything.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

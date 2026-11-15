@@ -1,0 +1,14 @@
+# nginx with TLS + OpenSSH for the TLS certificates check (scenario 26, test/docker/tlsCertificates.ts).
+# Not part of the extension package. The certificates are made when the container starts.
+#   ops     : passwordless sudo for cat and ls only (reads /etc/letsencrypt/live, which is root's)
+#   subroot : sudo needs a password; TCP forwarding is off for this account
+FROM nginx:1.27-alpine
+RUN apk add --no-cache openssh sudo openssl \
+ && ssh-keygen -A \
+ && adduser -D -s /bin/sh ops && echo 'ops:testpass' | chpasswd \
+ && adduser -D -s /bin/sh subroot && echo 'subroot:testpass' | chpasswd \
+ && echo 'ops ALL=(root) NOPASSWD: /bin/cat, /bin/ls' > /etc/sudoers.d/ops \
+ && echo 'subroot ALL=(ALL) ALL' > /etc/sudoers.d/subroot && chmod 440 /etc/sudoers.d/* \
+ && sed -i -E 's/^#?PasswordAuthentication .*/PasswordAuthentication yes/' /etc/ssh/sshd_config \
+ && sed -i -E 's/^#?AllowTcpForwarding .*/AllowTcpForwarding yes/' /etc/ssh/sshd_config \
+ && printf 'Match User subroot\n    AllowTcpForwarding no\n' >> /etc/ssh/sshd_config

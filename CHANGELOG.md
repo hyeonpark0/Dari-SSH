@@ -7,6 +7,12 @@
   - 묶음을 고르면 그 줄 전부를 읽기 전용 탭으로, systemd 유닛이면 저널 따라가기 제안
   - `{ host, action: "report", hours }` 로 화면 없이 결과 받기
 
+- **TLS 인증서**: 호스트 우클릭 → **서버 도구** → **TLS 인증서…** → 서버가 쓰는 인증서와 남은 날짜, 빨리 만료되는 것부터 (30일 미만 경고, 만료 오류)
+  - 열린 포트마다 SSH 연결을 통해 TLS 연결 → 인증서는 VS Code 에서 읽음 (서버에 도구 필요 없음, 설치 없음). nginx·Apache 설정과 인증서의 이름을 SNI 로 보내서 같은 포트의 다른 사이트도
+  - TCP 포워딩이 막힌 서버는 서버의 `openssl s_client` 로, 그것도 없으면 포트는 건너뛰고 안내
+  - 파일: `/etc/letsencrypt/live/*/cert.pem` (root 것이면 비밀번호 없는 `sudo -n`), nginx `ssl_certificate`·Apache `SSLCertificateFile`. CA 저장소는 보지 않음
+  - 줄마다 이름·남은 날짜·만료일·찾은 곳·발급자/자체 서명, 고르면 자세한 내용과 PEM 을 읽기 전용 탭에. `{ host, action: "report" }` 로 화면 없이 결과 받기
+
 ## 0.31.0
 
 - **호스트 목록에 서버 상태**: 연결된 호스트 옆에 `● CPU 12% · MEM 40% · DISK 71%` (처음엔 MEM·DISK, 두 번째 측정부터 CPU)
