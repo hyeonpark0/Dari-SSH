@@ -197,6 +197,8 @@ The UI follows VS Code's display language. English and Korean are included. To u
 
 ## Development
 
+Every version is on the repository's **Releases** page with its `.vsix` (install: Extensions view → `…` → **Install from VSIX…**, or `code --install-extension dari-ssh-<version>.vsix`).
+
 ```bash
 npm install
 npm run build        # dist/extension.js
