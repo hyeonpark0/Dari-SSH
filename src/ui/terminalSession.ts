@@ -12,6 +12,7 @@ import { passwordKey } from '../config/secrets'
 import { openSshTerminal, setTerminalHooks, SshPseudoterminal, sshPtyFor } from '../terminal/sshPty'
 import { promptMatchesUser } from '../terminal/sudoPrompt'
 import { CommandContext } from './common'
+import { offerPortForward } from './portForwardOffer'
 
 const OPEN_TERMINALS_KEY = 'dari.openTerminals'
 const LAST_CWD_KEY = 'dari.lastCwd'
@@ -105,6 +106,7 @@ export function setupTerminalSessions (ctx: CommandContext, workspaceState: vsco
             rememberCwd(pty, cwd)
         },
         rememberedCwd: profile => globalState.get<Record<string, string>>(LAST_CWD_KEY, {})[profile.id],
+        portDetected: (pty, port) => void offerPortForward(pty, port),
     })
     disposables.push({ dispose: () => setTerminalHooks({}) })
 

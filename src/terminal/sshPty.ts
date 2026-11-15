@@ -15,6 +15,7 @@ import { LoginScriptRunner } from './loginScripts'
 import { OscScanner } from './osc'
 import { sessionEndAction } from './sessionEnd'
 import { SudoPrompt, SudoPromptDetector } from './sudoPrompt'
+import { DetectedPort, PortDetector } from './portDetect'
 
 /**
  * Optional services the UI layer plugs in on activation (TERM-15/25/26). The pty itself only reports
@@ -23,6 +24,8 @@ import { SudoPrompt, SudoPromptDetector } from './sudoPrompt'
 export interface TerminalHooks {
     /** sudo prints its password prompt; `activity` identifies this moment for typeSecretIfIdle() */
     sudoPrompt?(pty: SshPseudoterminal, prompt: SudoPrompt, activity: number): void
+    /** A local web address on the server appeared in the output (first time per port) */
+    portDetected?(pty: SshPseudoterminal, port: DetectedPort): void
     /** A shell is open (first time or after a reconnect) */
     shellOpened?(pty: SshPseudoterminal): void
     /** The remote shell reported a new current directory (OSC 7) */
@@ -65,6 +68,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     private reconnectAttempts = 0
     private reconnectTimer?: ReturnType<typeof setTimeout>
     private sudo = new SudoPromptDetector()
+    readonly ports = new PortDetector()
     /** Bumped on every input and output, so a stale offer can tell the terminal moved on */
     private activity = 0
 
@@ -85,6 +89,11 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     }
 
     /** User name the current connection logged in with */
+    /** The connection the shell runs on (while connected) */
+    get connection (): SshConnection | undefined {
+        return this.conn
+    }
+
     get loginUser (): string | undefined {
         return this.conn?.username
     }
@@ -194,6 +203,11 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         if (ev.cwd && ev.cwd !== this._cwd) {
             this._cwd = ev.cwd
             hooks.cwdChanged?.(this, ev.cwd)
+        }
+        if (hooks.portDetected) {
+            for (const port of this.ports.feed(text)) {
+                hooks.portDetected(this, port)
+            }
         }
         const sudo = this.sudo.feed(text)
         if (sudo) {
