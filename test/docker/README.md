@@ -41,6 +41,7 @@ cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpat
 | 8 | (0.8.0) 실제 `sudo` 프롬프트 감지 후 비밀번호 입력 (이미지에 sudo 포함, 이전 이미지는 다시 빌드) | 성공 | — |
 | 9 | (0.10.0) X11 포워딩: 서버 `xdpyinfo` → 이 PC의 가짜 X 서버, 쿠키 교체 (이미지에 xauth·xdpyinfo, `X11Forwarding yes`) | 성공 | — |
 | 10 | (0.11.0) SFTP 없는 서버(`Subsystem` 줄 삭제) → 셸 명령으로 쓰기·읽기·권한·목록·이름 바꾸기 | 성공 | `ssh -s sftp`: subsystem request failed |
+| 11 | (0.14.0) `docker restart dari-target` → 끊김 즉시 감지·다시 연결, `docker pause` (응답 없음) → keepalive(1초×3)로 3.9초에 감지·다시 연결 | 성공 | — |
 
 ## VS Code에서 직접 해 보기
 

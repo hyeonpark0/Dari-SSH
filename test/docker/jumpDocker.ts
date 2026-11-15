@@ -5,6 +5,7 @@
  */
 import * as fs from 'fs'
 import * as net from 'net'
+import { execFileSync } from 'child_process'
 import * as os from 'os'
 import * as path from 'path'
 import { nullLogger, stripAnsi } from '../../src/core/log'
@@ -45,6 +46,8 @@ const hosts: HostProfile[] = [
     profile('target-x11', { host: 'target', jumpHosts: ['bastion'], x11: true }),
     // sshtool-nosftp container: same image with the sftp Subsystem line removed (see test/docker/README.md)
     profile('nosftp', { port: 2235 }),
+    // Scenario 11: direct to the target container, with a short keepalive so a frozen server is noticed fast
+    profile('restart', { port: 2233, keepaliveInterval: 1000, keepaliveCountMax: 3 }),
 ]
 
 const ui: ConnectionUi = {
@@ -269,6 +272,59 @@ async function main (): Promise<void> {
         const home = await rfs.realpath('.')
         await rfs.remove(root, true)
         return `SFTP 시도: "${sftpError}" → 셸 방식, 쓰기 ${how}, 바이트 그대로, 권한 750 유지, 목록 [${names.join(', ')}], 홈 ${home}`
+    })
+    await scenario('11. 서버 재시작·멈춤 → 끊김 감지와 다시 연결 (docker restart / pause)', 'restart', async conn => {
+        const container = process.env.DARI_TARGET_CONTAINER ?? 'dari-target'
+        const docker = (...args: string[]) => execFileSync('docker', args, { stdio: 'ignore' })
+        const waitState = async (c: SshConnection, state: string, ms: number): Promise<number> => {
+            const t0 = Date.now()
+            while (c.state !== state && Date.now() - t0 < ms) {
+                await new Promise(r => setTimeout(r, 100))
+            }
+            if (c.state !== state) {
+                throw new Error(`${ms / 1000}초 안에 ${state} 가 되지 않음 (지금 ${c.state})`)
+            }
+            return Date.now() - t0
+        }
+        const readHello = async (c: SshConnection): Promise<string> => (await ops.readFile(await c.sftp(), '/home/subroot/hello.txt')).toString().trim()
+        /** A new connection, retried while sshd comes back up */
+        const reconnect = async (): Promise<{ c: SshConnection, ms: number }> => {
+            const t0 = Date.now()
+            for (;;) {
+                const c = newManager().acquire(hosts.find(h => h.id === 'restart')!)
+                try {
+                    await c.connect()
+                    return { c, ms: Date.now() - t0 }
+                } catch (e) {
+                    c.dispose()
+                    if (Date.now() - t0 > 30000) {
+                        throw e
+                    }
+                    await new Promise(r => setTimeout(r, 1000))
+                }
+            }
+        }
+        if (await readHello(conn) !== 'hello from target') {
+            throw new Error('처음 읽기 실패')
+        }
+        // 1) restart: sshd dies, the TCP connection is closed
+        docker('restart', '-t', '1', container)
+        const restartNoticed = await waitState(conn, 'disconnected', 20000)
+        const first = await reconnect()
+        const afterRestart = await readHello(first.c)
+        // 2) pause: the server freezes without closing anything; only keepalive can tell
+        docker('pause', container)
+        let freezeNoticed: number
+        try {
+            freezeNoticed = await waitState(first.c, 'disconnected', 20000)
+        } finally {
+            docker('unpause', container)
+        }
+        const second = await reconnect()
+        const afterFreeze = await readHello(second.c)
+        first.c.dispose()
+        second.c.dispose()
+        return `재시작: ${(restartNoticed / 1000).toFixed(1)}초 만에 끊김 감지, ${(first.ms / 1000).toFixed(1)}초 뒤 다시 연결·읽기 "${afterRestart}" / 멈춤(pause): keepalive 로 ${(freezeNoticed / 1000).toFixed(1)}초 만에 감지, 다시 연결·읽기 "${afterFreeze}"`
     })
     fs.rmSync(tmp, { recursive: true, force: true })
 }
