@@ -1240,6 +1240,20 @@
             "%config.terminal.restore.enumDescriptions.never%"
           ],
           "markdownDescription": "%config.terminal.restore.description%"
+        },
+        "dari.terminal.detectPorts": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "off"
+          ],
+          "default": "ask",
+          "scope": "application",
+          "enumDescriptions": [
+            "%config.terminal.detectPorts.enumDescriptions.ask%",
+            "%config.terminal.detectPorts.enumDescriptions.off%"
+          ],
+          "markdownDescription": "%config.terminal.detectPorts.description%"
         }
       }
     },
