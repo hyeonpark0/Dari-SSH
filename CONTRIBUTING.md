@@ -146,7 +146,9 @@ The UI is English by default and Korean when VS Code's display language is Korea
 - Release steps:
   1. Update `version` in `package.json` and add a section to `CHANGELOG.md`.
   2. Commit as `chore(release): vX.Y.Z`.
-  3. Tag `vX.Y.Z` (annotated) and push the tag. CI attaches the `.vsix` build to the run.
+  3. Tag `vX.Y.Z` (annotated) and push the tag. CI checks that the tag matches `package.json`, builds the `.vsix` and
+     creates a GitHub Release with it; the release notes are that version's `CHANGELOG.md` section
+     (`node scripts/release-notes.mjs vX.Y.Z` shows them locally).
 
 ## Code style
 
