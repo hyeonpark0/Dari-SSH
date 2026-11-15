@@ -175,7 +175,7 @@ Linked folders stand out in the Explorer: blue name, badge **⇅** (upload on sa
 
 Right-click a host → **Server Status** (or `SSH: Server Status`): CPU, memory, swap, load average, uptime, disks and the busiest processes, refreshed every 3 seconds while the panel is visible (**Pause** stops it). One short command per refresh reads `/proc` and runs `df` — nothing is installed, and it works on BusyBox servers too. Servers without Linux `/proc` (macOS, BSD) show their disks only.
 
-The status bar shows the same at a glance for the **current server** — the host of the active SSH terminal or `sftp://` file (else the last one used, or the only connected host): `CPU 23%  MEM 54%  DISK 71%` (root file system), highlighted at 90% or more, details in the tooltip, click for the panel. Only connected hosts are read (every 5 seconds, 30 in the background); it never connects by itself. Turn it off with `dari.statusBar.serverStatus`.
+The status bar shows the same at a glance for the **current server** — the host of the active SSH terminal or `sftp://` file: `CPU 23%  MEM 54%  DISK 71%` (root file system), highlighted at 90% or more, details in the tooltip, click for the panel. Only connected hosts are read (every 5 seconds, 30 in the background); it never connects by itself. With a local terminal or none, it shows **this PC** instead (desktop icon, system disk). Settings: `dari.statusBar.serverStatus`, `dari.statusBar.localStatus`.
 
 ## Search on the server
 
