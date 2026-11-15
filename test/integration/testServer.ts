@@ -688,6 +688,40 @@ ${TEST_GID} 27
                                 finish(0)
                                 return
                             }
+                            if (script.includes('@@dari-net')) {
+                                // like Debian 12 with iproute2 behind systemd-resolved's stub
+                                events.push('net:read')
+                                stream.write([
+                                    '@@dari-net 1', `@@uid ${TEST_UID}`, '@@hostname e2e-box', '@@conn 172.17.0.1 50122 10.0.0.5 22',
+                                    '@@ipj', JSON.stringify([
+                                        { ifname: 'lo', flags: ['LOOPBACK', 'UP'], mtu: 65536, operstate: 'UNKNOWN', link_type: 'loopback', address: '00:00:00:00:00:00', addr_info: [{ family: 'inet', local: '127.0.0.1', prefixlen: 8, scope: 'host' }] },
+                                        { ifname: 'ens3', flags: ['BROADCAST', 'UP'], mtu: 1500, operstate: 'UP', link_type: 'ether', address: '52:54:00:12:34:56', addr_info: [{ family: 'inet', local: '10.0.0.5', prefixlen: 24, scope: 'global' }, { family: 'inet6', local: '2001:db8::5', prefixlen: 64, scope: 'global' }] },
+                                    ]),
+                                    '@@dev', '  ens3: 123456 10 0 0 0 0 0 0 654321 8 0 0 0 0 0 0', '    lo: 100 1 0 0 0 0 0 0 100 1 0 0 0 0 0 0',
+                                    '@@iproute', 'default via 10.0.0.1 dev ens3 proto dhcp src 10.0.0.5 metric 100', '10.0.0.0/24 dev ens3 proto kernel scope link src 10.0.0.5',
+                                    '@@iproute6', 'default via fe80::1 dev ens3 proto ra metric 1024 pref medium',
+                                    '@@resolvlink ../run/systemd/resolve/stub-resolv.conf', '@@resolv', 'nameserver 127.0.0.53', 'options edns0 trust-ad', 'search corp.example',
+                                    '@@upstream', 'nameserver 10.0.0.2', 'nameserver 10.0.0.3', 'search corp.example',
+                                    '@@hosts', '127.0.0.1 localhost', '10.0.0.5 e2e-box', '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
+                            if (script.includes('@@dari-reach')) {
+                                // the target arrives as H='…'; db.internal answers, closed.internal refuses, other names do not resolve
+                                const host = /^H='([^']*)'/m.exec(script)?.[1] ?? ''
+                                events.push(`reach:${host}`)
+                                const head = ['@@dari-reach 1', '@@tools bash perl timeout getent', '@@resolver getent']
+                                const known = host === 'db.internal' || host === 'closed.internal'
+                                stream.write([
+                                    ...head, `@@rrc ${known ? 0 : 2}`, '@@addrs', ...known ? ['10.0.0.20      STREAM ' + host] : [],
+                                    ...known ? ['@@method bash', '@@t0 1794761907478313378 659.75', `@@rc ${host === 'db.internal' ? 0 : 1}`, '@@t1 1794761907490313378 659.76', '@@out',
+                                        ...host === 'db.internal' ? [] : ['dari: connect: Connection refused', `dari: line 1: /dev/tcp/${host}/5432: Connection refused`]] : [],
+                                    '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-ports')) {
                                 // like /proc/net/tcp: sshd of root on 0.0.0.0:22 (program hidden), the test ports on 127.0.0.1
                                 events.push('ports:list')

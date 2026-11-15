@@ -289,6 +289,18 @@ Trusted host keys live in `~/.ssh/known_hosts`, shared with the `ssh` command (t
 - Every change to `known_hosts` is confirmed first and keeps the previous file as `known_hosts.old`.
 - Other extensions or tasks: `executeCommand('dari.manageHostKeys', { host: 'web', action: 'list' | 'recheck' | 'replace' | 'forget' })` returns the result without showing anything.
 
+## Network
+
+Right-click a host → **Server Tools** → **Network…**: the server's network in one list, read-only and with nothing installed.
+
+- **Interfaces**: state, MAC, MTU, RX/TX bytes and every IPv4/IPv6 address with its prefix; the interface this SSH connection came in on is marked. Read with `ip -j addr` (iproute2), else `ip -o addr` (older iproute2, BusyBox), else `/sys/class/net`, `/proc/net/if_inet6` and `ifconfig` (BusyBox or net-tools) or `/proc/net/fib_trie` — minimal images often have neither `ip` nor `ifconfig`.
+- **Routes** and the **default gateway** (IPv4 and IPv6) from `ip route`, else `/proc/net/route` and `/proc/net/ipv6_route`.
+- **DNS** from `/etc/resolv.conf`: name servers and search domains. When it points at systemd-resolved's stub (127.0.0.53), the real upstream servers too, from `/run/systemd/resolve/resolv.conf` or `resolvectl`.
+- **Host name** and the `/etc/hosts` entries (in the text report).
+- **Can the server reach host:port?** (first row, or the plug button): enter `host:port`, `[IPv6]:port` or an `http(s)://` URL. The server resolves the name (`getent ahosts`, else `nslookup`) and tries a TCP connection for 3 seconds with the first tool it already has: `curl --connect-timeout` for URLs, bash's `/dev/tcp` (under `timeout 3`, or a watchdog when there is no `timeout`), `nc -z -w 3`, perl or python3. The answer says reachable (time, HTTP status for URLs), connection refused, no answer (firewall) or unknown name, with the addresses and the tool used.
+
+Selecting an address, gateway or DNS server copies it; **Open as text** at the top shows the whole report. Other extensions or tasks: `executeCommand('dari.network', { host: 'web', action: 'report' })` returns the parsed report, `{ host: 'web', action: 'reach', target: 'db.internal:5432' }` the reachability result, without showing anything.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

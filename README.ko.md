@@ -289,6 +289,18 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 - `known_hosts` 를 바꾸기 전에는 항상 확인을 받고, 이전 파일은 `known_hosts.old` 로 남깁니다.
 - 다른 확장·작업: `executeCommand('dari.manageHostKeys', { host: 'web', action: 'list' | 'recheck' | 'replace' | 'forget' })` 는 화면 없이 결과를 돌려줍니다.
 
+## 네트워크
+
+호스트 우클릭 → **서버 도구** → **네트워크…**: 서버의 네트워크를 목록 하나로, 읽기만 하고 설치하는 것도 없습니다.
+
+- **인터페이스**: 상태, MAC, MTU, 받은/보낸 바이트, IPv4·IPv6 주소와 프리픽스. 이 SSH 연결이 들어온 인터페이스는 표시됩니다. `ip -j addr` (iproute2), 없으면 `ip -o addr` (오래된 iproute2, BusyBox), 그것도 없으면 `/sys/class/net`·`/proc/net/if_inet6` 와 `ifconfig` (BusyBox 또는 net-tools) 또는 `/proc/net/fib_trie` 에서 읽습니다 — 작은 이미지에는 `ip` 도 `ifconfig` 도 없는 경우가 많습니다.
+- **경로**와 **기본 게이트웨이** (IPv4·IPv6): `ip route`, 없으면 `/proc/net/route`·`/proc/net/ipv6_route`.
+- **DNS**: `/etc/resolv.conf` 의 네임서버와 검색 도메인. systemd-resolved 의 스텁(127.0.0.53)을 가리키면 실제 상위 서버도 `/run/systemd/resolve/resolv.conf` 나 `resolvectl` 에서 읽어 보여 줍니다.
+- **호스트 이름**과 `/etc/hosts` 항목 (텍스트 보고서에).
+- **서버에서 host:port 에 연결되나요?** (첫 줄 또는 플러그 버튼): `host:port`, `[IPv6]:port` 또는 `http(s)://` URL 을 넣으면, 서버가 이름을 찾고 (`getent ahosts`, 없으면 `nslookup`) 이미 있는 첫 도구로 3초 동안 TCP 연결을 시도합니다: URL 은 `curl --connect-timeout`, 그 밖에는 bash 의 `/dev/tcp` (`timeout 3`, `timeout` 이 없으면 감시 타이머), `nc -z -w 3`, perl, python3 순서. 결과는 연결됨 (시간, URL 이면 HTTP 상태), 연결 거부, 응답 없음 (방화벽), 모르는 이름 중 하나이고 찾은 주소와 쓴 도구를 함께 알려 줍니다.
+
+주소·게이트웨이·DNS 서버 줄을 고르면 복사합니다. 위쪽 **텍스트로 열기** 는 보고서 전체. 다른 확장·작업: `executeCommand('dari.network', { host: 'web', action: 'report' })` 는 읽은 결과를, `{ host: 'web', action: 'reach', target: 'db.internal:5432' }` 는 연결 시험 결과를 화면 없이 돌려줍니다.
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).

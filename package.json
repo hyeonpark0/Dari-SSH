@@ -432,6 +432,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "dari.network",
+        "title": "%command.network.title%",
+        "category": "SSH",
+        "icon": "$(globe)"
+      },
+      {
         "command": "dari.manageHostKeys",
         "title": "%command.manageHostKeys.title%",
         "category": "SSH",
@@ -991,6 +997,10 @@
         {
           "command": "dari.loginHistory",
           "group": "1_watch@3"
+        },
+        {
+          "command": "dari.network",
+          "group": "1_watch@6"
         },
         {
           "command": "dari.tlsCertificates",
@@ -1881,7 +1891,8 @@
     "test:logins": "npm run test:compile && node out/test/docker/loginHistory.js",
     "test:errors": "npm run test:compile && node out/test/docker/recentErrors.js",
     "test:certs": "npm run test:compile && node out/test/docker/tlsCertificates.js",
-    "test:firewall": "npm run test:compile && node out/test/docker/firewall.js"
+    "test:firewall": "npm run test:compile && node out/test/docker/firewall.js",
+    "test:network": "npm run test:compile && node out/test/docker/network.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",

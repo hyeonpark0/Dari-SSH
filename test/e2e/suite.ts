@@ -756,6 +756,32 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await shown
         })
 
+        await step('network: report (ip -j, routes, systemd-resolved upstream), reachability from the server, the list opens', async () => {
+            srv.events.length = 0
+            type Net = {
+                hostname: string, interfaceSource: string, interfaces: { name: string, mine: boolean, rxBytes: number, addresses: { address: string }[] }[]
+                gateways: { gateway: string, family: number }[], dns: { stub: boolean, nameservers: string[], upstream: string[], search: string[] }, hosts: unknown[]
+            }
+            const n = await vscode.commands.executeCommand<Net>('dari.network', { profileId: HOST_ID, action: 'report' })
+            assert.deepEqual([n.hostname, n.interfaceSource], ['e2e-box', 'ip -j'])
+            assert.deepEqual(n.interfaces.map(i => [i.name, i.mine, i.rxBytes, i.addresses.map(a => a.address)]), [['ens3', true, 123456, ['10.0.0.5', '2001:db8::5']], ['lo', false, 100, ['127.0.0.1']]])
+            assert.deepEqual(n.gateways.map(g => [g.family, g.gateway]), [[4, '10.0.0.1'], [6, 'fe80::1']])
+            assert.deepEqual([n.dns.stub, n.dns.nameservers, n.dns.upstream, n.dns.search, n.hosts.length], [true, ['127.0.0.53'], ['10.0.0.2', '10.0.0.3'], ['corp.example'], 2])
+            type Reach = { status: string, method: string, ms: number, addresses: string[], message?: string }
+            const ok = await vscode.commands.executeCommand<Reach>('dari.network', { profileId: HOST_ID, action: 'reach', target: 'db.internal:5432' })
+            assert.deepEqual([ok.status, ok.method, ok.ms, ok.addresses], ['open', 'bash', 12, ['10.0.0.20']])
+            const closed = await vscode.commands.executeCommand<Reach>('dari.network', { profileId: HOST_ID, action: 'reach', target: 'closed.internal:5432' })
+            assert.deepEqual([closed.status, closed.message], ['refused', 'Connection refused'])
+            const unknown = await vscode.commands.executeCommand<Reach>('dari.network', { profileId: HOST_ID, action: 'reach', target: 'nosuch.invalid:80' })
+            assert.equal(unknown.status, 'unresolved')
+            assert.deepEqual(srv.events.filter(e => e.startsWith('reach:')), ['reach:db.internal', 'reach:closed.internal', 'reach:nosuch.invalid'])
+            const shown = vscode.commands.executeCommand('dari.network', { profileId: HOST_ID })
+            await waitFor('read for the list', () => srv.events.filter(e => e === 'net:read').length === 2)
+            await new Promise(r => setTimeout(r, 300))
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await shown
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

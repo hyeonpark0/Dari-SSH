@@ -1,0 +1,19 @@
+@@dari-reach 1
+@@tools bash nc perl curl timeout getent
+@@resolver getent
+@@rrc 0
+@@addrs
+fd00:dada::2    STREAM netinfo-debian
+fd00:dada::2    DGRAM  
+fd00:dada::2    RAW    
+172.29.10.2     STREAM 
+172.29.10.2     DGRAM  
+172.29.10.2     RAW    
+@@method curl
+@@t0 1794761916998325010 669.27
+@@t1 1794761917021420041 669.30
+@@rc 1
+@@out
+curl: (1) Received HTTP/0.9 when not allowed
+dari-curl 000 fd00:dada::2 0.001780
+@@end

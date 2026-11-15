@@ -1,0 +1,16 @@
+@@dari-reach 1
+@@tools nc timeout getent nslookup
+@@resolver getent
+@@rrc 0
+@@addrs
+172.29.10.2     STREAM netinfo-debian
+172.29.10.2     DGRAM  netinfo-debian
+fd00:dada::2    STREAM netinfo-debian
+fd00:dada::2    DGRAM  netinfo-debian
+@@method nc
+@@t0 1794761912 665.04
+@@t1 1794761912 665.05
+@@rc 1
+@@out
+
+@@end
