@@ -2,7 +2,7 @@
   "name": "dari-ssh",
   "displayName": "Dari SSH",
   "description": "%description%",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "publisher": "idevel",
   "license": "MIT",
   "repository": {
@@ -1526,6 +1526,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "%config.statusBar.serverStatus%"
+        },
+        "dari.statusBar.localStatus": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.statusBar.localStatus%"
         },
         "dari.snippets": {
           "type": "array",

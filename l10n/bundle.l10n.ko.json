@@ -533,6 +533,7 @@
     "The server refused to forward port {0}:{1} ({2}). Check the AllowTcpForwarding / GatewayPorts settings of sshd": "서버가 포트 {0}:{1} 포워딩을 거부했습니다 ({2}). sshd 의 AllowTcpForwarding / GatewayPorts 설정을 확인하세요",
     "Theme color id": "테마 색 id",
     "Then type": "입력할 내용",
+    "This PC": "내 PC",
     "This key is marked as revoked in known_hosts. The connection was refused.\n\n{0} {1}": "known_hosts에서 폐기된 키로 표시된 키입니다. 연결을 거부했습니다.\n\n{0} {1}",
     "This server has no Linux /proc file system, so only the disks can be shown.": "이 서버에는 Linux /proc 파일 시스템이 없어 디스크만 보여 줄 수 있습니다.",
     "Through {0} proxy {1}:{2}": "{0} 프록시 {1}:{2} 경유",
