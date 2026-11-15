@@ -1005,6 +1005,28 @@ export class SshConnection {
         })
     }
 
+    /**
+     * Runs a command and hands back its channel to stream the output (e.g. `tail -F`). With `pty`, the
+     * server hangs up the command when the channel is closed, so nothing keeps running there.
+     */
+    openExec (command: string, opts: { pty?: { cols: number, rows: number } } = {}): Promise<ClientChannel> {
+        const client = this.requireClient()
+        return new Promise((resolve, reject) => {
+            const done = (err: Error | undefined, channel: ClientChannel): void => {
+                if (err) {
+                    reject(new Error(t('Cannot run the command: {0}', err.message)))
+                } else {
+                    resolve(channel)
+                }
+            }
+            if (opts.pty) {
+                client.exec(command, { pty: { term: 'dumb', cols: opts.pty.cols, rows: opts.pty.rows } }, done)
+            } else {
+                client.exec(command, done)
+            }
+        })
+    }
+
     /** One SFTP session per connection, opened lazily and shared. */
     sftp (): Promise<SFTPWrapper> {
         if (!this.sftpPromise) {

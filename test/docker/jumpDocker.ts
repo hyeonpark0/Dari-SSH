@@ -9,7 +9,7 @@ import { execFileSync } from 'child_process'
 import * as os from 'os'
 import * as path from 'path'
 import { nullLogger, stripAnsi } from '../../src/core/log'
-import { errorMessage } from '../../src/core/util'
+import { errorMessage, shellQuote } from '../../src/core/util'
 import { HostProfile, PROFILE_DEFAULTS } from '../../src/config/profile'
 import { MemorySecretStore } from '../../src/config/secrets'
 import { ConnectionUi, SshConnection } from '../../src/ssh/connection'
@@ -26,6 +26,7 @@ import { sh } from '../../src/sftp/shellFs'
 import { ALREADY_MARKER, generateKey, INSTALL_MARKER, installKeyScript } from '../../src/ssh/keySetup'
 import { promptMatchesUser, SudoPromptDetector } from '../../src/terminal/sudoPrompt'
 import { parseStatus, STATUS_SCRIPT, summarize } from '../../src/ssh/serverStatus'
+import { FollowFilter, followScript, parseFilter } from '../../src/terminal/follow'
 
 const keyFile = process.argv[2]
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-docker-run-'))
@@ -366,6 +367,39 @@ async function main (): Promise<void> {
         }
         const mem = st.memory
         return `${st.os} / ${st.kernel}, 코어 ${st.cores}, CPU ${st.cpuPercent}%, 메모리 ${Math.round((mem.total - mem.available) / 1048576)}/${Math.round(mem.total / 1048576)} MB, 디스크 ${st.disks.map(d => d.mount).join(' ')}, 부하 ${st.load.join(' ')}, 1위 프로세스 ${busy.name}(pid ${busy.pid}) CPU ${busy.cpu}%`
+    })
+    await scenario('14. 로그 따라가기 (BusyBox tail -F, exec + PTY) → 새 줄 도착, 멈추면 서버에 tail 이 남지 않음', 'target-ok', async conn => {
+        const log = '/tmp/dari follow.log'
+        await conn.exec(sh(`printf 'old 1\\nold 2\\n' > ${shellQuote(log)}`))
+        const ch = await conn.openExec(sh(followScript(log, 1)), { pty: { cols: 1000, rows: 30 } })
+        let out = ''
+        ch.on('data', (d: Buffer) => {
+            out += d.toString('utf8')
+        })
+        const closed = new Promise<void>(r => ch.on('close', () => r()))
+        const until = async (what: string, check: () => boolean): Promise<void> => {
+            for (let i = 0; i < 100 && !check(); i++) {
+                await new Promise(r => setTimeout(r, 50))
+            }
+            if (!check()) {
+                throw new Error(`${what}: ${JSON.stringify(out)}`)
+            }
+        }
+        await until('마지막 1줄', () => out.includes('old 2'))
+        await conn.exec(sh(`echo 'ERROR new line' >> ${shellQuote(log)}`))
+        await until('새 줄', () => out.includes('ERROR new line'))
+        const filtered = new FollowFilter(parseFilter('error')).feed(out)
+        const running = async () => (await conn.exec(sh("ps -o pid,args | grep '[t]ail -n 1' || true"))).stdout.toString().trim()
+        const before = await running()
+        ch.write('\x03')
+        ch.close()
+        await closed
+        await new Promise(r => setTimeout(r, 300))
+        const after = await running()
+        if (out.includes('old 1') || !before || after) {
+            throw new Error(JSON.stringify({ out, before, after }))
+        }
+        return `-n 1 → "old 2" 만, 추가한 줄 도착, 필터 결과 ${JSON.stringify(filtered.trim())}, 멈추기 전 tail ${before.split('\n').length}개 → 멈춘 뒤 0개`
     })
     fs.rmSync(tmp, { recursive: true, force: true })
 }

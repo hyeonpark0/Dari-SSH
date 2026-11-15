@@ -2,7 +2,7 @@
   "name": "dari-ssh",
   "displayName": "Dari SSH",
   "description": "%description%",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "publisher": "idevel",
   "license": "MIT",
   "repository": {
@@ -349,6 +349,12 @@
         "icon": "$(pulse)"
       },
       {
+        "command": "dari.followFile",
+        "title": "%command.followFile.title%",
+        "category": "SSH",
+        "icon": "$(output)"
+      },
+      {
         "command": "dari.terminalToggleLog",
         "title": "%command.terminalToggleLog.title%",
         "category": "SSH",
@@ -635,6 +641,11 @@
           "group": "dari@1"
         },
         {
+          "command": "dari.followFile",
+          "when": "resourceScheme == sftp && !explorerResourceIsFolder",
+          "group": "dari@1"
+        },
+        {
           "command": "dari.download",
           "when": "resourceScheme == sftp",
           "group": "dari@2"
@@ -705,6 +716,10 @@
           "command": "dari.uploadToServer",
           "when": "resourceScheme == file && dari.hasSyncLinks",
           "group": "dari-sync@2"
+        },
+        {
+          "command": "dari.followFile",
+          "when": "resourceScheme == sftp"
         }
       ],
       "terminal/title/context": [

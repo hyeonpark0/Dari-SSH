@@ -20,6 +20,7 @@
   "command.editHostJson.title": "Edit in settings.json",
   "command.editHostQuick.title": "Edit Host (Quick Pick)…",
   "command.editSnippet.title": "Edit Snippet…",
+  "command.followFile.title": "Follow File (tail -f)",
   "command.forgetPassword.title": "Delete Saved Password",
   "command.importTabby.title": "Import from Tabby…",
   "command.linkFolder.title": "Link with Server Folder…",

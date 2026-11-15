@@ -27,6 +27,7 @@ import { registerMultiRunCommands } from './multiRun'
 import { registerLogCommands } from './terminalLogging'
 import { registerSyncCommands } from './sync'
 import { registerServerStatusCommands } from './serverStatus'
+import { registerFollowCommands } from './followFile'
 import { registerTerminalCommands } from './terminalCommands'
 
 export type { CommandContext } from './common'
@@ -292,6 +293,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerLogCommands(ctx, reg),
         ...registerSyncCommands(ctx, reg),
         ...registerServerStatusCommands(ctx, reg),
+        ...registerFollowCommands(ctx, reg),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),
         reg('connect', t('Connect'), arg => openTerminal(ctx, arg)),
