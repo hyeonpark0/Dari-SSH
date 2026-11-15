@@ -115,7 +115,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -248,6 +248,16 @@ export async function run (): Promise<void> {
             await waitFor('tunnel through bastion', () => srv.events.includes(`tcpip:127.0.0.1:${srv.port}`))
             await waitFor('shell behind bastion', () => srv.events.some(e => e.startsWith('shell:start:')))
             terminal.dispose()
+        })
+
+        await step('copy diagnostics: anonymous summary on the clipboard', async () => {
+            await vscode.commands.executeCommand('dari.copyDiagnostics')
+            const text = await vscode.env.clipboard.readText()
+            assert.match(text, /## Dari SSH diagnostics/)
+            assert.match(text, /2 host\(s\) by source: settings 2/)
+            const summary = text.slice(0, text.indexOf('### Recent log'))
+            assert.ok(!summary.includes('127.0.0.1') && !summary.includes('E2E'), 'no host data before the log section')
+            await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor')
         })
 
         await step('the host editor opens as a tab (UI-20)', async () => {
