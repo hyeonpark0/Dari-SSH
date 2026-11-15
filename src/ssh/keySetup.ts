@@ -6,6 +6,7 @@
  */
 import * as path from 'path'
 import { utils as sshUtils } from 'ssh2'
+import { t } from '../core/l10n'
 import { shellQuote } from '../core/util'
 
 const KEY_LINE = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]+={0,3}( [^\r\n]*)?$/
@@ -28,12 +29,29 @@ export interface GeneratedKey {
     publicKey: string
 }
 
-/** New ed25519 key in OpenSSH format, encrypted when a passphrase is given (like ssh-keygen). */
-export function generateKey (comment: string, passphrase?: string): GeneratedKey {
-    const pair = passphrase
-        ? sshUtils.generateKeyPairSync('ed25519', { comment, passphrase, cipher: 'aes256-ctr', rounds: 16 })
-        : sshUtils.generateKeyPairSync('ed25519', { comment })
-    return { privateKey: pair.private, publicKey: pair.public.trim() }
+type KeyGenerator = (comment: string, passphrase?: string) => { private: string, public: string }
+
+const ssh2Generator: KeyGenerator = (comment, passphrase) => passphrase
+    ? sshUtils.generateKeyPairSync('ed25519', { comment, passphrase, cipher: 'aes256-ctr', rounds: 16 })
+    : sshUtils.generateKeyPairSync('ed25519', { comment })
+
+/**
+ * New ed25519 key in OpenSSH format, encrypted when a passphrase is given (like ssh-keygen).
+ * ssh2's generator now and then (about 1 in 200 unencrypted keys) writes a private key that
+ * neither ssh2 nor OpenSSH can read ("invalid format"), so each key is read back and, if needed,
+ * made again.
+ */
+export function generateKey (comment: string, passphrase?: string, generate: KeyGenerator = ssh2Generator): GeneratedKey {
+    for (let attempt = 0; attempt < 10; attempt++) {
+        const pair = generate(comment, passphrase)
+        const parsed = sshUtils.parseKey(pair.private, passphrase)
+        const key = Array.isArray(parsed) ? parsed[0] : parsed
+        // Readable, and the private key belongs to the public key that is installed on the server
+        if (key && !(key instanceof Error) && key.getPublicSSH().toString('base64') === pair.public.trim().split(/\s+/)[1]) {
+            return { privateKey: pair.private, publicKey: pair.public.trim() }
+        }
+    }
+    throw new Error(t('Could not create a valid key'))
 }
 
 /** ~/.ssh/id_ed25519 when free, else ~/.ssh/id_ed25519_<host id> (then -2, -3…). */

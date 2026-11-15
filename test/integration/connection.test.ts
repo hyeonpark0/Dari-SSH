@@ -11,7 +11,7 @@ import { MemorySecretStore, passphraseKey, passwordKey } from '../../src/config/
 import { ConnectionDeps, ConnectionUi, HostKeyDecision, HostKeyQuestion, PasswordRetry, SaveOffer, SecretAnswer, SshConnection } from '../../src/ssh/connection'
 import { ConnectionManager } from '../../src/ssh/connectionManager'
 import { KnownHostsStore } from '../../src/ssh/knownHosts'
-import { startTestServer, TestServer } from './testServer'
+import { startTestServer, TestServer, keyPair } from './testServer'
 
 export class FakeUi implements ConnectionUi {
     calls: string[] = []
@@ -154,7 +154,7 @@ describe('host key verification', () => {
 
     it('rejects a changed key even if the UI would trust it', async () => {
         const khFile = path.join(tmp, 'kh_changed')
-        const other = utils.generateKeyPairSync('ed25519')
+        const other = keyPair()
         const otherBlob = (utils.parseKey(other.public) as { getPublicSSH(): Buffer }).getPublicSSH().toString('base64')
         fs.writeFileSync(khFile, `[127.0.0.1]:${server.port} ssh-ed25519 ${otherBlob}\n`)
         const ui = new FakeUi()
