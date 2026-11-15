@@ -15,6 +15,7 @@ import { VscodeConnectionUi } from './ui/prompts'
 import { ConnectionHolds, RecentHosts } from './ui/common'
 import { registerTerminalProfile, trackActiveTerminal } from './ui/terminalCommands'
 import { createConnectionStatus } from './ui/statusBar'
+import { createLogStatus } from './ui/terminalLogging'
 import { watchLostConnections } from './ui/connectionLost'
 import { setupTerminalSessions } from './ui/terminalSession'
 import { HostDragAndDrop } from './ui/hostMove'
@@ -149,6 +150,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         registerTerminalProfile(commandContext),
         trackActiveTerminal(),
         createConnectionStatus(commandContext),
+        createLogStatus(),
         watchLostConnections(commandContext),
         setupTerminalSessions(commandContext, context.workspaceState, context.globalState),
     )

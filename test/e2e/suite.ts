@@ -115,7 +115,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -268,11 +268,11 @@ export async function run (): Promise<void> {
             srv.events.length = 0
             const terminal = api!.openTerminal(HOST_ID)!
             await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
-            await vscode.commands.executeCommand('dari.terminalToggleLog')
+            await vscode.commands.executeCommand('dari.terminalStartLog')
             terminal.sendText('echo log-ok')
             await waitFor('echo', () => srv.events.join('').includes('echo log-ok'))
             await new Promise(r => setTimeout(r, 300))
-            await vscode.commands.executeCommand('dari.terminalToggleLog')
+            await vscode.commands.executeCommand('dari.terminalStopLog')
             await new Promise(r => setTimeout(r, 300))
             const [file] = fs.readdirSync(logDir)
             assert.match(file, /^E2E_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.log$/)
