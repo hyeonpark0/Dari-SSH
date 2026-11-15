@@ -689,3 +689,11 @@
 **설계:** 명령과 필터는 `terminal/follow.ts` (단위 테스트). `SshConnection.openExec` 로 PTY 있는 exec 채널 — PTY 가 없으면 채널을 닫아도 tail 은 다음 줄을 쓰려다 SIGPIPE 를 받을 때까지 서버에 남음. 멈출 때 Ctrl+C 를 PTY 로 보내고 채널을 닫음 (Docker 시나리오 14 에서 ps 로 확인)
 
 **발견한 버그:** 0.19.0 부터 가끔 실패하던 테스트의 원인 = ssh2 `generateKeyPairSync('ed25519')` 가 암호 없는 키를 약 0.5% 확률로 망가뜨림 (3000개 중 15개, OpenSSH 도 못 읽음). 테스트 서버의 호스트 키가 망가지면 그 테스트 파일 전체가 실패. 확장의 키 로그인 설정도 같은 함수를 써서 사용자 키가 망가질 수 있었음 → 다시 읽어 확인하고 다시 만들기 (고친 뒤 3000개 중 0개)
+
+## 부록: 0.24.0 진행 현황 — 2026-11-15
+
+**추가 기능 (목록 밖):** Docker 컨테이너 (목록·로그 따라가기·셸·시작/중지/재시작·inspect)
+
+**설계:** 명령·파싱·오류 구분은 `ssh/docker.ts` (단위 테스트, 실제 Docker 29 출력으로). 명령에는 검증한 컨테이너 ID 만 넣음 (이름은 셸에 안 감). 로그는 0.23.0 의 따라가기 터미널을 일반화(`openStreamTerminal`)해 재사용, 셸은 SSH 터미널에 `docker exec -it` 입력. 권한: `docker` 가 permission denied 면 `sudo -n docker` (호스트별로 기억), 셸은 대화형이라 `sudo docker` (비밀번호를 물을 수 있음)
+
+**확인:** 단위 4개, E2E (가짜 docker: 로그·Ctrl+C·재시작·셸), Docker 시나리오 15 (실제 docker 소켓, 권한 없음 → sudo -n, 로그·Ctrl+C 뒤 프로세스 0개·재시작). E2E 에서 따라가기를 연 직후의 Ctrl+C 가 무시되는 경쟁 상태를 찾아 고침

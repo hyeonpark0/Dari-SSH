@@ -178,6 +178,16 @@ Right-click a host → **Server Status** (or `SSH: Server Status`): CPU, memory,
 
 The status bar shows the same at a glance for the **current server** — the host of the active SSH terminal or `sftp://` file: `CPU 23%  MEM 54%  DISK 71%` (root file system), highlighted at 90% or more, details in the tooltip, click for the panel. Only connected hosts are read (every 5 seconds, 30 in the background); it never connects by itself. With a local terminal or none, it shows **this PC** instead (desktop icon, system disk). Settings: `dari.statusBar.serverStatus`, `dari.statusBar.localStatus`.
 
+## Docker containers
+
+Right-click a host → **Docker Containers…**: the containers of the server (running first) with image, status and ports. Pick one for:
+
+- **Follow logs** — `docker logs -f` in a terminal tab, with the same keys as Follow File (**/** filter, **Enter** mark, **Ctrl+C** stop)
+- **Open a shell in the container** — `docker exec -it` (bash when the container has it, otherwise sh)
+- **Start / Stop / Restart** (stop and restart ask first), **Details** (`docker inspect` as JSON), **Copy container id**
+
+The buttons on each row open the logs or a shell directly. It uses the server's own `docker` command. If the account may not use the Docker socket, passwordless `sudo -n docker` is tried; otherwise you are told how to give the account access. Keybindings can run an action directly: `{ "command": "dari.dockerContainers", "args": { "host": "web", "container": "nginx", "action": "logs" } }` (actions: logs, shell, start, stop, restart, inspect, copyId).
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

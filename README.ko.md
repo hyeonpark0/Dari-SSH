@@ -178,6 +178,16 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 
 상태 표시줄에는 **지금 서버** — 활성 SSH 터미널이나 `sftp://` 파일의 호스트 — 의 상태가 한눈에 보입니다: `CPU 23%  MEM 54%  DISK 71%` (루트 파일 시스템). 90% 이상이면 강조, 툴팁에 자세히, 누르면 패널. 연결된 호스트만 읽고(5초마다, VS Code 가 뒤에 있으면 30초) 스스로 연결하지 않습니다. 로컬 터미널이거나 터미널이 없으면 대신 **내 PC** 상태를 보여 줍니다 (모니터 아이콘, 시스템 디스크). 설정: `dari.statusBar.serverStatus`, `dari.statusBar.localStatus`.
 
+## Docker 컨테이너
+
+호스트 우클릭 → **Docker 컨테이너…**: 서버의 컨테이너 목록 (실행 중인 것 먼저, 이미지·상태·포트). 하나를 고르면:
+
+- **로그 따라가기** — 터미널 탭에 `docker logs -f`. 로그 따라가기와 같은 키 (**/** 필터, **Enter** 표시선, **Ctrl+C** 중지)
+- **컨테이너 안에서 셸 열기** — `docker exec -it` (bash 가 있으면 bash, 없으면 sh)
+- **시작 / 중지 / 재시작** (중지·재시작은 먼저 확인), **상세 정보** (`docker inspect` JSON), **컨테이너 ID 복사**
+
+목록의 줄 오른쪽 버튼으로 로그나 셸을 바로 열 수도 있습니다. 서버에 있는 `docker` 명령을 쓰고, 계정에 Docker 소켓 권한이 없으면 비밀번호 없는 `sudo -n docker` 를 시도합니다. 그것도 안 되면 권한을 주는 방법을 안내합니다. 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.dockerContainers", "args": { "host": "web", "container": "nginx", "action": "logs" } }` (action: logs, shell, start, stop, restart, inspect, copyId).
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).
