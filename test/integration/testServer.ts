@@ -212,10 +212,23 @@ function serveSftp (sftp: SFTPWrapper, root: string): void {
     })
 }
 
+/**
+ * An ed25519 key pair that ssh2 can read back: its generator now and then (about 1 in 200) writes an
+ * unreadable private key, which made test servers fail to start at random ("Malformed OpenSSH private key").
+ */
+export function keyPair (opts?: { passphrase: string, cipher: string, rounds: number }): { private: string, public: string } {
+    for (;;) {
+        const pair = opts ? utils.generateKeyPairSync('ed25519', opts) : utils.generateKeyPairSync('ed25519')
+        if (!(utils.parseKey(pair.private, opts?.passphrase) instanceof Error)) {
+            return pair
+        }
+    }
+}
+
 export async function startTestServer (): Promise<TestServer> {
-    const hostKey = utils.generateKeyPairSync('ed25519')
-    const clientKey = utils.generateKeyPairSync('ed25519')
-    const encryptedClientKey = { ...utils.generateKeyPairSync('ed25519', { passphrase: 'keypass', cipher: 'aes256-ctr', rounds: 16 }), passphrase: 'keypass' }
+    const hostKey = keyPair()
+    const clientKey = keyPair()
+    const encryptedClientKey = { ...keyPair({ passphrase: 'keypass', cipher: 'aes256-ctr', rounds: 16 }), passphrase: 'keypass' }
     const allowedKeys = [clientKey.public, encryptedClientKey.public].map(k => utils.parseKey(k) as ParsedKey)
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-it-'))
     fs.mkdirSync(path.join(root, 'home'))
@@ -424,6 +437,20 @@ ${TEST_GID} 27
                             finish(0)
                         }
                         pump()
+                    } else if (info.command.includes('tail -n') && info.command.includes('-F')) {
+                        events.push('tail:start')
+                        stream.write('line 1\r\nERROR boom\r\nline 3\r\n')
+                        let n = 0
+                        const tick = setInterval(() => stream.write(`tick ${++n}\r\n`), 100)
+                        stream.on('data', (d: Buffer) => {
+                            if (d.includes(3)) {
+                                events.push('tail:ctrl-c')
+                            }
+                        })
+                        stream.on('close', () => {
+                            clearInterval(tick)
+                            events.push('tail:closed')
+                        })
                     } else if (info.command === 'sh -s') {
                         // The server status script arrives on stdin: answer like a small Linux box
                         // whose CPU counters move between calls

@@ -26,6 +26,21 @@ describe('key login setup', () => {
         assert.ok(!(sshUtils.parseKey(secret, 'pass phrase') instanceof Error))
     })
 
+    it('makes the key again when the generator writes one that cannot be read (ssh2, ~1 in 200)', () => {
+        const toPair = (k: { privateKey: string, publicKey: string }) => ({ private: k.privateKey, public: k.publicKey })
+        const good = toPair(generateKey('x'))
+        const other = toPair(generateKey('x'))
+        // a private key cut short, like the broken ones ssh2 sometimes writes
+        const lines = good.private.trim().split('\n')
+        const broken = { private: [lines[0], lines[1].slice(0, -8), ...lines.slice(2)].join('\n'), public: good.public }
+        const outputs = [broken, { private: other.private, public: good.public }, good]
+        let calls = 0
+        const key = generateKey('x', undefined, () => outputs[calls++])
+        assert.equal(calls, 3, 'unreadable, then private and public keys that do not match, then good')
+        assert.equal(key.privateKey, good.private)
+        assert.throws(() => generateKey('x', undefined, () => broken), /Could not create a valid key/)
+    })
+
     it('suggests a key file name that is free', () => {
         const dir = path.join('home', '.ssh')
         const taken = new Set([path.join(dir, 'id_ed25519'), path.join(dir, 'id_ed25519_web-1.pub')])
