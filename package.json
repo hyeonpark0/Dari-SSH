@@ -432,6 +432,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "dari.tlsCertificates",
+        "title": "%command.tlsCertificates.title%",
+        "category": "SSH",
+        "icon": "$(workspace-trusted)"
+      },
+      {
         "command": "dari.recentErrors",
         "title": "%command.recentErrors.title%",
         "category": "SSH",
@@ -958,6 +964,10 @@
         {
           "command": "dari.loginHistory",
           "group": "1_watch@3"
+        },
+        {
+          "command": "dari.tlsCertificates",
+          "group": "1_watch@5"
         },
         {
           "command": "dari.recentErrors",
@@ -1838,7 +1848,8 @@
     "hooks:install": "git config core.hooksPath .githooks && git config commit.template .gitmessage",
     "test:updates": "npm run test:compile && node out/test/docker/packageUpdates.js",
     "test:logins": "npm run test:compile && node out/test/docker/loginHistory.js",
-    "test:errors": "npm run test:compile && node out/test/docker/recentErrors.js"
+    "test:errors": "npm run test:compile && node out/test/docker/recentErrors.js",
+    "test:certs": "npm run test:compile && node out/test/docker/tlsCertificates.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",
