@@ -463,6 +463,32 @@ ${TEST_GID} 27
                         events.push(`docker:${action}:${id.slice(0, 4)}`)
                         stream.write(`${id}\n`)
                         finish(0)
+                    } else if (info.command.includes('@@dari-du')) {
+                        // a fake du over the served folder: sizes in KiB of what is directly inside
+                        const dir = /D=\W*(\/[^'\\]*)/.exec(info.command)![1]
+                        const abs = toFsPath(root, dir)
+                        events.push(`du:${dir}`)
+                        const kb = (p: string): number => {
+                            const st = fs.statSync(p)
+                            return st.isDirectory()
+                                ? 4 + fs.readdirSync(p).reduce((sum, n) => sum + kb(path.join(p, n)), 0)
+                                : Math.ceil(st.size / 1024)
+                        }
+                        const names = fs.readdirSync(abs)
+                        const child = (n: string) => (dir === '/' ? '' : dir) + '/' + n
+                        stream.write([
+                            '@@dari-du 1', '@@df', '/dev/vda1 10000000 4000000 6000000 40% /',
+                            '@@dirs', ...names.filter(n => fs.statSync(path.join(abs, n)).isDirectory()).map(child),
+                            '@@mounts', '/', '/proc',
+                            '@@du', ...names.map(n => `${kb(path.join(abs, n))}\t${child(n)}`), `${kb(abs)}\t${dir}`,
+                            '@@end', '',
+                        ].join('\n'))
+                        finish(0)
+                    } else if (info.command.includes('rm -rf -- ')) {
+                        const target = /rm -rf -- \W*(\/[^'\\]*)/.exec(info.command)![1]
+                        events.push(`rm:${target}`)
+                        fs.rmSync(toFsPath(root, target), { recursive: true, force: true })
+                        finish(0)
                     } else if (/systemctl (start|stop|restart|reload|enable|disable) /.test(info.command)) {
                         // a fake systemd: web runs, worker failed; changes go through sudo -n (not root)
                         const [, action, unit] = /(?:sudo -n )?systemctl (\w+) \W*([\w@.-]+\.service)/.exec(info.command)!

@@ -30,6 +30,7 @@ import { FollowFilter, followScript, parseFilter } from '../../src/terminal/foll
 import { actionCommand, classifyDockerError, DockerCommand, listCommand, logsCommand, parseContainers } from '../../src/ssh/docker'
 import * as systemd from '../../src/ssh/systemd'
 import { forwardTarget, parsePorts, PORTS_SCRIPT } from '../../src/ssh/listeningPorts'
+import { deleteCommand, diskUsageScript, parseDiskUsage } from '../../src/ssh/diskUsage'
 
 const keyFile = process.argv[2]
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-docker-run-'))
@@ -553,6 +554,28 @@ async function main (): Promise<void> {
             await run('kill $(cat /tmp/dari-listen.pid) 2>/dev/null; rm -f /tmp/dari-listen.pid')
         }
     })
+    for (const [name, id] of [['BusyBox du (Alpine)', 'keysetup'], ['GNU du (Debian)', 'systemd-ops']]) {
+        await scenario(`19. 디스크 사용량, ${name} → 큰 것 먼저·폴더 구분·디스크 정보, 큰 폴더 삭제 후 다시 측정, 권한 없는 폴더 수`, id, async conn => {
+            const run = async (cmd: string) => conn.exec(sh(cmd))
+            await run("rm -rf /tmp/dari-du; mkdir -p '/tmp/dari-du/big/deep' '/tmp/dari-du/a dir' && head -c 2000000 /dev/urandom > /tmp/dari-du/big/deep/data && head -c 100000 /dev/urandom > /tmp/dari-du/small.log && echo x > '/tmp/dari-du/a dir/x'")
+            const measure = async (dir: string) => {
+                const r = await run(diskUsageScript(dir))
+                return parseDiskUsage(dir, r.stdout.toString('utf8'), r.stderr)
+            }
+            const before = await measure('/tmp/dari-du/')
+            const order = before.entries.map(e => `${e.name}${e.dir ? '/' : ''}`).join(' ')
+            const big = before.entries[0]
+            const removed = await run(deleteCommand(big.path))
+            const after = await measure('/tmp/dari-du')
+            const root = await measure('/root')
+            await run('rm -rf /tmp/dari-du')
+            if (order !== 'big/ small.log a dir/' || big.kb < 1900 || !before.disk || removed.code !== 0 || after.entries.some(e => e.name === 'big') ||
+                after.totalKb >= before.totalKb - 1900 || root.unreadable < 1) {
+                throw new Error(JSON.stringify({ order, before, after, root, rm: removed.stderr }))
+            }
+            return `순서 "${order}", big ${big.kb} KB, 전체 ${before.totalKb} → 삭제 후 ${after.totalKb} KB, 디스크 ${before.disk.mount} ${before.disk.usedKb}/${before.disk.sizeKb} KB, /root 읽지 못한 폴더 ${root.unreadable}개`
+        })
+    }
     fs.rmSync(tmp, { recursive: true, force: true })
 }
 

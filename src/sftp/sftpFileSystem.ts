@@ -474,6 +474,12 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         this.changeEmitter.fire([{ type: vscode.FileChangeType.Deleted, uri }])
     }
 
+    /** Removed by a command on the server (not through this provider): drop cached listings, tell the explorer */
+    notifyDeleted (uri: vscode.Uri): void {
+        this.forgetBaselines(uri)
+        this.changeEmitter.fire([{ type: vscode.FileChangeType.Deleted, uri }])
+    }
+
     async rename (oldUri: vscode.Uri, newUri: vscode.Uri, options: { overwrite: boolean }): Promise<void> {
         if (oldUri.authority !== newUri.authority) {
             throw vscode.FileSystemError.NoPermissions(t('Moving between different hosts is not supported'))

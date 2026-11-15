@@ -205,6 +205,12 @@ Right-click a host → **Listening Ports…**: the TCP ports programs listen on 
 
 The ports are read from the kernel (`/proc/net/tcp`), so `ss`, `netstat` or `lsof` are not needed (BusyBox and minimal containers work). Programs of other accounts are shown by their owner only, unless you log in as root. Keybindings and other extensions can forward directly: `{ "command": "dari.serverPorts", "args": { "host": "web", "port": 3000, "action": "open" } }` — the command returns the port on this PC (`action`: forward or open).
 
+## Disk usage
+
+Right-click a remote folder in the Explorer (or a host) → **Disk Usage…**: what fills the folder, largest first, with a bar for each share. It is measured on the server with `du`, so nothing is downloaded. Open a folder to go down, **..** to go back up (results are kept while the list is open). The top line shows the total and the disk the folder is on (used, size, free). Other disks mounted inside are marked — open one to measure it.
+
+Buttons on each row: open a terminal there, copy the path, and **delete** — after a confirmation with the size, it is removed on the server with `rm -rf` (no trash). Deleting is offered only two levels down or deeper (`/var/log/old`, never `/var` or `/`) and never inside `/proc`, `/sys`, `/dev` or `/run`. Folders the account cannot read are counted and shown, since their size is missing from the total.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

@@ -16,6 +16,7 @@
   "command.dockerContainers.title": "Docker 컨테이너…",
   "command.services.title": "서비스 (systemd)…",
   "command.serverPorts.title": "서버의 열린 포트…",
+  "command.diskUsage.title": "디스크 사용량…",
   "command.download.title": "내 PC로 다운로드…",
   "command.downloadFromServer.title": "서버에서 다운로드",
   "command.duplicateSnippet.title": "스니펫 복제",
