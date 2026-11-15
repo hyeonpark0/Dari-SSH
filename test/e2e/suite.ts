@@ -4,6 +4,7 @@
  */
 import * as assert from 'node:assert/strict'
 import * as fs from 'fs'
+import * as http from 'http'
 import * as os from 'os'
 import * as path from 'path'
 import * as vscode from 'vscode'
@@ -428,6 +429,29 @@ export async function run (): Promise<void> {
             assert.equal(editor?.document.languageId, 'log')
             await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
             assert.ok(!srv.events.some(e => e.includes('worker') || e.includes('spare')), 'other services were not touched')
+        })
+
+        await step('listening ports: a port of the server is forwarded to this PC and answers through it', async () => {
+            srv.events.length = 0
+            // the "program on the server": the test server's direct-tcpip connects to this PC's 127.0.0.1
+            const web = http.createServer((_req, res) => res.end('hello through the forward'))
+            await new Promise<void>(resolve => web.listen(0, '127.0.0.1', resolve))
+            const webPort = (web.address() as { port: number }).port
+            srv.listeningPorts.push(webPort)
+            try {
+                const local = await vscode.commands.executeCommand<number>('dari.serverPorts', { profileId: HOST_ID, port: webPort })
+                assert.ok(srv.events.includes('ports:list'), 'listed with the script on stdin')
+                assert.equal(typeof local, 'number')
+                assert.notEqual(local, webPort, 'the same number is taken on this PC, so the next free one')
+                const body = await (await fetch(`http://127.0.0.1:${local}/`)).text()
+                assert.equal(body, 'hello through the forward')
+                assert.ok(srv.events.includes(`tcpip:127.0.0.1:${webPort}`), 'forwarded to the listening address')
+                const again = await vscode.commands.executeCommand<number>('dari.serverPorts', { profileId: HOST_ID, port: String(webPort) })
+                assert.equal(again, local, 'an existing forward is reused')
+            } finally {
+                srv.listeningPorts.length = 0
+                web.close()
+            }
         })
 
         console.log('E2E passed')

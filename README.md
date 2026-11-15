@@ -199,6 +199,12 @@ Right-click a host → **Services (systemd)…**: the services of the server, fa
 
 It uses the server's own `systemctl` and `journalctl`. Listing works for any account; changes need root, so other accounts use passwordless `sudo -n`. When sudo wants a password, you are offered to run `sudo systemctl …` in a terminal, where sudo can ask (and the saved SSH password can be offered). Accounts outside the `adm` / `systemd-journal` groups read the journal through `sudo -n` when allowed. Keybindings can run an action directly: `{ "command": "dari.services", "args": { "host": "web", "service": "nginx", "action": "restart" } }` (actions: journal, status, start, stop, restart, reload, enable, disable, cat, copy).
 
+## Listening ports
+
+Right-click a host → **Listening Ports…**: the TCP ports programs listen on at the server, with the program (and its command line) and who can reach it (only the server itself, or all networks). Pick a port to forward it to this PC — the same port number when it is free here, otherwise the next free one — then open it in the browser or copy the address. The globe button forwards and opens the browser at once; ports already forwarded are marked, and their forward can be stopped from the list.
+
+The ports are read from the kernel (`/proc/net/tcp`), so `ss`, `netstat` or `lsof` are not needed (BusyBox and minimal containers work). Programs of other accounts are shown by their owner only, unless you log in as root. Keybindings and other extensions can forward directly: `{ "command": "dari.serverPorts", "args": { "host": "web", "port": 3000, "action": "open" } }` — the command returns the port on this PC (`action`: forward or open).
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

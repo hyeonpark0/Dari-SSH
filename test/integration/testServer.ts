@@ -30,6 +30,8 @@ export interface TestServer {
     clientKey: { private: string, public: string }
     encryptedClientKey: { private: string, public: string, passphrase: string }
     events: string[]
+    /** Ports the fake listening-ports answer reports on 127.0.0.1 (set by the test; real local ports so forwards work) */
+    listeningPorts: number[]
     close(): Promise<void>
 }
 
@@ -234,6 +236,7 @@ export async function startTestServer (): Promise<TestServer> {
     fs.mkdirSync(path.join(root, 'home'))
     const events: string[] = []
     let statusCalls = 0
+    const listeningPorts: number[] = []
     const connections = new Set<Connection>()
 
     const server = new Server({ hostKeys: [hostKey.private] }, client => {
@@ -504,6 +507,21 @@ ${TEST_GID} 27
                             script += d.toString('utf8')
                         })
                         stream.on('end', () => {
+                            if (script.includes('@@dari-ports')) {
+                                // like /proc/net/tcp: sshd of root on 0.0.0.0:22 (program hidden), the test ports on 127.0.0.1
+                                events.push('ports:list')
+                                const hex = (n: number) => n.toString(16).toUpperCase().padStart(4, '0')
+                                stream.write([
+                                    '@@dari-ports 1', `@@uid ${TEST_UID}`, '@@tcp', '  sl  local_address rem_address   st',
+                                    '   0: 00000000:0016 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 900 1',
+                                    ...listeningPorts.map((p, i) => `   ${i + 1}: 0100007F:${hex(p)} 00000000:0000 0A 00000000:00000000 00:00000000 00000000  ${TEST_UID}        0 ${1000 + i} 1`),
+                                    '@@tcp6', '@@sockets', ...listeningPorts.map((_p, i) => `${4242 + i} ${1000 + i}`),
+                                    '@@procs', ...listeningPorts.map((_p, i) => `${4242 + i} node node server.js --port ${listeningPorts[i]}`),
+                                    '@@users', '0 root', `${TEST_UID} tester`, '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-services')) {
                                 events.push('services:list')
                                 stream.write([
@@ -590,6 +608,7 @@ ${TEST_GID} 27
         clientKey,
         encryptedClientKey,
         events,
+        listeningPorts,
         close: async () => {
             for (const c of connections) {
                 c.end()

@@ -29,6 +29,7 @@ import { parseStatus, STATUS_SCRIPT, summarize } from '../../src/ssh/serverStatu
 import { FollowFilter, followScript, parseFilter } from '../../src/terminal/follow'
 import { actionCommand, classifyDockerError, DockerCommand, listCommand, logsCommand, parseContainers } from '../../src/ssh/docker'
 import * as systemd from '../../src/ssh/systemd'
+import { forwardTarget, parsePorts, PORTS_SCRIPT } from '../../src/ssh/listeningPorts'
 
 const keyFile = process.argv[2]
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-docker-run-'))
@@ -516,6 +517,41 @@ async function main (): Promise<void> {
             throw new Error(JSON.stringify({ code: restarted.code, stderr: restarted.stderr, problem, out: out.slice(0, 300) }))
         }
         return `sudo -n 재시작 실패 → "${restarted.stderr.trim()}" → ${problem} (터미널에서 실행 제안), 저널: journalctl 의 권한 안내 표시`
+    })
+    await scenario('18. 열린 포트 (실제 /proc/net/tcp, root 아님) → 내 프로그램은 이름까지, root 의 sshd 는 소유자만 → 포워딩해서 응답 받기', 'systemd-ops', async conn => {
+        const run = async (cmd: string) => conn.exec(sh(cmd))
+        // a program of this account on 127.0.0.1:3000 that greets every connection (perl-base is in Debian slim)
+        const perl = "use IO::Socket::IP; my $s = IO::Socket::IP->new(LocalHost => '127.0.0.1', LocalPort => 3000, Listen => 5, ReuseAddr => 1) or die; while (my $c = $s->accept) { print $c \"hello from perl\\n\"; close $c }"
+        await run(`setsid perl -e ${shellQuote(perl)} </dev/null >/dev/null 2>&1 & echo $! > /tmp/dari-listen.pid`)
+        try {
+            await new Promise(r => setTimeout(r, 500))
+            const r = await conn.exec('sh -s', { stdin: Buffer.from(PORTS_SCRIPT) })
+            const { uid, ports } = parsePorts(r.stdout.toString('utf8'))
+            const mine = ports.find(p => p.port === 3000)
+            const sshd = ports.find(p => p.port === 22)
+            if (!mine || mine.program !== 'perl' || !sshd || sshd.program || sshd.user !== 'root') {
+                throw new Error(`목록: ${JSON.stringify({ uid, ports })}`)
+            }
+            const f = await conn.forwards.start({ type: 'local', bindHost: '127.0.0.1', bindPort: 0, targetHost: forwardTarget(mine), targetPort: 3000 })
+            const local = f.actualPort!
+            const answer = await new Promise<string>((resolve, reject) => {
+                let got = ''
+                const sock = net.connect(local, '127.0.0.1')
+                sock.on('data', d => {
+                    got += d.toString('utf8')
+                })
+                sock.on('end', () => resolve(got))
+                sock.on('error', reject)
+                setTimeout(() => reject(new Error('no answer')), 5000)
+            })
+            await conn.forwards.stop(f.id)
+            if (answer.trim() !== 'hello from perl') {
+                throw new Error(`응답: ${JSON.stringify(answer)}`)
+            }
+            return `uid ${uid}: 포트 ${ports.map(p => `${p.port}(${p.program ?? `소유자 ${p.user}`}, ${p.addresses.join(' ')})`).join(', ')} → 3000 을 내 PC 127.0.0.1:${local} 로 포워딩, 응답 "${answer.trim()}"`
+        } finally {
+            await run('kill $(cat /tmp/dari-listen.pid) 2>/dev/null; rm -f /tmp/dari-listen.pid')
+        }
     })
     fs.rmSync(tmp, { recursive: true, force: true })
 }

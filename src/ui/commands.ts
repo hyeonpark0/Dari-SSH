@@ -30,6 +30,7 @@ import { registerServerStatusCommands } from './serverStatus'
 import { registerFollowCommands } from './followFile'
 import { registerDockerCommands } from './docker'
 import { registerServiceCommands } from './services'
+import { registerPortCommands } from './serverPorts'
 import { registerOutputDocuments } from './outputDocument'
 import { registerTerminalCommands } from './terminalCommands'
 
@@ -299,6 +300,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerFollowCommands(ctx, reg),
         ...registerDockerCommands(ctx, reg),
         ...registerServiceCommands(ctx, reg),
+        ...registerPortCommands(ctx, reg),
         registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),
@@ -330,16 +332,18 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
     ]
 }
 
-export type Register = (id: string, what: string, fn: (...args: unknown[]) => Promise<void> | void) => vscode.Disposable
+export type Register = (id: string, what: string, fn: (...args: unknown[]) => unknown) => vscode.Disposable
 
 /** Registers `dari.<id>`; failures show an error with "Retry" that re-runs with the same arguments (UI-32). */
 export function registrar (ctx: CommandContext): Register {
     return (id, what, fn) => {
-        const run = async (...args: unknown[]): Promise<void> => {
+        // The result goes back to executeCommand callers (e.g. the local port of a forward)
+        const run = async (...args: unknown[]): Promise<unknown> => {
             try {
-                await fn(...args)
+                return await fn(...args)
             } catch (e) {
                 reportError(ctx, what, e, () => void run(...args))
+                return undefined
             }
         }
         return vscode.commands.registerCommand(`${CONFIG_SECTION}.${id}`, run)

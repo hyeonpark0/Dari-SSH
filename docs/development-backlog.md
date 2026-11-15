@@ -705,3 +705,11 @@
 **설계:** 스크립트·파싱·명령은 `ssh/systemd.ts` (단위 테스트, 실제 systemd 252 출력으로). `-o json` 은 새 systemd 에만 있어 `--plain --no-legend` 열을 읽음 (CentOS 7 의 219 까지). 목록은 `sh -s` 표준 입력으로, `list-units --all` + `list-unit-files` (사용 여부·한 번도 안 올라온 disabled 서비스), not-found·템플릿(`@.service`) 제외. 서비스 이름은 검증 후 따옴표. 권한: 목록은 일반 계정도 됨(D-Bus, 없으면 `sudo -n` 으로), 바꾸기는 root 아니면 `sudo -n systemctl`, 비밀번호 필요 → 터미널에 `sudo systemctl …` (TERM-25 의 비밀번호 제안이 그대로 동작). 저널은 adm·systemd-journal·wheel 이 아니면 `sudo -n journalctl --version` 으로 확인 후 sudo. 출력 문서는 `dari-output:` 읽기 전용 스킴 (untitled 는 닫을 때 저장을 물음) — docker inspect 도 이쪽으로
 
 **확인:** 단위 7개, E2E (가짜 systemd: 저널·Ctrl+C·sudo -n 재시작·읽기 전용 상태 탭), Docker 시나리오 16·17 (Debian 12 + 실제 systemd 252 PID 1: 목록·상태·유닛 파일·저널 Ctrl+C 뒤 journalctl 0개·그냥 systemctl 은 Access denied → sudo -n 재시작 MainPID 바뀜·enable/disable, 비밀번호 sudo 계정은 "password" 로 구분·저널 권한 안내)
+
+## 부록: 0.26.0 진행 현황 — 2026-11-15
+
+**추가 기능 (목록 밖):** 서버의 열린 포트 → 이 PC 로 한 번에 포워딩
+
+**설계:** 스크립트·파싱은 `ssh/listeningPorts.ts` (단위 테스트, 실제 Debian·Alpine 출력으로). `ss`·`netstat` 은 없는 서버가 있어 `/proc/net/tcp`·`tcp6` 의 LISTEN(0A) 줄을 직접 읽음 (주소는 32비트 단위 호스트 바이트 순서), 프로그램은 `ls -l /proc/[0-9]*/fd` 의 `socket:[inode]` 를 awk 로 골라 pid → comm·cmdline (다른 계정 것은 읽을 수 없어 /etc/passwd 로 소유자만). 같은 포트의 IPv4·IPv6 는 한 줄로. 포워딩 대상은 듣는 주소에 맞춤 (0.0.0.0·127.x → 127.x, ::1 → ::1, :: → localhost, 특정 IP → 그 IP). 포워딩은 `ctx.holds` 로 연결을 붙잡고, 마지막 포워딩을 멈추면 놓음. 명령 등록기가 결과값을 돌려주게 바꿔 `executeCommand` 로 이 PC 포트를 받을 수 있음
+
+**확인:** 단위 5개, E2E (이 PC 의 실제 HTTP 서버를 테스트 서버의 포트로 보고 → 같은 번호가 사용 중이라 다음 번호로 포워딩 → fetch 응답, 두 번째 호출은 같은 포워딩), Docker 시나리오 18 (Debian, root 아닌 계정: 내 perl 은 이름까지, root 의 sshd 는 소유자만 → 포워딩해서 실제 응답), Alpine BusyBox root 로 스크립트 직접 실행 (sshd·nc 이름까지)

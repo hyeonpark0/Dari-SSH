@@ -199,6 +199,12 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 
 서버에 있는 `systemctl`·`journalctl` 을 씁니다. 목록은 어느 계정이나 볼 수 있고, 바꾸는 것은 root 권한이 필요해서 다른 계정은 비밀번호 없는 `sudo -n` 을 씁니다. sudo 가 비밀번호를 원하면 터미널에서 `sudo systemctl …` 을 실행하도록 제안합니다 (거기서 sudo 가 묻고, 저장한 SSH 비밀번호 입력도 제안됨). `adm`·`systemd-journal` 그룹이 아닌 계정은 가능하면 `sudo -n` 으로 저널을 읽습니다. 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.services", "args": { "host": "web", "service": "nginx", "action": "restart" } }` (action: journal, status, start, stop, restart, reload, enable, disable, cat, copy).
 
+## 서버의 열린 포트
+
+호스트 우클릭 → **서버의 열린 포트…**: 서버에서 프로그램이 열고 있는 TCP 포트 목록. 프로그램 이름(과 명령줄), 누가 접속할 수 있는지(서버 자신만 / 모든 네트워크)가 함께 나옵니다. 포트를 고르면 이 PC 로 포워딩합니다 — 이 PC 에서 같은 번호가 비어 있으면 그 번호, 아니면 다음 빈 번호. 그다음 브라우저로 열거나 주소를 복사할 수 있습니다. 지구본 버튼은 포워딩과 브라우저 열기를 한 번에 하고, 이미 포워딩한 포트는 표시되며 목록에서 포워딩을 멈출 수 있습니다.
+
+포트는 커널(`/proc/net/tcp`)에서 바로 읽어서 `ss`·`netstat`·`lsof` 가 없어도 됩니다 (BusyBox, 최소 컨테이너도 됨). 다른 계정의 프로그램은 root 로 접속하지 않으면 소유자만 보입니다. 단축키나 다른 확장에서 바로 포워딩할 수도 있습니다: `{ "command": "dari.serverPorts", "args": { "host": "web", "port": 3000, "action": "open" } }` — 명령은 이 PC 쪽 포트 번호를 돌려줍니다 (`action`: forward 또는 open).
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).

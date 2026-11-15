@@ -30,11 +30,11 @@ MSYS_NO_PATHCONV=1 docker run -d --name dari-dockerhost -p 127.0.0.1:2236:22 -v 
 sleep 2 && docker exec dari-dockerhost sh -c "echo 'subroot ALL=(root) NOPASSWD: /usr/bin/docker' > /etc/sudoers.d/zz-docker && chmod 440 /etc/sudoers.d/zz-docker"
 cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpath -w $K/id_test)"
 # 일부만: DARI_DOCKER_ONLY=14,15 node out/test/docker/jumpDocker.js ...
-# 시나리오 16·17: systemd 가 PID 1 인 Debian (Dockerfile.systemd). ops = systemctl·journalctl 만 비밀번호 없는 sudo,
+# 시나리오 16·17·18: systemd 가 PID 1 인 Debian (Dockerfile.systemd). ops = systemctl·journalctl 만 비밀번호 없는 sudo,
 # subroot = sudo 에 비밀번호 필요. 비밀번호는 둘 다 testpass
 docker build -t sshtool-systemd -f test/docker/Dockerfile.systemd test/docker
 MSYS_NO_PATHCONV=1 docker run -d --name sshtool-systemd --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw -p 127.0.0.1:2237:22 sshtool-systemd
-DARI_DOCKER_ONLY=16,17 node out/test/docker/jumpDocker.js
+DARI_DOCKER_ONLY=16,17,18 node out/test/docker/jumpDocker.js
 ```
 
 ## 시나리오와 결과 (2026-11-14, 0.2.2)
@@ -58,6 +58,7 @@ DARI_DOCKER_ONLY=16,17 node out/test/docker/jumpDocker.js
 | 15 | (0.24.0) Docker 컨테이너: 실제 docker (이 PC 의 소켓), 계정에 소켓 권한이 없어 `docker` 실패(permission) → `sudo -n docker` 로 자동 전환, 목록에 실행 중인 데모 컨테이너, `docker logs -f` 를 PTY 있는 exec 로 따라가기 → Ctrl+C 뒤 서버에 docker logs 0개, 재시작 후 StartedAt 바뀜 | 성공 | — |
 | 16 | (0.25.0) systemd 서비스: Debian 12 + 실제 systemd 252 (PID 1), root 아닌 ops 계정 → 목록(실패 먼저, disabled 포함)·상태·유닛 파일, `journalctl -f` 를 PTY 있는 exec 로 → Ctrl+C 뒤 journalctl 0개, 그냥 `systemctl restart` 는 Access denied → `sudo -n` 으로 재시작 (MainPID 바뀜), enable/disable | 성공 | — |
 | 17 | (0.25.0) sudo 에 비밀번호가 필요한 계정: `sudo -n systemctl` 실패를 "password" 로 구분 (→ 터미널에서 실행 제안), 저널은 journalctl 의 권한 안내 | 성공 | — |
+| 18 | (0.26.0) 열린 포트: 실제 `/proc/net/tcp` (root 아닌 ops) → 내 perl 리스너(127.0.0.1:3000)는 프로그램 이름까지, root 의 sshd(0.0.0.0·::22)는 소유자만 → 3000 을 이 PC 로 포워딩해서 응답 받음 | 성공 | — |
 
 ## VS Code에서 직접 해 보기
 
