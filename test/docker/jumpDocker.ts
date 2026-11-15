@@ -31,6 +31,7 @@ import { actionCommand, classifyDockerError, DockerCommand, listCommand, logsCom
 import * as systemd from '../../src/ssh/systemd'
 import { forwardTarget, parsePorts, PORTS_SCRIPT } from '../../src/ssh/listeningPorts'
 import { deleteCommand, diskUsageScript, parseDiskUsage } from '../../src/ssh/diskUsage'
+import { killScript, parseProcessList, PROCS_SCRIPT } from '../../src/ssh/processes'
 
 const keyFile = process.argv[2]
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-docker-run-'))
@@ -574,6 +575,35 @@ async function main (): Promise<void> {
                 throw new Error(JSON.stringify({ order, before, after, root, rm: removed.stderr }))
             }
             return `순서 "${order}", big ${big.kb} KB, 전체 ${before.totalKb} → 삭제 후 ${after.totalKb} KB, 디스크 ${before.disk.mount} ${before.disk.usedKb}/${before.disk.sizeKb} KB, /root 읽지 못한 폴더 ${root.unreadable}개`
+        })
+    }
+    for (const [name, id] of [['BusyBox (Alpine, sudo 비밀번호 필요)', 'keysetup'], ['GNU (Debian, sudo 는 systemctl 만)', 'systemd-ops']]) {
+        await scenario(`20. 프로세스, ${name} → 목록·SIGTERM·SIGTERM 무시 → SIGKILL·시작 시각이 다르면 안 건드림·root 의 sshd 는 sudo 로도 안 됨`, id, async conn => {
+            const run = async (cmd: string) => conn.exec(sh(cmd))
+            await run("setsid sleep 301 </dev/null >/dev/null 2>&1 & echo $! > /tmp/dari-p1; setsid sh -c 'trap \"\" TERM; while :; do sleep 1; done' </dev/null >/dev/null 2>&1 & echo $! > /tmp/dari-p2")
+            try {
+                await new Promise(r => setTimeout(r, 300))
+                const list = parseProcessList((await conn.exec('sh -s', { stdin: Buffer.from(PROCS_SCRIPT) })).stdout.toString('utf8'))
+                const sleeper = list.processes.find(p => p.command === 'sleep 301')
+                const stubborn = list.processes.find(p => p.command.includes('trap'))
+                const sshd = list.processes.find(p => p.name === 'sshd' && p.user === 'root')
+                if (!sleeper || !stubborn || !sshd || sleeper.uid !== list.uid) {
+                    throw new Error(`목록: ${JSON.stringify(list.processes.map(p => [p.pid, p.user, p.command]))}`)
+                }
+                const stale = await run(killScript(sleeper.pid, sleeper.startTicks + 1, 'TERM', false))
+                const term = await run(killScript(sleeper.pid, sleeper.startTicks, 'TERM', false))
+                const stubTerm = await run(killScript(stubborn.pid, stubborn.startTicks, 'TERM', false))
+                const stubKill = await run(killScript(stubborn.pid, stubborn.startTicks, 'KILL', false))
+                const root = await run(killScript(sshd.pid, sshd.startTicks, 'TERM', true))
+                const sudoProblem = systemd.classifySudoError(root.code, root.stderr)
+                const alive = (await run(`[ -d /proc/${sshd.pid} ] && echo yes`)).stdout.toString().trim()
+                if (stale.code !== 3 || term.code !== 0 || stubTerm.code !== 5 || stubKill.code !== 0 || root.code !== 4 || sudoProblem === 'other' || alive !== 'yes') {
+                    throw new Error(JSON.stringify({ stale: stale.code, term: term.code, stubTerm: stubTerm.code, stubKill: stubKill.code, root: root.code, err: root.stderr }))
+                }
+                return `${list.processes.length}개 (1위 ${list.processes[0].name} ${list.processes[0].cpu}%), 시작 시각 다름 → 3(안 건드림), sleep TERM → 0, trap 무시 TERM → 5 → KILL → 0, root 의 sshd sudo -n → "${root.stderr.trim()}" (${sudoProblem}), sshd 그대로`
+            } finally {
+                await run('kill -9 $(cat /tmp/dari-p1 /tmp/dari-p2) 2>/dev/null; rm -f /tmp/dari-p1 /tmp/dari-p2')
+            }
         })
     }
     fs.rmSync(tmp, { recursive: true, force: true })

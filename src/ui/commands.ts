@@ -32,6 +32,7 @@ import { registerDockerCommands } from './docker'
 import { registerServiceCommands } from './services'
 import { registerPortCommands } from './serverPorts'
 import { registerDiskUsageCommands } from './diskUsage'
+import { registerProcessCommands } from './processes'
 import { registerOutputDocuments } from './outputDocument'
 import { registerTerminalCommands } from './terminalCommands'
 
@@ -303,6 +304,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerServiceCommands(ctx, reg),
         ...registerPortCommands(ctx, reg),
         ...registerDiskUsageCommands(ctx, reg),
+        ...registerProcessCommands(ctx, reg),
         registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),

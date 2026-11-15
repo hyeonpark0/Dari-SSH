@@ -211,6 +211,12 @@ Right-click a remote folder in the Explorer (or a host) → **Disk Usage…**: w
 
 Buttons on each row: open a terminal there, copy the path, and **delete** — after a confirmation with the size, it is removed on the server with `rm -rf` (no trash). Deleting is offered only two levels down or deeper (`/var/log/old`, never `/var` or `/`) and never inside `/proc`, `/sys`, `/dev` or `/run`. Folders the account cannot read are counted and shown, since their size is missing from the total.
 
+## Processes
+
+Right-click a host → **Processes…** (or **All processes…** in the server status panel): every process of the server, busiest first — CPU measured over one second, memory, owner, pid and command line. Type to filter by name, user or command; the button at the top sorts by memory instead. Pick a process for **End (SIGTERM)**, **Force (SIGKILL)**, or copying its pid or command line; the button on each row ends it directly.
+
+Ending asks first and shows the command line. Before sending the signal, the server checks that the pid still belongs to the same process (pids are reused), then waits up to 3 seconds: if it is still running, you are offered SIGKILL. Processes of other accounts go through passwordless `sudo -n`; when sudo wants a password, you are offered to run `sudo kill` in a terminal. Everything is read from `/proc` (GNU and BusyBox alike). Keybindings and other extensions: `{ "command": "dari.processes", "args": { "host": "web", "pid": 1234, "signal": "TERM" } }` ends that process without asking.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

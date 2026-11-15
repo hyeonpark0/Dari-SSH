@@ -721,3 +721,11 @@
 **설계:** 스크립트·파싱은 `ssh/diskUsage.ts` (단위 테스트, 실제 BusyBox·GNU 출력으로 — 둘이 같음). `du -akx -d 1` (오래된 GNU 는 `--max-depth=1`, `du -d 0 /dev/null` 로 확인), 폴더 구분은 `find -mindepth 1 -maxdepth 1 -type d`, 디스크는 `df -Pk`, 다른 디스크는 `/proc/mounts` (\040 같은 이스케이프 풀기). 이름에 줄바꿈이 있으면 du 줄이 갈라지므로 "숫자<탭>경로" 꼴만 사용. 권한 없는 폴더는 stderr 의 Permission denied 수. 삭제는 `rm -rf` (SFTP 로 하나씩 지우는 것보다 훨씬 빠름), 두 단계 아래부터만·/proc·/sys·/dev·/run 제외, 삭제 후 SFTP 캐시·탐색기 갱신(`notifyDeleted`)과 위쪽 폴더의 기억한 결과 버림. 확인 창이 목록을 가리는 동안은 목록을 닫지 않고 잠시 숨김
 
 **확인:** 단위 6개, E2E (가짜 du 로 측정 → 키보드로 큰 폴더에 들어가기 → `..` 는 다시 재지 않음), Docker 시나리오 19 (Alpine BusyBox·Debian GNU 각각: 큰 것 먼저·폴더 구분·디스크 정보, 큰 폴더 삭제 후 다시 측정, /root 는 읽지 못한 폴더 1개)
+
+## 부록: 0.28.0 진행 현황 — 2026-11-16
+
+**추가 기능 (목록 밖):** 프로세스 목록과 끝내기 (작업 관리자)
+
+**설계:** 스크립트·파싱은 `ssh/processes.ts` (단위 테스트, 실제 Debian 출력으로). ps 옵션은 GNU·BusyBox 가 달라 `/proc` 만 읽음: 상태 스크립트와 같은 형식의 샘플을 1초 간격 두 번 → `parseStatus`/`summarize` 로 CPU 계산, 소유자는 `/proc/*/status` 의 Uid (awk 한 번), 명령줄은 `/proc/*/cmdline`. 스크립트 자신(`$$`)과 그 자식은 뺌. `parseProcesses` 에 state·ppid·시작 시각 추가. 끝내기 스크립트: 시작 시각(stat 22번째)이 같을 때만 kill (PID 재사용 대비), 0.1초 간격 3초 대기, 좀비는 끝난 것으로, 종료 코드로 결과 구분 (0 끝남·3 이미 없음/다른 프로세스·4 kill 실패·5 아직 실행 중). 다른 계정 → `sudo -n kill`, 비밀번호 → 터미널
+
+**확인:** 단위 4개, E2E (가짜 프로세스: 목록 열기, 내 프로세스 TERM·시작 시각 확인, TERM 무시 → KILL, root 의 sshd 는 안 건드림), Docker 시나리오 20 (Alpine BusyBox·Debian GNU 각각: 실제 sleep TERM, trap 무시 → 5 → KILL, 시작 시각 다르면 3, root 의 sshd 는 sudo -n 실패로 그대로)

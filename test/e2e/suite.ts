@@ -476,6 +476,26 @@ export async function run (): Promise<void> {
             assert.ok(!srv.events.some(e => e.startsWith('rm:')), 'nothing deleted')
         })
 
+        await step('processes: the list opens; a process ends with SIGTERM, a stubborn one needs SIGKILL', async () => {
+            srv.events.length = 0
+            const shown = vscode.commands.executeCommand('dari.processes', { profileId: HOST_ID })
+            await waitFor('process list measured', () => srv.events.includes('procs:list'))
+            await new Promise(r => setTimeout(r, 300))
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await shown
+            assert.ok(!srv.events.some(e => e.startsWith('kill:')), 'listing ends nothing')
+
+            // own process: plain kill, checked against its start time on the server
+            await vscode.commands.executeCommand('dari.processes', { profileId: HOST_ID, pid: 4242 })
+            assert.ok(srv.events.includes('kill:TERM:4242'), srv.events.join(' | '))
+            assert.ok(srv.events.some(e => e.startsWith('exec:sh -c') && e.includes('/proc/4242/stat') && e.includes('= "500"')), 'start time checked')
+            // still running after SIGTERM: a direct call reports it (an error notification), SIGKILL ends it
+            await vscode.commands.executeCommand('dari.processes', { profileId: HOST_ID, pid: 4343 })
+            await vscode.commands.executeCommand('dari.processes', { profileId: HOST_ID, pid: 4343, signal: 'KILL' })
+            assert.ok(srv.events.includes('kill:TERM:4343') && srv.events.includes('kill:KILL:4343'))
+            assert.ok(!srv.events.some(e => e.endsWith(':900')), "root's sshd was not touched")
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()
