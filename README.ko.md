@@ -197,6 +197,8 @@ UI는 VS Code 표시 언어를 따릅니다. 한국어로 쓰려면 "Korean Lang
 
 ## 개발
 
+버전마다 저장소의 **Releases** 페이지에 `.vsix` 가 올라갑니다 (설치: 확장 보기 → `…` → **VSIX에서 설치…**, 또는 `code --install-extension dari-ssh-<버전>.vsix`).
+
 ```bash
 npm install
 npm run build        # dist/extension.js

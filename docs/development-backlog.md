@@ -617,3 +617,11 @@
 **완료:** UI-10 (끌어서 그룹 이동 + 키보드용 "그룹으로 이동" / "그룹 이름 바꾸기")
 
 **설계:** 그룹은 호스트의 `group` 경로로만 존재하므로 이동 = `group` 값 바꾸기 (`config/groupMove.ts`, 단위 테스트). 여러 호스트 변경은 `updateHosts` 로 settings.json 한 번에 씀
+
+## 부록: 0.14.0 진행 현황 — 2026-11-15
+
+**완료:** PKG-06 (태그 → GitHub Release + VSIX + CHANGELOG 노트), TEST-16 (Docker: 서버 재시작 / pause 후 감지·재연결), SFTP-21 (이미지 미리 보기, E2E)
+
+**확인한 사실:** 0.13.0 을 실제로 쓰다가 이전 확장(idevel.vscode-ssh-tool)이 sftp:// 를 먼저 가져가 Dari SSH 시작이 통째로 실패하던 문제를 찾음 → 0.13.1 에서 수정. VS Code 는 확장을 다시 설치하면 완전히 다시 시작해야 반영되고, 숨긴 Activity Bar 아이콘 상태는 확장이 바꿀 수 없음
+
+**남은 것:** UI-09 (VS Code 트리 기본 찾기로 충분한지 사용해 보며 판단), SFTP-26 (OS 에서 끌어다 놓기 업로드 — 수동 확인), SEC-11, PKG-07·08 Marketplace / Open VSX 게시 (계정 필요, 사용자 결정)
