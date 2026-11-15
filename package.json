@@ -367,6 +367,12 @@
         "icon": "$(server-process)"
       },
       {
+        "command": "dari.serverPorts",
+        "title": "%command.serverPorts.title%",
+        "category": "SSH",
+        "icon": "$(plug)"
+      },
+      {
         "command": "dari.terminalToggleLog",
         "title": "%command.terminalToggleLog.title%",
         "category": "SSH",
@@ -529,6 +535,11 @@
           "command": "dari.services",
           "when": "view == dari.hosts && viewItem =~ /^host\\./",
           "group": "1_open@6"
+        },
+        {
+          "command": "dari.serverPorts",
+          "when": "view == dari.hosts && viewItem =~ /^host\\./",
+          "group": "1_open@7"
         },
         {
           "command": "dari.disconnect",

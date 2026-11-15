@@ -15,6 +15,7 @@
   "command.disconnectAll.title": "Disconnect All",
   "command.dockerContainers.title": "Docker Containers…",
   "command.services.title": "Services (systemd)…",
+  "command.serverPorts.title": "Listening Ports…",
   "command.download.title": "Download to Local Machine…",
   "command.downloadFromServer.title": "Download from Server",
   "command.duplicateSnippet.title": "Duplicate Snippet",
