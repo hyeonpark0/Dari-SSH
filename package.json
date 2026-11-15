@@ -353,6 +353,23 @@
         "title": "%command.openLogFolder.title%",
         "category": "SSH",
         "icon": "$(folder-opened)"
+      },
+      {
+        "command": "dari.terminalStartLog",
+        "title": "%command.terminalStartLog.title%",
+        "category": "SSH",
+        "icon": "$(record)"
+      },
+      {
+        "command": "dari.terminalStopLog",
+        "title": "%command.terminalStopLog.title%",
+        "category": "SSH",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "dari.terminalLogStatus",
+        "title": "%command.terminalLogStatus.title%",
+        "category": "SSH"
       }
     ],
     "menus": {
@@ -641,8 +658,13 @@
           "group": "dari@0"
         },
         {
-          "command": "dari.terminalToggleLog",
-          "when": "dari.isSshTerminal",
+          "command": "dari.terminalStartLog",
+          "when": "dari.isSshTerminal && !dari.activeTerminalLogging",
+          "group": "dari@5"
+        },
+        {
+          "command": "dari.terminalStopLog",
+          "when": "dari.isSshTerminal && dari.activeTerminalLogging",
           "group": "dari@5"
         }
       ],
@@ -727,6 +749,18 @@
         {
           "command": "dari.terminalToggleLog",
           "when": "dari.isSshTerminal"
+        },
+        {
+          "command": "dari.terminalStartLog",
+          "when": "dari.isSshTerminal && !dari.activeTerminalLogging"
+        },
+        {
+          "command": "dari.terminalStopLog",
+          "when": "dari.isSshTerminal && dari.activeTerminalLogging"
+        },
+        {
+          "command": "dari.terminalLogStatus",
+          "when": "false"
         }
       ]
     },
