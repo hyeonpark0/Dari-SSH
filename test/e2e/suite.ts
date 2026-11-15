@@ -115,7 +115,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })

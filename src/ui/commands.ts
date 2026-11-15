@@ -23,6 +23,7 @@ import { registerImportCommands } from './importTabby'
 import { registerMoveCommands } from './hostMove'
 import { registerKeySetupCommands } from './keySetup'
 import { registerSnippetCommands } from './snippetCommands'
+import { registerMultiRunCommands } from './multiRun'
 import { registerTerminalCommands } from './terminalCommands'
 
 export type { CommandContext } from './common'
@@ -284,6 +285,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerMoveCommands(ctx, reg),
         ...registerKeySetupCommands(ctx, reg),
         ...registerSnippetCommands(ctx, reg),
+        ...registerMultiRunCommands(ctx, reg),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),
         reg('connect', t('Connect'), arg => openTerminal(ctx, arg)),

@@ -28,6 +28,7 @@
   "command.openTerminalHere.title": "Open SSH Terminal Here",
   "command.refresh.title": "Refresh Host List",
   "command.renameGroup.title": "Rename Group…",
+  "command.runOnHosts.title": "Run Command on Hosts…",
   "command.runSnippet.title": "Run Snippet…",
   "command.searchFiles.title": "Search File Names on Server…",
   "command.searchText.title": "Search Text on Server…",

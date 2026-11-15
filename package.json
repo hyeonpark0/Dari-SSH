@@ -335,6 +335,12 @@
         "title": "%command.duplicateSnippet.title%",
         "category": "SSH",
         "icon": "$(copy)"
+      },
+      {
+        "command": "dari.runOnHosts",
+        "title": "%command.runOnHosts.title%",
+        "category": "SSH",
+        "icon": "$(run-all)"
       }
     ],
     "menus": {
@@ -535,6 +541,16 @@
           "command": "dari.deleteSnippet",
           "when": "view == dari.snippetView && viewItem == snippet",
           "group": "2_edit@3"
+        },
+        {
+          "command": "dari.runOnHosts",
+          "when": "view == dari.hosts && (viewItem =~ /^host\\./ || viewItem =~ /^group\\./)",
+          "group": "1_conn@9"
+        },
+        {
+          "command": "dari.runOnHosts",
+          "when": "view == dari.snippetView && viewItem == snippet",
+          "group": "1_run@2"
         }
       ],
       "explorer/context": [
