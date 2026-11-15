@@ -159,6 +159,16 @@ GUI programs started in an SSH terminal (`xeyes`, `gedit`, `wireshark`…) open 
 - Like OpenSSH, the server only gets a random cookie; it is replaced by the real one from `xauth` when a program connects. Programs that don't present that cookie are refused.
 - Remote programs can read what you type into their windows. Turn it on only for servers you trust.
 
+## Local folder ↔ server folder
+
+Work on a local copy and keep a server folder up to date:
+
+1. Explorer → right-click a local folder → **Link with Server Folder…** → pick the host and the server folder.
+2. Choose **Upload on save** (recommended): every saved file is uploaded; the status bar shows **Uploaded** for a moment (errors stay visible).
+3. Right-click files or folders: **Upload to Server**, **Download from Server** (asks before overwriting), **Compare with Server Version** (diff editor).
+
+`.git`, `node_modules`, `.vscode` and `.DS_Store` are skipped (`ignore` per link). Links live in your user settings (`dari.sync`), so a repository you open cannot choose where its files are uploaded. Manage them with **Linked Folders…** in the hosts view menu.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).
