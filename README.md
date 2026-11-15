@@ -174,13 +174,13 @@ Linked folders stand out in the Explorer: blue name, badge **⇅** (upload on sa
 
 ## Server status
 
-Right-click a host → **Server Status** (or `SSH: Server Status`): CPU, memory, swap, load average, uptime, disks and the busiest processes, refreshed every 3 seconds while the panel is visible (**Pause** stops it). One short command per refresh reads `/proc` and runs `df` — nothing is installed, and it works on BusyBox servers too. Servers without Linux `/proc` (macOS, BSD) show their disks only.
+Right-click a host → **Server Tools** → **Server Status** (or `SSH: Server Status`): CPU, memory, swap, load average, uptime, disks and the busiest processes, refreshed every 3 seconds while the panel is visible (**Pause** stops it). One short command per refresh reads `/proc` and runs `df` — nothing is installed, and it works on BusyBox servers too. Servers without Linux `/proc` (macOS, BSD) show their disks only.
 
 The status bar shows the same at a glance for the **current server** — the host of the active SSH terminal or `sftp://` file: `CPU 23%  MEM 54%  DISK 71%` (root file system), highlighted at 90% or more, details in the tooltip, click for the panel. Only connected hosts are read (every 5 seconds, 30 in the background); it never connects by itself. With a local terminal or none, it shows **this PC** instead (desktop icon, system disk). Settings: `dari.statusBar.serverStatus`, `dari.statusBar.localStatus`.
 
 ## Docker containers
 
-Right-click a host → **Docker Containers…**: the containers of the server (running first) with image, status and ports. Pick one for:
+Right-click a host → **Server Tools** → **Docker Containers…**: the containers of the server (running first) with image, status and ports. Pick one for:
 
 - **Follow logs** — `docker logs -f` in a terminal tab, with the same keys as Follow File (**/** filter, **Enter** mark, **Ctrl+C** stop)
 - **Open a shell in the container** — `docker exec -it` (bash when the container has it, otherwise sh)
@@ -190,7 +190,7 @@ The buttons on each row open the logs or a shell directly. It uses the server's 
 
 ## Services (systemd)
 
-Right-click a host → **Services (systemd)…**: the services of the server, failed first, then running, with their description and whether they start at boot. Inactive services of systemd itself are hidden until you press the eye button. Pick one for:
+Right-click a host → **Server Tools** → **Services (systemd)…**: the services of the server, failed first, then running, with their description and whether they start at boot. Inactive services of systemd itself are hidden until you press the eye button. Pick one for:
 
 - **Follow the journal** — `journalctl -f -u` in a terminal tab, with the same keys as Follow File (**/** filter, **Enter** mark, **Ctrl+C** stop)
 - **Status** — `systemctl status` in a read-only tab (closing it never asks to save)
@@ -201,21 +201,32 @@ It uses the server's own `systemctl` and `journalctl`. Listing works for any acc
 
 ## Listening ports
 
-Right-click a host → **Listening Ports…**: the TCP ports programs listen on at the server, with the program (and its command line) and who can reach it (only the server itself, or all networks). Pick a port to forward it to this PC — the same port number when it is free here, otherwise the next free one — then open it in the browser or copy the address. The globe button forwards and opens the browser at once; ports already forwarded are marked, and their forward can be stopped from the list.
+Right-click a host → **Server Tools** → **Listening Ports…**: the TCP ports programs listen on at the server, with the program (and its command line) and who can reach it (only the server itself, or all networks). Pick a port to forward it to this PC — the same port number when it is free here, otherwise the next free one — then open it in the browser or copy the address. The globe button forwards and opens the browser at once; ports already forwarded are marked, and their forward can be stopped from the list.
 
 The ports are read from the kernel (`/proc/net/tcp`), so `ss`, `netstat` or `lsof` are not needed (BusyBox and minimal containers work). Programs of other accounts are shown by their owner only, unless you log in as root. Keybindings and other extensions can forward directly: `{ "command": "dari.serverPorts", "args": { "host": "web", "port": 3000, "action": "open" } }` — the command returns the port on this PC (`action`: forward or open).
 
 ## Disk usage
 
-Right-click a remote folder in the Explorer (or a host) → **Disk Usage…**: what fills the folder, largest first, with a bar for each share. It is measured on the server with `du`, so nothing is downloaded. Open a folder to go down, **..** to go back up (results are kept while the list is open). The top line shows the total and the disk the folder is on (used, size, free). Other disks mounted inside are marked — open one to measure it.
+Right-click a remote folder in the Explorer (or a host → **Server Tools**) → **Disk Usage…**: what fills the folder, largest first, with a bar for each share. It is measured on the server with `du`, so nothing is downloaded. Open a folder to go down, **..** to go back up (results are kept while the list is open). The top line shows the total and the disk the folder is on (used, size, free). Other disks mounted inside are marked — open one to measure it.
 
 Buttons on each row: open a terminal there, copy the path, and **delete** — after a confirmation with the size, it is removed on the server with `rm -rf` (no trash). Deleting is offered only two levels down or deeper (`/var/log/old`, never `/var` or `/`) and never inside `/proc`, `/sys`, `/dev` or `/run`. Folders the account cannot read are counted and shown, since their size is missing from the total.
 
 ## Processes
 
-Right-click a host → **Processes…** (or **All processes…** in the server status panel): every process of the server, busiest first — CPU measured over one second, memory, owner, pid and command line. Type to filter by name, user or command; the button at the top sorts by memory instead. Pick a process for **End (SIGTERM)**, **Force (SIGKILL)**, or copying its pid or command line; the button on each row ends it directly.
+Right-click a host → **Server Tools** → **Processes…** (or **All processes…** in the server status panel): every process of the server, busiest first — CPU measured over one second, memory, owner, pid and command line. Type to filter by name, user or command; the button at the top sorts by memory instead. Pick a process for **End (SIGTERM)**, **Force (SIGKILL)**, or copying its pid or command line; the button on each row ends it directly.
 
 Ending asks first and shows the command line. Before sending the signal, the server checks that the pid still belongs to the same process (pids are reused), then waits up to 3 seconds: if it is still running, you are offered SIGKILL. Processes of other accounts go through passwordless `sudo -n`; when sudo wants a password, you are offered to run `sudo kill` in a terminal. Everything is read from `/proc` (GNU and BusyBox alike). Keybindings and other extensions: `{ "command": "dari.processes", "args": { "host": "web", "pid": 1234, "signal": "TERM" } }` ends that process without asking.
+
+## Crontab
+
+Right-click a host → **Server Tools** → **Edit Crontab…** → your account, root or another account (those two through passwordless `sudo -n`): the crontab opens in an editor tab, with a commented template when there is none yet. **Save (Ctrl+S)** installs it with the server's own `crontab -`.
+
+- Every line shows its next run times above it, in the server's time zone; hover a line for what each field means and the next five runs; `@reboot` lines say they run when the server starts.
+- Mistakes (hour 25, a missing command, an unknown `@shortcut`) are underlined while you type, and saving refuses them — BusyBox `crontab` would install them as they are.
+- If the crontab was changed on the server since you opened it, saving shows VS Code's usual "newer on disk" choice (compare or overwrite) instead of silently replacing it.
+- The same next runs, hovers and checks work for any crontab file you open: `/etc/crontab` and `/etc/cron.d/*` over SFTP (with their user column), or local files. They get crontab colouring too.
+
+On BusyBox servers (Alpine) `crontab` only works for root; the error says so.
 
 ## Search on the server
 

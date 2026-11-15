@@ -30,11 +30,11 @@ MSYS_NO_PATHCONV=1 docker run -d --name dari-dockerhost -p 127.0.0.1:2236:22 -v 
 sleep 2 && docker exec dari-dockerhost sh -c "echo 'subroot ALL=(root) NOPASSWD: /usr/bin/docker' > /etc/sudoers.d/zz-docker && chmod 440 /etc/sudoers.d/zz-docker"
 cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpath -w $K/id_test)"
 # 일부만: DARI_DOCKER_ONLY=14,15 node out/test/docker/jumpDocker.js ...
-# 시나리오 16~20: systemd 가 PID 1 인 Debian (Dockerfile.systemd). ops = systemctl·journalctl 만 비밀번호 없는 sudo,
+# 시나리오 16~22: systemd 가 PID 1 인 Debian (Dockerfile.systemd). ops = systemctl·journalctl 만 비밀번호 없는 sudo,
 # subroot = sudo 에 비밀번호 필요. 비밀번호는 둘 다 testpass
 docker build -t sshtool-systemd -f test/docker/Dockerfile.systemd test/docker
 MSYS_NO_PATHCONV=1 docker run -d --name sshtool-systemd --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw -p 127.0.0.1:2237:22 sshtool-systemd
-DARI_DOCKER_ONLY=16,17,18,19,20 node out/test/docker/jumpDocker.js
+DARI_DOCKER_ONLY=16,17,18,19,20,21,22 node out/test/docker/jumpDocker.js
 ```
 
 ## 시나리오와 결과 (2026-11-14, 0.2.2)
@@ -61,6 +61,8 @@ DARI_DOCKER_ONLY=16,17,18,19,20 node out/test/docker/jumpDocker.js
 | 18 | (0.26.0) 열린 포트: 실제 `/proc/net/tcp` (root 아닌 ops) → 내 perl 리스너(127.0.0.1:3000)는 프로그램 이름까지, root 의 sshd(0.0.0.0·::22)는 소유자만 → 3000 을 이 PC 로 포워딩해서 응답 받음 | 성공 | — |
 | 19 | (0.27.0) 디스크 사용량: BusyBox du (dari-target, 2233) 와 GNU du (sshtool-systemd) 각각 → 큰 것 먼저·폴더 구분·df, 큰 폴더 `rm -rf` 후 다시 측정, root 아닌 계정의 /root 는 "읽지 못한 폴더 1개" | 성공 | — |
 | 20 | (0.28.0) 프로세스: BusyBox (dari-target) 와 GNU (sshtool-systemd) 각각 → `/proc` 목록 (내 프로세스는 내 uid), 시작 시각이 다르면 kill 안 함(3), sleep SIGTERM → 0, `trap "" TERM` 루프 → 5 → SIGKILL → 0, root 의 sshd 는 `sudo -n` 실패(password)로 그대로 | 성공 | — |
+| 21 | (0.29.0) crontab: Debian cron (sshtool-systemd 에 cron 추가, 이미지 다시 빌드), root 아닌 ops → "no crontab" → `crontab -` 설치·그대로 읽힘 → 계산한 다음 실행 시각에 실제 cron 이 실행 (최대 1분), `0 25 * * *` 는 crontab 도 거부·기존 그대로 | 성공 | — |
+| 22 | (0.29.0) crontab, Alpine BusyBox 일반 계정 → "must be suid" (확장의 안내 문구 대상) | 성공 | — |
 
 ## VS Code에서 직접 해 보기
 

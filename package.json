@@ -29,7 +29,9 @@
   "main": "./dist/extension.js",
   "l10n": "./l10n",
   "activationEvents": [
-    "onFileSystem:sftp"
+    "onFileSystem:sftp",
+    "onFileSystem:dari-crontab",
+    "onLanguage:crontab"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -38,6 +40,33 @@
     "virtualWorkspaces": true
   },
   "contributes": {
+    "languages": [
+      {
+        "id": "crontab",
+        "aliases": [
+          "Crontab",
+          "crontab"
+        ],
+        "filenamePatterns": [
+          "**/crontab",
+          "**/cron.d/*",
+          "**/crontabs/*",
+          "*.crontab",
+          "*.cron"
+        ],
+        "configuration": "./syntaxes/crontab-language.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "crontab",
+        "scopeName": "source.crontab",
+        "path": "./syntaxes/crontab.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.command.crontab": "shellscript"
+        }
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
@@ -385,6 +414,12 @@
         "icon": "$(list-unordered)"
       },
       {
+        "command": "dari.editCrontab",
+        "title": "%command.editCrontab.title%",
+        "category": "SSH",
+        "icon": "$(clock)"
+      },
+      {
         "command": "dari.terminalToggleLog",
         "title": "%command.terminalToggleLog.title%",
         "category": "SSH",
@@ -534,34 +569,9 @@
           "group": "1_open@3"
         },
         {
-          "command": "dari.serverStatus",
+          "submenu": "dari.serverTools",
           "when": "view == dari.hosts && viewItem =~ /^host\\./",
           "group": "1_open@4"
-        },
-        {
-          "command": "dari.dockerContainers",
-          "when": "view == dari.hosts && viewItem =~ /^host\\./",
-          "group": "1_open@5"
-        },
-        {
-          "command": "dari.services",
-          "when": "view == dari.hosts && viewItem =~ /^host\\./",
-          "group": "1_open@6"
-        },
-        {
-          "command": "dari.serverPorts",
-          "when": "view == dari.hosts && viewItem =~ /^host\\./",
-          "group": "1_open@7"
-        },
-        {
-          "command": "dari.diskUsage",
-          "when": "view == dari.hosts && viewItem =~ /^host\\./",
-          "group": "1_open@8"
-        },
-        {
-          "command": "dari.processes",
-          "when": "view == dari.hosts && viewItem =~ /^host\\./",
-          "group": "1_open@9"
         },
         {
           "command": "dari.disconnect",
@@ -913,8 +923,45 @@
           "command": "dari.terminalLogStatus",
           "when": "false"
         }
+      ],
+      "dari.serverTools": [
+        {
+          "command": "dari.serverStatus",
+          "group": "1_watch@0"
+        },
+        {
+          "command": "dari.processes",
+          "group": "1_watch@1"
+        },
+        {
+          "command": "dari.services",
+          "group": "1_watch@2"
+        },
+        {
+          "command": "dari.dockerContainers",
+          "group": "2_manage@3"
+        },
+        {
+          "command": "dari.serverPorts",
+          "group": "2_manage@4"
+        },
+        {
+          "command": "dari.diskUsage",
+          "group": "2_manage@5"
+        },
+        {
+          "command": "dari.editCrontab",
+          "group": "3_schedule@6"
+        }
       ]
     },
+    "submenus": [
+      {
+        "id": "dari.serverTools",
+        "label": "%submenu.serverTools.label%",
+        "icon": "$(tools)"
+      }
+    ],
     "configuration": {
       "title": "%config.title%",
       "properties": {

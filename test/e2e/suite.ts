@@ -496,6 +496,41 @@ export async function run (): Promise<void> {
             assert.ok(!srv.events.some(e => e.endsWith(':900')), "root's sshd was not touched")
         })
 
+        await step('crontab: opens with a template, saves with crontab -, shows next runs, refuses mistakes and changes made on the server', async () => {
+            srv.events.length = 0
+            await vscode.commands.executeCommand('dari.editCrontab', { profileId: HOST_ID, user: 'key' })
+            const editor = vscode.window.activeTextEditor!
+            const doc = editor.document
+            assert.equal(doc.uri.scheme, 'dari-crontab')
+            assert.equal(doc.languageId, 'crontab')
+            assert.match(doc.getText(), /^# crontab of key on E2E/)
+            const replaceAll = async (text: string) => editor.edit(b => b.replace(new vscode.Range(0, 0, doc.lineCount, 0), text))
+
+            await replaceAll('MAILTO=""\n0 3 * * * /opt/backup.sh\n@reboot /opt/start.sh\n')
+            assert.ok(await doc.save(), 'saved')
+            assert.ok(srv.events.includes('crontab:install:3'), srv.events.join(' | '))
+            assert.equal(srv.crontab.text, 'MAILTO=""\n0 3 * * * /opt/backup.sh\n@reboot /opt/start.sh\n')
+            const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', doc.uri)
+            const titles = lenses.map(l => l.command?.title ?? '')
+            assert.ok(titles.some(x => /03:00.*\(UTC\+09:00\)/.test(x)), titles.join(' | '))
+            assert.equal(titles.length, 2, 'the job and @reboot')
+            const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', doc.uri, new vscode.Position(1, 2))
+            assert.ok(hover.some(h => h.contents.some(c => (c as vscode.MarkdownString).value?.includes('03:00'))))
+
+            // a mistake: underlined, and not installed
+            await replaceAll('0 25 * * * /opt/backup.sh\n')
+            await waitFor('problem shown', () => vscode.languages.getDiagnostics(doc.uri).length === 1)
+            assert.equal(await doc.save(), false, 'refused')
+            assert.equal(srv.crontab.text, 'MAILTO=""\n0 3 * * * /opt/backup.sh\n@reboot /opt/start.sh\n')
+
+            // changed on the server since: VS Code asks instead of overwriting
+            srv.crontab.text = '# edited by someone else\n'
+            await replaceAll('*/5 * * * * /opt/poll.sh\n')
+            assert.equal(await doc.save(), false, 'not saved over a newer crontab')
+            assert.equal(srv.crontab.text, '# edited by someone else\n')
+            await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor')
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

@@ -1,6 +1,7 @@
 **
 !dist/extension.js
 !media/**
+!syntaxes/**
 !package.json
 !package.nls*.json
 !l10n/bundle.l10n.*.json

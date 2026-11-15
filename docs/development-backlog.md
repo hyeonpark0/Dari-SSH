@@ -729,3 +729,11 @@
 **설계:** 스크립트·파싱은 `ssh/processes.ts` (단위 테스트, 실제 Debian 출력으로). ps 옵션은 GNU·BusyBox 가 달라 `/proc` 만 읽음: 상태 스크립트와 같은 형식의 샘플을 1초 간격 두 번 → `parseStatus`/`summarize` 로 CPU 계산, 소유자는 `/proc/*/status` 의 Uid (awk 한 번), 명령줄은 `/proc/*/cmdline`. 스크립트 자신(`$$`)과 그 자식은 뺌. `parseProcesses` 에 state·ppid·시작 시각 추가. 끝내기 스크립트: 시작 시각(stat 22번째)이 같을 때만 kill (PID 재사용 대비), 0.1초 간격 3초 대기, 좀비는 끝난 것으로, 종료 코드로 결과 구분 (0 끝남·3 이미 없음/다른 프로세스·4 kill 실패·5 아직 실행 중). 다른 계정 → `sudo -n kill`, 비밀번호 → 터미널
 
 **확인:** 단위 4개, E2E (가짜 프로세스: 목록 열기, 내 프로세스 TERM·시작 시각 확인, TERM 무시 → KILL, root 의 sshd 는 안 건드림), Docker 시나리오 20 (Alpine BusyBox·Debian GNU 각각: 실제 sleep TERM, trap 무시 → 5 → KILL, 시작 시각 다르면 3, root 의 sshd 는 sudo -n 실패로 그대로)
+
+## 부록: 0.29.0 진행 현황 — 2026-11-16
+
+**추가 기능 (목록 밖):** crontab 편집 (다음 실행 시각·설명·검사), 호스트 메뉴의 **서버 도구** 하위 메뉴
+
+**설계:** cron 해석·다음 실행은 `terminal/cron.ts` (단위 테스트): 목록·범위·간격·이름·7=일요일·`5/20`(cronie·BusyBox)·@단축, 일과 요일이 둘 다 정해지면 OR (cron 규칙), 시스템 crontab 은 사용자 칸. 다음 실행은 날 → 시 → 분 순으로 5년까지 (2월 29일), 서버 시간대는 `date +%z` (서머타임 변화는 따르지 않음). 편집은 `dari-crontab:` FileSystemProvider: 읽기 = `crontab -l` (없으면 틀), 저장 = `crontab -` (마지막 줄바꿈 보충 — Vixie 는 없으면 거부, 줄 검사 — BusyBox 는 99분도 설치). stat 이 서버의 crontab 을 다시 읽어 내용이 바뀌었으면 mtime 을 올려서, 저장 때 VS Code 의 FILE_MODIFIED_SINCE 확인이 그대로 동작. CodeLens·Hover·Problems 는 언어 `crontab` 에 붙여서 SFTP·로컬 crontab 파일에도 (SFTP 면 서버 시간대를 따로 물음). 작은 TextMate 문법 (명령 부분은 shell 문법 포함)
+
+**확인:** 단위 9개, E2E (가짜 crontab: 틀로 열기 → 저장·설치 → CodeLens UTC+09:00·Hover → 25시는 밑줄·저장 거부 → 서버에서 바뀐 뒤 저장은 "File Modified Since"), Docker 시나리오 21 (Debian cron: 없음 → 설치·그대로 읽힘 → 예상 다음 실행 시각에 실제 cron 이 실행, crontab 도 25시 거부) · 22 (Alpine 일반 계정 "must be suid")

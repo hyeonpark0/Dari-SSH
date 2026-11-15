@@ -32,6 +32,7 @@ import * as systemd from '../../src/ssh/systemd'
 import { forwardTarget, parsePorts, PORTS_SCRIPT } from '../../src/ssh/listeningPorts'
 import { deleteCommand, diskUsageScript, parseDiskUsage } from '../../src/ssh/diskUsage'
 import { killScript, parseProcessList, PROCS_SCRIPT } from '../../src/ssh/processes'
+import { nextRuns, parseCronLine, parseOffset, withFinalNewline } from '../../src/terminal/cron'
 
 const keyFile = process.argv[2]
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-docker-run-'))
@@ -606,6 +607,38 @@ async function main (): Promise<void> {
             }
         })
     }
+    // what the crontab editor runs to read
+    const readCrontab = async (conn: SshConnection) => (await conn.exec(sh('echo "@@tz $(date +%z)"; crontab -l 2>&1; echo "@@rc $?"'))).stdout.toString('utf8')
+    await scenario('21. crontab (Debian cron, root 아님) → 없음 → 설치(마지막 줄바꿈 보충) → 다시 읽기 같음 → 실제 cron 이 1분 안에 실행 → 잘못된 줄은 crontab 도 거부', 'systemd-ops', async conn => {
+        await conn.exec(sh('crontab -r 2>/dev/null; rm -f /tmp/dari-cron.out'))
+        const empty = await readCrontab(conn)
+        const offset = parseOffset(/@@tz (\S+)/.exec(empty)?.[1] ?? '')
+        const text = withFinalNewline('# dari test\nSHELL=/bin/sh\n* * * * * date >> /tmp/dari-cron.out')
+        const installed = await conn.exec(sh('crontab -'), { stdin: Buffer.from(text) })
+        const back = await readCrontab(conn)
+        const job = parseCronLine('* * * * * date >> /tmp/dari-cron.out')
+        const next = job.kind === 'job' ? nextRuns(job.schedule, Date.now(), 1, offset)[0] : 0
+        let ran = ''
+        for (let i = 0; i < 75 && !ran; i++) {
+            await new Promise(r => setTimeout(r, 1000))
+            ran = (await conn.exec(sh('cat /tmp/dari-cron.out 2>/dev/null'))).stdout.toString().trim()
+        }
+        const bad = await conn.exec(sh('crontab -'), { stdin: Buffer.from('0 25 * * * x\n') })
+        const ours = parseCronLine('0 25 * * * x')
+        const after = await readCrontab(conn)
+        await conn.exec(sh('crontab -r; rm -f /tmp/dari-cron.out'))
+        if (!/no crontab for ops\n@@rc 1/.test(empty) || installed.code !== 0 || !back.includes(`${text}@@rc 0`) || !ran || bad.code === 0 || ours.kind !== 'invalid' || !after.includes(text)) {
+            throw new Error(JSON.stringify({ empty, installed: installed.stderr, back, ran, bad: bad.stderr, after }))
+        }
+        return `처음 "${empty.split('\n')[1]}", 설치 후 그대로 읽힘, 예상 다음 실행 ${new Date(next).toISOString().slice(11, 16)}Z → 실제 실행 "${ran.split('\n')[0]}", 시간 25 → crontab: "${bad.stderr.trim().split('\n')[0]}" (확장도 미리 거부), 기존 crontab 그대로`
+    })
+    await scenario('22. crontab, Alpine BusyBox 일반 계정 → "must be suid" (확장이 root 로 하라고 안내)', 'keysetup', async conn => {
+        const out = await readCrontab(conn)
+        if (!/must be suid/.test(out) || !/@@rc [1-9]/.test(out)) {
+            throw new Error(out)
+        }
+        return `"${out.split('\n')[1]}"`
+    })
     fs.rmSync(tmp, { recursive: true, force: true })
 }
 
