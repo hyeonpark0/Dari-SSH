@@ -460,6 +460,28 @@ ${TEST_GID} 27
                         events.push(`docker:${action}:${id.slice(0, 4)}`)
                         stream.write(`${id}\n`)
                         finish(0)
+                    } else if (/systemctl (start|stop|restart|reload|enable|disable) /.test(info.command)) {
+                        // a fake systemd: web runs, worker failed; changes go through sudo -n (not root)
+                        const [, action, unit] = /(?:sudo -n )?systemctl (\w+) \W*([\w@.-]+\.service)/.exec(info.command)!
+                        events.push(`systemctl:${info.command.includes('sudo -n systemctl') ? 'sudo:' : ''}${action}:${unit}`)
+                        if (unit === 'locked.service') {
+                            stream.stderr.write('sudo: a password is required\n')
+                            finish(1)
+                        } else {
+                            finish(0)
+                        }
+                    } else if (info.command.includes('systemctl status')) {
+                        stream.write('● web.service - Test web server\n     Loaded: loaded (/etc/systemd/system/web.service; enabled; preset: enabled)\n     Active: active (running) since Sun 2026-11-15 10:00:00 UTC; 2h ago\n')
+                        finish(0)
+                    } else if (info.command.includes('journalctl -f')) {
+                        events.push(`journal:${/-u \W*([\w@.-]+\.service)/.exec(info.command)?.[1]}`)
+                        stream.write('Nov 15 10:00:00 box web[42]: started\r\n')
+                        const tick = setInterval(() => stream.write('Nov 15 10:00:01 box web[42]: GET /health 200\r\n'), 100)
+                        stream.resume()
+                        stream.on('close', () => {
+                            clearInterval(tick)
+                            events.push('journal:closed')
+                        })
                     } else if (info.command.includes('tail -n') && info.command.includes('-F')) {
                         events.push('tail:start')
                         stream.write('line 1\r\nERROR boom\r\nline 3\r\n')
@@ -482,6 +504,20 @@ ${TEST_GID} 27
                             script += d.toString('utf8')
                         })
                         stream.on('end', () => {
+                            if (script.includes('@@dari-services')) {
+                                events.push('services:list')
+                                stream.write([
+                                    '@@dari-services 1', `@@uid ${TEST_UID}`, '@@units',
+                                    'web.service      loaded active running Test web server',
+                                    'worker.service   loaded failed failed  Test worker',
+                                    'locked.service   loaded active running Needs a sudo password',
+                                    '@@units-exit 0', '@@files',
+                                    'web.service enabled enabled', 'worker.service enabled enabled', 'spare.service disabled enabled',
+                                    '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (!script.includes('@@dari-status')) {
                                 finish(1)
                                 return

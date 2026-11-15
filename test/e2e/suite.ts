@@ -405,6 +405,31 @@ export async function run (): Promise<void> {
             assert.ok(!srv.events.some(e => e.startsWith('docker:') && e.includes('bbbb')), 'the exited container was not touched')
         })
 
+        await step('services: journal, restart through sudo -n, status in a read-only tab (fake systemd on the test server)', async () => {
+            srv.events.length = 0
+            await vscode.commands.executeCommand('dari.services', { profileId: HOST_ID, service: 'web', action: 'journal' })
+            assert.ok(srv.events.includes('services:list'), 'listed with the script on stdin')
+            const journal = () => vscode.window.terminals.find(term => term.name === 'journal web (E2E)')
+            await waitFor('journal terminal', () => !!journal())
+            await waitFor('journalctl on the server', () => srv.events.includes('journal:web.service'))
+            journal()!.sendText('\x03', false)
+            await waitFor('journalctl stopped', () => srv.events.includes('journal:closed'))
+            journal()!.dispose()
+
+            // not root on the test server: the change goes through sudo -n, without a confirmation (direct call)
+            await vscode.commands.executeCommand('dari.services', { profileId: HOST_ID, service: 'web.service', action: 'restart' })
+            assert.ok(srv.events.includes('systemctl:sudo:restart:web.service'), srv.events.join(' | '))
+
+            await vscode.commands.executeCommand('dari.services', { profileId: HOST_ID, service: 'web', action: 'status' })
+            const editor = vscode.window.activeTextEditor
+            assert.equal(editor?.document.uri.scheme, 'dari-output')
+            assert.equal(editor?.document.isDirty, false, 'closing it does not ask to save')
+            assert.match(editor!.document.getText(), /Active: active \(running\)/)
+            assert.equal(editor?.document.languageId, 'log')
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+            assert.ok(!srv.events.some(e => e.includes('worker') || e.includes('spare')), 'other services were not touched')
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

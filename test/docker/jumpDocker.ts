@@ -28,6 +28,7 @@ import { promptMatchesUser, SudoPromptDetector } from '../../src/terminal/sudoPr
 import { parseStatus, STATUS_SCRIPT, summarize } from '../../src/ssh/serverStatus'
 import { FollowFilter, followScript, parseFilter } from '../../src/terminal/follow'
 import { actionCommand, classifyDockerError, DockerCommand, listCommand, logsCommand, parseContainers } from '../../src/ssh/docker'
+import * as systemd from '../../src/ssh/systemd'
 
 const keyFile = process.argv[2]
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-docker-run-'))
@@ -56,6 +57,9 @@ const hosts: HostProfile[] = [
     profile('keysetup', { port: 2233 }),
     // Scenario 15: the host's Docker socket mounted, subroot not in its group, sudo allowed for docker only
     profile('dockerhost', { port: 2236 }),
+    // Scenario 16: Debian with systemd as PID 1 (Dockerfile.systemd); ops may sudo systemctl/journalctl without a password
+    profile('systemd-ops', { port: 2237, user: 'ops' }),
+    profile('systemd-sub', { port: 2237 }),
 ]
 
 const ui: ConnectionUi = {
@@ -447,6 +451,71 @@ async function main (): Promise<void> {
             throw new Error(JSON.stringify({ problem, ticks, leftover, restart: restarted.stderr, before, after }))
         }
         return `docker 그대로: ${problem === 'none' ? '성공' : `실패(${problem})`} → ${docker}, 목록에 dari-demo(running), 로그 ${ticks}줄 이상 도착, Ctrl+C 뒤 서버에 docker logs 0개, 재시작 StartedAt ${before.slice(11, 19)} → ${after.slice(11, 19)}`
+    })
+    await scenario('16. systemd 서비스 (실제 systemd 252, root 아님) → 목록·상태·저널 따라가기·sudo -n 재시작·사용/사용 안 함', 'systemd-ops', async conn => {
+        const run = async (cmd: string) => conn.exec(sh(cmd))
+        const listed = await conn.exec('sh -s', { stdin: Buffer.from(systemd.listScript('systemctl')) })
+        const list = systemd.parseServiceList(listed.stdout.toString('utf8'))
+        const get = (unit: string) => list.services.find(x => x.unit === unit)
+        const demo = get('dari-demo.service')
+        if (list.problem || list.uid === 0 || demo?.sub !== 'running' || get('dari-broken.service')?.active !== 'failed' || get('dari-off.service')?.enabled !== 'disabled' || list.services[0].active !== 'failed') {
+            throw new Error(`목록: ${JSON.stringify(list).slice(0, 400)}`)
+        }
+        const status = (await run(systemd.statusCommand('dari-demo.service'))).stdout.toString()
+        const unitFile = (await run(systemd.catCommand('dari-off.service'))).stdout.toString()
+        // journal: not in adm / systemd-journal, so through sudo -n; stopped with Ctrl+C like the follow terminal
+        const ch = await conn.openExec(sh(systemd.journalScript('dari-demo.service', 3)), { pty: { cols: 1000, rows: 30 } })
+        let out = ''
+        ch.on('data', (d: Buffer) => {
+            out += d.toString('utf8')
+        })
+        const closed = new Promise<void>(r => ch.on('close', () => r()))
+        for (let i = 0; i < 60 && (out.match(/tick \d+/g) ?? []).length < 6; i++) {
+            await new Promise(r => setTimeout(r, 100))
+        }
+        const ticks = (out.match(/tick \d+/g) ?? []).length
+        ch.write('\x03')
+        ch.close()
+        await closed
+        await new Promise(r => setTimeout(r, 500))
+        // no procps in debian-slim: read /proc
+        const procs = "for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline 2>/dev/null; echo; done | grep -c '[j]ournalctl -f' || true"
+        const leftover = (await run(procs)).stdout.toString().trim()
+        const pid = async () => (await run('systemctl show -p MainPID --value dari-demo.service')).stdout.toString().trim()
+        const before = await pid()
+        const plain = await run(systemd.actionCommand('systemctl', 'restart', 'dari-demo.service'))
+        const restarted = await run(systemd.actionCommand('sudo -n systemctl', 'restart', 'dari-demo.service'))
+        const after = await pid()
+        const enabled = async () => (await run('systemctl is-enabled dari-off.service')).stdout.toString().trim()
+        await run(systemd.actionCommand('sudo -n systemctl', 'enable', 'dari-off.service'))
+        const on = await enabled()
+        await run(systemd.actionCommand('sudo -n systemctl', 'disable', 'dari-off.service'))
+        const off = await enabled()
+        if (!/Active: active \(running\)/.test(status) || !unitFile.includes('ExecStart=/bin/sleep infinity') || ticks < 6 || leftover !== '0' ||
+            !systemd.isAccessDenied(plain.stderr) || restarted.code !== 0 || before === after || on !== 'enabled' || off !== 'disabled') {
+            throw new Error(JSON.stringify({ status: status.slice(0, 200), ticks, leftover, plain: plain.stderr, restart: restarted.stderr, before, after, on, off }))
+        }
+        return `서비스 ${list.services.length}개 (첫 줄 실패 ${list.services[0].unit}), 상태·유닛 파일 읽음, 저널 ${ticks}줄 이상 도착, Ctrl+C 뒤 journalctl 0개, systemctl 그대로 재시작 → "${plain.stderr.trim().split('\n')[0]}", sudo -n 재시작 MainPID ${before} → ${after}, enable → ${on}, disable → ${off}`
+    })
+    await scenario('17. systemd 서비스, sudo 에 비밀번호가 필요한 계정 → sudo -n 실패를 "password" 로 구분, 저널은 안내 문구', 'systemd-sub', async conn => {
+        const restarted = await conn.exec(sh(systemd.actionCommand('sudo -n systemctl', 'restart', 'dari-demo.service')))
+        const problem = systemd.classifySudoError(restarted.code, restarted.stderr)
+        const ch = await conn.openExec(sh(systemd.journalScript('dari-demo.service', 3)), { pty: { cols: 1000, rows: 30 } })
+        let out = ''
+        ch.on('data', (d: Buffer) => {
+            out += d.toString('utf8')
+        })
+        const closed = new Promise<void>(r => ch.on('close', () => r()))
+        for (let i = 0; i < 30 && !/insufficient permissions|not seeing messages/.test(out); i++) {
+            await new Promise(r => setTimeout(r, 100))
+        }
+        ch.write('\x03')
+        ch.close()
+        await closed
+        if (problem !== 'password' || !/not seeing messages/.test(out)) {
+            throw new Error(JSON.stringify({ code: restarted.code, stderr: restarted.stderr, problem, out: out.slice(0, 300) }))
+        }
+        return `sudo -n 재시작 실패 → "${restarted.stderr.trim()}" → ${problem} (터미널에서 실행 제안), 저널: journalctl 의 권한 안내 표시`
     })
     fs.rmSync(tmp, { recursive: true, force: true })
 }

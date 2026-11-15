@@ -361,6 +361,12 @@
         "icon": "$(package)"
       },
       {
+        "command": "dari.services",
+        "title": "%command.services.title%",
+        "category": "SSH",
+        "icon": "$(server-process)"
+      },
+      {
         "command": "dari.terminalToggleLog",
         "title": "%command.terminalToggleLog.title%",
         "category": "SSH",
@@ -518,6 +524,11 @@
           "command": "dari.dockerContainers",
           "when": "view == dari.hosts && viewItem =~ /^host\\./",
           "group": "1_open@5"
+        },
+        {
+          "command": "dari.services",
+          "when": "view == dari.hosts && viewItem =~ /^host\\./",
+          "group": "1_open@6"
         },
         {
           "command": "dari.disconnect",
