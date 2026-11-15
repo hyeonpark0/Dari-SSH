@@ -184,9 +184,20 @@ Right-click a host → **Docker Containers…**: the containers of the server (r
 
 - **Follow logs** — `docker logs -f` in a terminal tab, with the same keys as Follow File (**/** filter, **Enter** mark, **Ctrl+C** stop)
 - **Open a shell in the container** — `docker exec -it` (bash when the container has it, otherwise sh)
-- **Start / Stop / Restart** (stop and restart ask first), **Details** (`docker inspect` as JSON), **Copy container id**
+- **Start / Stop / Restart** (stop and restart ask first), **Details** (`docker inspect` as JSON in a read-only tab), **Copy container id**
 
 The buttons on each row open the logs or a shell directly. It uses the server's own `docker` command. If the account may not use the Docker socket, passwordless `sudo -n docker` is tried; otherwise you are told how to give the account access. Keybindings can run an action directly: `{ "command": "dari.dockerContainers", "args": { "host": "web", "container": "nginx", "action": "logs" } }` (actions: logs, shell, start, stop, restart, inspect, copyId).
+
+## Services (systemd)
+
+Right-click a host → **Services (systemd)…**: the services of the server, failed first, then running, with their description and whether they start at boot. Inactive services of systemd itself are hidden until you press the eye button. Pick one for:
+
+- **Follow the journal** — `journalctl -f -u` in a terminal tab, with the same keys as Follow File (**/** filter, **Enter** mark, **Ctrl+C** stop)
+- **Status** — `systemctl status` in a read-only tab (closing it never asks to save)
+- **Start / Stop / Restart / Reload**, **Enable / Disable** (start at boot or not) — stop, restart and disable ask first; stopping the SSH server itself warns that new SSH connections will fail
+- **Show the unit file** (`systemctl cat`), **Copy the service name**
+
+It uses the server's own `systemctl` and `journalctl`. Listing works for any account; changes need root, so other accounts use passwordless `sudo -n`. When sudo wants a password, you are offered to run `sudo systemctl …` in a terminal, where sudo can ask (and the saved SSH password can be offered). Accounts outside the `adm` / `systemd-journal` groups read the journal through `sudo -n` when allowed. Keybindings can run an action directly: `{ "command": "dari.services", "args": { "host": "web", "service": "nginx", "action": "restart" } }` (actions: journal, status, start, stop, restart, reload, enable, disable, cat, copy).
 
 ## Search on the server
 

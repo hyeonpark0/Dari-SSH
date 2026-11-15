@@ -11,33 +11,21 @@ import { t } from '../core/l10n'
 import { errorMessage } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { sh } from '../sftp/shellFs'
-import { SshConnection } from '../ssh/connection'
 import {
     actionCommand, classifyDockerError, Container, ContainerAction, DockerCommand, DockerProblem, inspectCommand, listCommand, logsCommand,
     parseContainers, shellCommand,
 } from '../ssh/docker'
 import { sshTerminalOptions } from '../terminal/sshPty'
-import { CommandContext, hostArg, resolveHost } from './common'
+import { CommandContext, hostArg, resolveHost, withConnection } from './common'
 import type { Register } from './commands'
 import { openStreamTerminal } from './followFile'
+import { showOutput } from './outputDocument'
 
 type Action = ContainerAction | 'logs' | 'shell' | 'inspect' | 'copyId'
 const ACTIONS: Action[] = ['logs', 'shell', 'start', 'stop', 'restart', 'inspect', 'copyId']
 
 /** How docker worked on each host (plain or through sudo), for this session */
 const dockerCommands = new Map<string, DockerCommand>()
-
-async function withConnection<T> (ctx: CommandContext, profile: HostProfile, fn: (conn: SshConnection) => Promise<T>): Promise<T> {
-    const conn = ctx.manager.acquire(profile, { shared: true })
-    try {
-        if (conn.state !== 'connected') {
-            await conn.connect()
-        }
-        return await fn(conn)
-    } finally {
-        conn.unref()
-    }
-}
 
 function problemMessage (profile: HostProfile, problem: DockerProblem, stderr: string): string {
     switch (problem) {
@@ -120,8 +108,7 @@ async function runAction (ctx: CommandContext, profile: HostProfile, docker: Doc
             if (r.code !== 0) {
                 throw new Error(r.stderr.trim() || t('docker inspect failed'))
             }
-            const doc = await vscode.workspace.openTextDocument({ language: 'json', content: r.stdout.toString('utf8') })
-            await vscode.window.showTextDocument(doc, { preview: true })
+            await showOutput(t('{0} inspect ({1})', c.name, profile.name), r.stdout.toString('utf8'), 'json')
             return
         }
         case 'copyId':

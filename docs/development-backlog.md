@@ -697,3 +697,11 @@
 **설계:** 명령·파싱·오류 구분은 `ssh/docker.ts` (단위 테스트, 실제 Docker 29 출력으로). 명령에는 검증한 컨테이너 ID 만 넣음 (이름은 셸에 안 감). 로그는 0.23.0 의 따라가기 터미널을 일반화(`openStreamTerminal`)해 재사용, 셸은 SSH 터미널에 `docker exec -it` 입력. 권한: `docker` 가 permission denied 면 `sudo -n docker` (호스트별로 기억), 셸은 대화형이라 `sudo docker` (비밀번호를 물을 수 있음)
 
 **확인:** 단위 4개, E2E (가짜 docker: 로그·Ctrl+C·재시작·셸), Docker 시나리오 15 (실제 docker 소켓, 권한 없음 → sudo -n, 로그·Ctrl+C 뒤 프로세스 0개·재시작). E2E 에서 따라가기를 연 직후의 Ctrl+C 가 무시되는 경쟁 상태를 찾아 고침
+
+## 부록: 0.25.0 진행 현황 — 2026-11-15
+
+**추가 기능 (목록 밖):** systemd 서비스 (목록·저널 따라가기·상태·시작/중지/재시작/reload·enable/disable·유닛 파일)
+
+**설계:** 스크립트·파싱·명령은 `ssh/systemd.ts` (단위 테스트, 실제 systemd 252 출력으로). `-o json` 은 새 systemd 에만 있어 `--plain --no-legend` 열을 읽음 (CentOS 7 의 219 까지). 목록은 `sh -s` 표준 입력으로, `list-units --all` + `list-unit-files` (사용 여부·한 번도 안 올라온 disabled 서비스), not-found·템플릿(`@.service`) 제외. 서비스 이름은 검증 후 따옴표. 권한: 목록은 일반 계정도 됨(D-Bus, 없으면 `sudo -n` 으로), 바꾸기는 root 아니면 `sudo -n systemctl`, 비밀번호 필요 → 터미널에 `sudo systemctl …` (TERM-25 의 비밀번호 제안이 그대로 동작). 저널은 adm·systemd-journal·wheel 이 아니면 `sudo -n journalctl --version` 으로 확인 후 sudo. 출력 문서는 `dari-output:` 읽기 전용 스킴 (untitled 는 닫을 때 저장을 물음) — docker inspect 도 이쪽으로
+
+**확인:** 단위 7개, E2E (가짜 systemd: 저널·Ctrl+C·sudo -n 재시작·읽기 전용 상태 탭), Docker 시나리오 16·17 (Debian 12 + 실제 systemd 252 PID 1: 목록·상태·유닛 파일·저널 Ctrl+C 뒤 journalctl 0개·그냥 systemctl 은 Access denied → sudo -n 재시작 MainPID 바뀜·enable/disable, 비밀번호 sudo 계정은 "password" 로 구분·저널 권한 안내)

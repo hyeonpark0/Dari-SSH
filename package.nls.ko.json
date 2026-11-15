@@ -14,6 +14,7 @@
   "command.disconnect.title": "연결 끊기",
   "command.disconnectAll.title": "모든 연결 끊기",
   "command.dockerContainers.title": "Docker 컨테이너…",
+  "command.services.title": "서비스 (systemd)…",
   "command.download.title": "내 PC로 다운로드…",
   "command.downloadFromServer.title": "서버에서 다운로드",
   "command.duplicateSnippet.title": "스니펫 복제",

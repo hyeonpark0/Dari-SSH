@@ -29,6 +29,8 @@ import { registerSyncCommands } from './sync'
 import { registerServerStatusCommands } from './serverStatus'
 import { registerFollowCommands } from './followFile'
 import { registerDockerCommands } from './docker'
+import { registerServiceCommands } from './services'
+import { registerOutputDocuments } from './outputDocument'
 import { registerTerminalCommands } from './terminalCommands'
 
 export type { CommandContext } from './common'
@@ -296,6 +298,8 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerServerStatusCommands(ctx, reg),
         ...registerFollowCommands(ctx, reg),
         ...registerDockerCommands(ctx, reg),
+        ...registerServiceCommands(ctx, reg),
+        registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),
         reg('connect', t('Connect'), arg => openTerminal(ctx, arg)),

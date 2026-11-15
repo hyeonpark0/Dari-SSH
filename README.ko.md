@@ -184,9 +184,20 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 
 - **로그 따라가기** — 터미널 탭에 `docker logs -f`. 로그 따라가기와 같은 키 (**/** 필터, **Enter** 표시선, **Ctrl+C** 중지)
 - **컨테이너 안에서 셸 열기** — `docker exec -it` (bash 가 있으면 bash, 없으면 sh)
-- **시작 / 중지 / 재시작** (중지·재시작은 먼저 확인), **상세 정보** (`docker inspect` JSON), **컨테이너 ID 복사**
+- **시작 / 중지 / 재시작** (중지·재시작은 먼저 확인), **상세 정보** (`docker inspect` JSON, 읽기 전용 탭), **컨테이너 ID 복사**
 
 목록의 줄 오른쪽 버튼으로 로그나 셸을 바로 열 수도 있습니다. 서버에 있는 `docker` 명령을 쓰고, 계정에 Docker 소켓 권한이 없으면 비밀번호 없는 `sudo -n docker` 를 시도합니다. 그것도 안 되면 권한을 주는 방법을 안내합니다. 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.dockerContainers", "args": { "host": "web", "container": "nginx", "action": "logs" } }` (action: logs, shell, start, stop, restart, inspect, copyId).
+
+## 서비스 (systemd)
+
+호스트 우클릭 → **서비스 (systemd)…**: 서버의 서비스 목록 (실패한 것 먼저, 그다음 실행 중), 설명과 부팅 때 시작 여부. systemd 자체의 꺼진 서비스는 눈 버튼을 누르기 전까지 숨깁니다. 하나를 고르면:
+
+- **저널 따라가기** — 터미널 탭에 `journalctl -f -u`. 로그 따라가기와 같은 키 (**/** 필터, **Enter** 표시선, **Ctrl+C** 중지)
+- **상태** — `systemctl status` 를 읽기 전용 탭에 (닫을 때 저장할지 묻지 않음)
+- **시작 / 중지 / 재시작 / 설정 다시 읽기**, **사용 / 사용 안 함** (부팅 때 시작 여부) — 중지·재시작·사용 안 함은 먼저 확인, SSH 서버 자체를 중지하려 하면 새 SSH 연결이 안 된다고 경고
+- **유닛 파일 보기** (`systemctl cat`), **서비스 이름 복사**
+
+서버에 있는 `systemctl`·`journalctl` 을 씁니다. 목록은 어느 계정이나 볼 수 있고, 바꾸는 것은 root 권한이 필요해서 다른 계정은 비밀번호 없는 `sudo -n` 을 씁니다. sudo 가 비밀번호를 원하면 터미널에서 `sudo systemctl …` 을 실행하도록 제안합니다 (거기서 sudo 가 묻고, 저장한 SSH 비밀번호 입력도 제안됨). `adm`·`systemd-journal` 그룹이 아닌 계정은 가능하면 `sudo -n` 으로 저널을 읽습니다. 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.services", "args": { "host": "web", "service": "nginx", "action": "restart" } }` (action: journal, status, start, stop, restart, reload, enable, disable, cat, copy).
 
 ## 서버에서 검색
 

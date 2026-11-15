@@ -221,6 +221,19 @@ export async function connectWithProgress (conn: SshConnection): Promise<void> {
     )
 }
 
+/** Runs `fn` on a shared connection to the host (connecting first when needed), then lets it go */
+export async function withConnection<T> (ctx: CommandContext, profile: HostProfile, fn: (conn: SshConnection) => Promise<T>): Promise<T> {
+    const conn = ctx.manager.acquire(profile, { shared: true })
+    try {
+        if (conn.state !== 'connected') {
+            await conn.connect()
+        }
+        return await fn(conn)
+    } finally {
+        conn.unref()
+    }
+}
+
 /** Quick-connect hosts vanish on reload; offer to save one before it becomes a workspace folder. */
 export async function ensurePersistent (ctx: CommandContext, profile: HostProfile): Promise<HostProfile | undefined> {
     if (profile.source !== 'quick') {

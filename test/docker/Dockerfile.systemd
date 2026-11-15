@@ -1,0 +1,21 @@
+# Debian server with systemd as PID 1 for the services scenario (16). Not part of the extension package.
+# Run with: docker run -d --name sshtool-systemd --privileged --cgroupns=host \
+#   -v /sys/fs/cgroup:/sys/fs/cgroup:rw -p 127.0.0.1:2237:22 sshtool-systemd
+FROM debian:bookworm-slim
+ENV container=docker
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv dbus openssh-server sudo \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd -m -s /bin/bash subroot && echo 'subroot:testpass' | chpasswd \
+ && echo 'subroot ALL=(ALL) ALL' > /etc/sudoers.d/subroot \
+ && useradd -m -s /bin/bash ops && echo 'ops:testpass' | chpasswd \
+ && echo 'ops ALL=(root) NOPASSWD: /usr/bin/systemctl, /usr/bin/journalctl' > /etc/sudoers.d/ops \
+ && chmod 440 /etc/sudoers.d/* \
+ && sed -i -E 's/^#?PasswordAuthentication .*/PasswordAuthentication yes/' /etc/ssh/sshd_config \
+ && systemctl enable ssh \
+ && printf '[Unit]\nDescription=Dari demo ticker\n\n[Service]\nExecStart=/bin/sh -c "i=0; while true; do i=$((i+1)); echo tick $i; sleep 0.2; done"\n\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/dari-demo.service \
+ && printf '[Unit]\nDescription=Dari broken service\n\n[Service]\nExecStart=/bin/false\n\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/dari-broken.service \
+ && printf '[Unit]\nDescription=Dari disabled service\n\n[Service]\nExecStart=/bin/sleep infinity\n\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/dari-off.service \
+ && systemctl enable dari-demo dari-broken
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
