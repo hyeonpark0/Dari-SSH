@@ -128,9 +128,6 @@ export function pageStrings (): Record<string, string> {
         send: t('Then type'),
         optional: t('Optional'),
         none: t('(none)'),
-        setPassword: t('Save password…'),
-        forgetPassword: t('Delete saved password'),
-        openJson: t('Edit in settings.json'),
     }
 }
 
@@ -153,8 +150,8 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
     const hostId = profile.id
 
     const nonce = crypto.randomBytes(16).toString('base64')
-    const script = panel.webview.asWebviewUri(vscode.Uri.joinPath(media, 'hostEditor.js'))
-    const style = panel.webview.asWebviewUri(vscode.Uri.joinPath(media, 'hostEditor.css'))
+    const script = panel.webview.asWebviewUri(vscode.Uri.joinPath(media, 'formEditor.js'))
+    const style = panel.webview.asWebviewUri(vscode.Uri.joinPath(media, 'formEditor.css'))
     panel.webview.html = `<!DOCTYPE html>
 <html lang="${vscode.env.language}">
 <head>
@@ -177,7 +174,14 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
             panel.dispose()
             return
         }
-        void send({ type: 'init', fresh, form: hostToForm(raw), layout: layout(), strings: pageStrings(), title: ctx.store.get(hostId)?.name ?? hostId })
+        void send({
+            type: 'init', fresh, form: hostToForm(raw), layout: layout(), strings: pageStrings(), title: ctx.store.get(hostId)?.name ?? hostId,
+            actions: [
+                { type: 'setPassword', label: t('Save password…') },
+                { type: 'forgetPassword', label: t('Delete saved password') },
+                { type: 'openJson', label: t('Edit in settings.json') },
+            ],
+        })
     }
 
     panel.webview.onDidReceiveMessage(async (msg: { type: string, form?: HostForm }) => {
