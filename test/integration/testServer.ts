@@ -32,6 +32,8 @@ export interface TestServer {
     events: string[]
     /** Ports the fake listening-ports answer reports on 127.0.0.1 (set by the test; real local ports so forwards work) */
     listeningPorts: number[]
+    /** The fake crontab of the login account (undefined: none installed); a test may change it "on the server" */
+    crontab: { text?: string }
     close(): Promise<void>
 }
 
@@ -237,6 +239,7 @@ export async function startTestServer (): Promise<TestServer> {
     const events: string[] = []
     let statusCalls = 0
     const listeningPorts: number[] = []
+    const crontab: { text?: string } = {}
     const connections = new Set<Connection>()
 
     const server = new Server({ hostKeys: [hostKey.private] }, client => {
@@ -463,6 +466,21 @@ ${TEST_GID} 27
                         events.push(`docker:${action}:${id.slice(0, 4)}`)
                         stream.write(`${id}\n`)
                         finish(0)
+                    } else if (info.command.includes('@@tz') && info.command.includes('crontab')) {
+                        // reading a crontab: the server's UTC offset, then crontab -l and its exit code
+                        events.push('crontab:read')
+                        stream.write(`@@tz +0900\n${crontab.text ?? 'no crontab for key\n'}@@rc ${crontab.text === undefined ? 1 : 0}\n`)
+                        finish(0)
+                    } else if (/crontab -'?$/.test(info.command)) {
+                        let text = ''
+                        stream.on('data', (d: Buffer) => {
+                            text += d.toString('utf8')
+                        })
+                        stream.on('end', () => {
+                            crontab.text = text
+                            events.push(`crontab:install:${text.split('\n').length - 1}`)
+                            finish(0)
+                        })
                     } else if (/(sudo -n )?kill -(TERM|KILL) (\d+)/.test(info.command)) {
                         // ending a fake process (see @@dari-procs): stubborn ignores SIGTERM, sshd is root's
                         const [, sudo, signal, pid] = /(sudo -n )?kill -(TERM|KILL) (\d+)/.exec(info.command)!
@@ -666,6 +684,7 @@ ${TEST_GID} 27
         encryptedClientKey,
         events,
         listeningPorts,
+        crontab,
         close: async () => {
             for (const c of connections) {
                 c.end()

@@ -33,6 +33,7 @@ import { registerServiceCommands } from './services'
 import { registerPortCommands } from './serverPorts'
 import { registerDiskUsageCommands } from './diskUsage'
 import { registerProcessCommands } from './processes'
+import { registerCrontab } from './crontab'
 import { registerOutputDocuments } from './outputDocument'
 import { registerTerminalCommands } from './terminalCommands'
 
@@ -305,6 +306,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerPortCommands(ctx, reg),
         ...registerDiskUsageCommands(ctx, reg),
         ...registerProcessCommands(ctx, reg),
+        ...registerCrontab(ctx, reg),
         registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),
