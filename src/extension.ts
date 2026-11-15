@@ -9,7 +9,8 @@ import { ConnectionManager } from './ssh/connectionManager'
 import { KnownHostsStore } from './ssh/knownHosts'
 import { SFTP_SCHEME, SftpFileSystemProvider } from './sftp/sftpFileSystem'
 import { registerCommands } from './ui/commands'
-import { HostTreeProvider } from './ui/hostTree'
+import { HostNode, HostTreeProvider } from './ui/hostTree'
+import { HostStatusMonitor } from './ui/hostListStatus'
 import { openSshTerminal } from './terminal/sshPty'
 import { VscodeConnectionUi } from './ui/prompts'
 import { ConnectionHolds, RecentHosts } from './ui/common'
@@ -36,6 +37,8 @@ let fileSystem: SftpFileSystemProvider | undefined
 export interface DariApi {
     /** Opens an SSH terminal for a host id from the host list; undefined if the id is unknown. */
     openTerminal(hostId: string): vscode.Terminal | undefined
+    /** The host list item of a host id (as the sidebar shows it); undefined if the id is unknown. */
+    hostTreeItem(hostId: string): vscode.TreeItem | undefined
 }
 
 export async function activate (context: vscode.ExtensionContext): Promise<DariApi> {
@@ -122,7 +125,9 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     await migrateLegacySettings(CONFIG_SECTION, logger)
     await store.reload()
 
-    const tree = new HostTreeProvider(store, connections)
+    const hostStatus = new HostStatusMonitor(connections, logger)
+    context.subscriptions.push(hostStatus)
+    const tree = new HostTreeProvider(store, connections, hostStatus)
 
     const holds = new ConnectionHolds(connections)
     context.subscriptions.push({ dispose: () => holds.releaseAll() })
@@ -168,6 +173,10 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         openTerminal: hostId => {
             const profile = store.get(hostId)
             return profile ? openSshTerminal(profile, connections, logger) : undefined
+        },
+        hostTreeItem: hostId => {
+            const profile = store.get(hostId)
+            return profile ? tree.getTreeItem(new HostNode(profile)) : undefined
         },
     }
 }

@@ -9,6 +9,7 @@ import { ProfileStore } from '../config/profileStore'
 import { ConnectionManager } from '../ssh/connectionManager'
 import { ActiveForward } from '../forward/forwarder'
 import { describeForward } from '../forward/spec'
+import type { HostStatusSource } from './hostListStatus'
 
 export type Node = SectionNode | GroupNode | HostNode | ForwardNode
 
@@ -84,10 +85,14 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
     constructor (
         private readonly store: ProfileStore,
         private readonly manager: ConnectionManager,
+        private readonly status?: HostStatusSource,
     ) {
         this.disposables.push(store.onDidChange(() => this.refresh()))
         const sub = manager.onDidChange(() => this.refresh())
         this.disposables.push(new vscode.Disposable(() => sub.dispose()))
+        if (status) {
+            this.disposables.push(status.onDidChange(() => this.refresh()))
+        }
     }
 
     refresh (): void {
@@ -169,6 +174,18 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
             p.icon ?? (connected ? 'vm-running' : 'vm'),
             connected ? new vscode.ThemeColor('charts.green') : p.color ? new vscode.ThemeColor(p.color) : undefined,
         )
+        // Server status of a connected host: the reading first (the end is cut off in a narrow sidebar)
+        const status = connected ? this.status?.get(p.id) : undefined
+        const reading = status?.reading
+        if (status && this.status) {
+            item.resourceUri = this.status.resourceUri(p.id)
+        }
+        if (reading?.text) {
+            item.description = `● ${reading.text}  ${describeProfile(p)}`
+            if (reading.brief.high) {
+                item.iconPath = new vscode.ThemeIcon('warning', new vscode.ThemeColor('dari.hostStatusWarningForeground'))
+            }
+        }
         const tip = new vscode.MarkdownString()
         tip.appendMarkdown(`**${p.name}**\n\n`)
         tip.appendText(`${describeProfile(p)}\n`)
@@ -181,6 +198,11 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
         }
         if (p.unsupported.length) {
             tip.appendText(t('Settings not supported yet: {0}', p.unsupported.join(', ')) + '\n')
+        }
+        const statusLines = status ? this.status?.tooltipLines(p.id) : undefined
+        if (statusLines?.length) {
+            tip.appendMarkdown('\n---\n\n')
+            tip.appendText(statusLines.join('\n') + '\n')
         }
         item.tooltip = tip
         return item
