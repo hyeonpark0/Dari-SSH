@@ -38,6 +38,7 @@
   "command.runSnippet.title": "스니펫 실행…",
   "command.searchFiles.title": "서버에서 파일 이름 검색…",
   "command.searchText.title": "서버에서 텍스트 검색…",
+  "command.serverStatus.title": "서버 상태",
   "command.setPassword.title": "비밀번호 저장",
   "command.setupKeyAuth.title": "키로 로그인하도록 설정…",
   "command.showConnections.title": "연결된 호스트 보기",

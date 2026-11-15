@@ -38,6 +38,7 @@
   "command.runSnippet.title": "Run Snippet…",
   "command.searchFiles.title": "Search File Names on Server…",
   "command.searchText.title": "Search Text on Server…",
+  "command.serverStatus.title": "Server Status",
   "command.setPassword.title": "Save Password",
   "command.setupKeyAuth.title": "Set Up Key Login…",
   "command.showConnections.title": "Show Connected Hosts",

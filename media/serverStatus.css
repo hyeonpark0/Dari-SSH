@@ -1,0 +1,222 @@
+/* Server status: VS Code theme colors only (light, dark, high contrast) */
+body {
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+    color: var(--vscode-foreground);
+    background: var(--vscode-editor-background);
+    padding: 0 20px 40px;
+    max-width: 1100px;
+}
+
+header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    background: var(--vscode-editor-background);
+    padding: 12px 0 10px;
+    z-index: 1;
+}
+
+.heading {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+}
+
+h1 {
+    font-size: 1.4em;
+    font-weight: 600;
+    margin: 0;
+    white-space: nowrap;
+}
+
+h2 {
+    font-size: 1.1em;
+    font-weight: 600;
+    margin: 24px 0 8px;
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.muted {
+    color: var(--vscode-descriptionForeground);
+}
+
+.mono {
+    font-family: var(--vscode-editor-font-family);
+}
+
+button {
+    font-family: inherit;
+    font-size: inherit;
+    color: var(--vscode-button-foreground);
+    background: var(--vscode-button-background);
+    border: 1px solid var(--vscode-button-border, transparent);
+    padding: 4px 12px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: var(--vscode-button-hoverBackground);
+}
+
+button.secondary {
+    color: var(--vscode-button-secondaryForeground);
+    background: var(--vscode-button-secondaryBackground);
+}
+
+button.secondary:hover {
+    background: var(--vscode-button-secondaryHoverBackground);
+}
+
+button:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 2px;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 12px;
+}
+
+.card {
+    border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+    background: var(--vscode-sideBar-background, transparent);
+    padding: 12px 14px;
+    min-width: 0;
+}
+
+.card .label {
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.9em;
+}
+
+.card .value {
+    font-size: 1.6em;
+    font-weight: 600;
+    margin: 4px 0 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.card .detail {
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.9em;
+    margin-top: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bar {
+    height: 6px;
+    background: var(--vscode-progressBar-background, #0e70c0);
+    background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+    overflow: hidden;
+}
+
+.fill {
+    height: 100%;
+    transition: width 0.4s ease;
+}
+
+.fill.low {
+    background: var(--vscode-charts-green, #89d185);
+}
+
+.fill.mid {
+    background: var(--vscode-charts-yellow, #cca700);
+}
+
+.fill.high {
+    background: var(--vscode-charts-red, #f14c4c);
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th {
+    text-align: left;
+    font-weight: 600;
+    color: var(--vscode-descriptionForeground);
+    border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+    padding: 4px 8px;
+}
+
+td {
+    padding: 4px 8px;
+    border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 360px;
+}
+
+tbody tr:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+th.wide,
+td.wide {
+    width: 40%;
+}
+
+.inline-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.inline-bar .bar {
+    flex: 1;
+}
+
+.inline-bar .num {
+    width: 3.5em;
+}
+
+.error-box {
+    border: 1px solid var(--vscode-inputValidation-errorBorder);
+    background: var(--vscode-inputValidation-errorBackground);
+    padding: 8px 12px;
+    margin-bottom: 12px;
+}
+
+.loading {
+    display: flex;
+    justify-content: center;
+    padding: 60px 0;
+}
+
+.spinner {
+    width: 24px;
+    height: 24px;
+    border: 2px solid color-mix(in srgb, var(--vscode-foreground) 20%, transparent);
+    border-top-color: var(--vscode-progressBar-background, #0e70c0);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
