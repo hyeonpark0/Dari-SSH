@@ -168,6 +168,16 @@ export async function run (): Promise<void> {
             }
         })
 
+        await step('a remote image opens in VS Code\'s image preview (SFTP-21)', async () => {
+            // 1×1 PNG
+            fs.writeFileSync(local('/home/pixel.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', 'base64'))
+            await vscode.commands.executeCommand('vscode.open', uri('/home/pixel.png'))
+            const tab = () => vscode.window.tabGroups.activeTabGroup.activeTab
+            await waitFor('image preview tab', () => tab()?.input instanceof vscode.TabInputCustom)
+            assert.equal((tab()!.input as vscode.TabInputCustom).viewType, 'imagePreview.previewEditor')
+            await vscode.window.tabGroups.close(tab()!)
+        })
+
         await step('a remote file opens in the editor and saving writes it back', async () => {
             const doc = await vscode.workspace.openTextDocument(uri('/home/readme.txt'))
             const editor = await vscode.window.showTextDocument(doc)
