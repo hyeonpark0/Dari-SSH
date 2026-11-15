@@ -595,6 +595,22 @@ ${TEST_GID} 27
                                 finish(0)
                                 return
                             }
+                            if (script.includes('@@dari-errors')) {
+                                // like Debian 12 as a normal account: the journal through sudo -n, a failing unit, a program, the kernel
+                                const hours = Number(/@@hours (\d+)/.exec(script)?.[1] ?? 24)
+                                events.push(`errors:read:${hours}`)
+                                stream.write([
+                                    '@@dari-errors 1', `@@uid ${TEST_UID}`, '@@now 1794760208', `@@since ${1794760208 - hours * 3600}`, '@@tz +0000', `@@hours ${hours}`, '@@limit 5000',
+                                    '@@source journal', '@@via sudo', '@@json',
+                                    '{"__REALTIME_TIMESTAMP":"1794759000000000","_TRANSPORT":"kernel","SYSLOG_IDENTIFIER":"kernel","PRIORITY":"3","MESSAGE":"EXT4-fs error (device vda1): bad block"}',
+                                    '{"__REALTIME_TIMESTAMP":"1794759100000000","_TRANSPORT":"stdout","_SYSTEMD_UNIT":"web.service","SYSLOG_IDENTIFIER":"node","_PID":"812","PRIORITY":"3","MESSAGE":"cannot open /etc/web.conf"}',
+                                    '{"__REALTIME_TIMESTAMP":"1794759200000000","_TRANSPORT":"syslog","_SYSTEMD_UNIT":"session-3.scope","SYSLOG_IDENTIFIER":"backupd","_PID":"900","PRIORITY":"2","MESSAGE":"backup aborted"}',
+                                    '{"__REALTIME_TIMESTAMP":"1794759300000000","_TRANSPORT":"stdout","_SYSTEMD_UNIT":"web.service","SYSLOG_IDENTIFIER":"node","_PID":"812","PRIORITY":"3","MESSAGE":"listen EADDRINUSE :8080"}',
+                                    '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-procs')) {
                                 events.push('procs:list')
                                 // pid (name) state ppid … utime(14) … starttime(22) vsize rss(24)

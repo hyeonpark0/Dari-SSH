@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **최근 오류 로그**: 호스트 우클릭 → **서버 도구** → **최근 오류 로그…** → 지난 24시간 (1시간·7일로 바꾸기) 의 오류 수준 로그를 출처별로 (systemd 유닛·프로그램·커널) 많은 순, 개수·마지막 시각·마지막 메시지
+  - systemd 저널 (`journalctl -p err`) → /var/log/syslog·messages (BusyBox 는 심각도로, 심각도 없는 로그는 error·fail 같은 단어로) → logread, 커널은 저널 또는 dmesg. 권한이 없으면 비밀번호 없는 `sudo -n` 으로, 그것도 안 되면 "root 나 adm·systemd-journal 그룹 필요" 안내 (서버에 설치하는 것 없음, 읽기만)
+  - 묶음을 고르면 그 줄 전부를 읽기 전용 탭으로, systemd 유닛이면 저널 따라가기 제안
+  - `{ host, action: "report", hours }` 로 화면 없이 결과 받기
+
 ## 0.31.0
 
 - **호스트 목록에 서버 상태**: 연결된 호스트 옆에 `● CPU 12% · MEM 40% · DISK 71%` (처음엔 MEM·DISK, 두 번째 측정부터 CPU)

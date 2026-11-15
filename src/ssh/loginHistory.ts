@@ -138,7 +138,7 @@ export interface Clock {
 }
 
 /** "+0900" → 540 */
-function tzMinutes (s: string | undefined): number {
+export function tzMinutes (s: string | undefined): number {
     const m = /^([+-])(\d\d):?(\d\d)$/.exec(s?.trim() ?? '')
     return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0
 }
@@ -162,7 +162,7 @@ const TIME_ISO = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)
 const TIME_FULL = /^(?:[A-Z][a-z]{2} )?([A-Z][a-z]{2}) +(\d{1,2}) (\d\d):(\d\d)(?::(\d\d))?(?: (\d{4}))?/
 
 /** Parses a time at the start of `s`; `[time, rest]` */
-function parseTime (clock: Clock, s: string): [number | undefined, string] {
+export function parseTime (clock: Clock, s: string): [number | undefined, string] {
     let m = TIME_ISO.exec(s)
     if (m) {
         const [, y, mo, d, h, mi, se, frac, zone] = m

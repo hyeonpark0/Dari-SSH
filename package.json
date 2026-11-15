@@ -432,6 +432,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "dari.recentErrors",
+        "title": "%command.recentErrors.title%",
+        "category": "SSH",
+        "icon": "$(error)"
+      },
+      {
         "command": "dari.terminalToggleLog",
         "title": "%command.terminalToggleLog.title%",
         "category": "SSH",
@@ -952,6 +958,10 @@
         {
           "command": "dari.loginHistory",
           "group": "1_watch@3"
+        },
+        {
+          "command": "dari.recentErrors",
+          "group": "1_watch@4"
         },
         {
           "command": "dari.dockerContainers",
@@ -1827,7 +1837,8 @@
     "commitlint": "node scripts/check-commit-msg.mjs --all",
     "hooks:install": "git config core.hooksPath .githooks && git config commit.template .gitmessage",
     "test:updates": "npm run test:compile && node out/test/docker/packageUpdates.js",
-    "test:logins": "npm run test:compile && node out/test/docker/loginHistory.js"
+    "test:logins": "npm run test:compile && node out/test/docker/loginHistory.js",
+    "test:errors": "npm run test:compile && node out/test/docker/recentErrors.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",
