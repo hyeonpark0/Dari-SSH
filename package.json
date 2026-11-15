@@ -283,6 +283,12 @@
         "title": "%command.renameGroup.title%",
         "category": "SSH",
         "icon": "$(edit)"
+      },
+      {
+        "command": "dari.setupKeyAuth",
+        "title": "%command.setupKeyAuth.title%",
+        "category": "SSH",
+        "icon": "$(key)"
       }
     ],
     "menus": {
@@ -368,6 +374,11 @@
           "command": "dari.deleteHost",
           "when": "view == dari.hosts && viewItem =~ /^host\\.settings/",
           "group": "3_edit@2"
+        },
+        {
+          "command": "dari.setupKeyAuth",
+          "when": "view == dari.hosts && viewItem =~ /^host./",
+          "group": "4_secret@0"
         },
         {
           "command": "dari.setPassword",

@@ -21,6 +21,7 @@ import { registerSearchCommands } from './searchCommands'
 import { registerStatusCommands } from './statusBar'
 import { registerImportCommands } from './importTabby'
 import { registerMoveCommands } from './hostMove'
+import { registerKeySetupCommands } from './keySetup'
 import { registerTerminalCommands } from './terminalCommands'
 
 export type { CommandContext } from './common'
@@ -280,6 +281,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerStatusCommands(ctx, reg),
         ...registerImportCommands(ctx, reg),
         ...registerMoveCommands(ctx, reg),
+        ...registerKeySetupCommands(ctx, reg),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),
         reg('connect', t('Connect'), arg => openTerminal(ctx, arg)),
