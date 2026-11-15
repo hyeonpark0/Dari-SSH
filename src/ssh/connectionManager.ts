@@ -11,6 +11,7 @@ import { Emitter, Event } from '../core/event'
 import { Logger, prefixedLogger } from '../core/log'
 import { HostProfile } from '../config/profile'
 import { ConnectionDeps, SshConnection } from './connection'
+import { HostKeyInfo } from './hostKey'
 
 export interface ConnectionManagerDeps extends Omit<ConnectionDeps, 'logger'> {
     /** Jump hosts for a profile, first hop first (throws for unknown hosts or cycles) */
@@ -98,6 +99,19 @@ export class ConnectionManager {
             via = this.acquireOne(hop, via, true)
         }
         return this.acquireOne(profile, via, opts.shared ?? profile.reuseConnection)
+    }
+
+    /**
+     * The host key the server presents now (host key manager "re-check"): a private connection that
+     * stops before authentication. Jump hosts are connected (and verified) as usual.
+     */
+    async probeHostKey (profile: HostProfile, preferAlgorithms?: string[]): Promise<HostKeyInfo> {
+        const conn = this.acquire(profile, { shared: false })
+        try {
+            return await conn.probeHostKey(preferAlgorithms)
+        } finally {
+            conn.unref()
+        }
     }
 
     /** The shared connection for a host (not jump-hop or private ones). */

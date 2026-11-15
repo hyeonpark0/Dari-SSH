@@ -27,6 +27,11 @@ export function supportedAlgorithms (kind: AlgorithmKind): readonly string[] {
     return SUPPORTED[kind]
 }
 
+/** ssh2's own server host key algorithm order (used when no setting overrides it) */
+export function defaultServerHostKeyAlgorithms (): readonly string[] {
+    return constants.DEFAULT_SERVER_HOST_KEY
+}
+
 /** ssh2's `algorithms` value for one kind */
 export type Ssh2AlgorithmList = string[] | { append?: string[], prepend?: string[], remove?: string[] }
 

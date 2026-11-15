@@ -432,6 +432,17 @@
         "icon": "$(history)"
       },
       {
+        "command": "dari.manageHostKeys",
+        "title": "%command.manageHostKeys.title%",
+        "category": "SSH",
+        "icon": "$(key)"
+      },
+      {
+        "command": "dari.forgetHostKey",
+        "title": "%command.forgetHostKey.title%",
+        "category": "SSH"
+      },
+      {
         "command": "dari.firewall",
         "title": "%command.firewall.title%",
         "category": "SSH",
@@ -552,6 +563,11 @@
           "group": "2_misc@3"
         },
         {
+          "command": "dari.manageHostKeys",
+          "when": "view == dari.hosts",
+          "group": "2_misc@4"
+        },
+        {
           "command": "dari.addSnippet",
           "when": "view == dari.snippetView",
           "group": "navigation@1"
@@ -632,6 +648,11 @@
           "command": "dari.forgetPassword",
           "when": "view == dari.hosts && viewItem =~ /^host\\./",
           "group": "4_secret@2"
+        },
+        {
+          "command": "dari.forgetHostKey",
+          "when": "view == dari.hosts && viewItem =~ /^host\\./",
+          "group": "4_secret@3"
         },
         {
           "command": "dari.editHost",

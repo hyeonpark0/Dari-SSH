@@ -165,5 +165,7 @@
   "viewsWelcome.snippets": "Save commands you type often and run them with one click in an SSH terminal.\n[$(add) Add Snippet](command:dari.addSnippet)\nValues can be asked each time, e.g. `tail -f {{file:/var/log/syslog}}`.",
   "submenu.serverTools.label": "Server Tools",
   "command.tlsCertificates.title": "TLS Certificates…",
-  "command.firewall.title": "Firewall…"
+  "command.firewall.title": "Firewall…",
+  "command.manageHostKeys.title": "Manage Host Keys…",
+  "command.forgetHostKey.title": "Forget Host Key"
 }

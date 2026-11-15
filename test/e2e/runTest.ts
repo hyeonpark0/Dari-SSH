@@ -32,6 +32,8 @@ async function main (): Promise<void> {
             vscodeExecutablePath: findLocalVscode(),
             extensionDevelopmentPath: root,
             extensionTestsPath: path.resolve(__dirname, 'suite'),
+            // The host key manager step edits this file instead of the user's ~/.ssh/known_hosts
+            extensionTestsEnv: { DARI_TEST_KNOWN_HOSTS: path.join(userDataDir, 'known_hosts') },
             launchArgs: [
                 '--disable-extensions', '--user-data-dir', userDataDir, '--skip-welcome', '--skip-release-notes', '--new-window',
                 // DARI_E2E_CONFLICT=1: activation while another extension owns sftp://

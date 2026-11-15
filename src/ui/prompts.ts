@@ -66,6 +66,8 @@ export class VscodeConnectionUi implements ConnectionUi {
         private readonly openKnownHosts: (path: string) => void,
         /** Remembers "Don't save" answers (globalState) */
         private readonly state: vscode.Memento,
+        /** Opens the host key manager for a host (offered when its key changed) */
+        private readonly openHostKeyManager?: (profile: HostProfile) => void,
     ) { }
 
     askUsername (profile: HostProfile): Promise<string | undefined> {
@@ -211,9 +213,17 @@ export class VscodeConnectionUi implements ConnectionUi {
             const detail = q.status === 'changed'
                 ? t('Someone may be intercepting the connection (man-in-the-middle attack). The connection was refused.\n\nNew key: {0} {1}\n\nIf you are sure the key changed (for example, the server was reinstalled), remove the old key with the command below in a terminal, then connect again:\nssh-keygen -R {2}', q.keyType, q.fingerprint, removeArg)
                 : t('This key is marked as revoked in known_hosts. The connection was refused.\n\n{0} {1}', q.keyType, q.fingerprint)
-            const pick = await vscode.window.showErrorMessage(title, { modal: true, detail }, open)
+            // Changed key: the manager re-checks the server and replaces the key only after another confirmation
+            const manage = t('Manage host keys…')
+            const buttons = q.status === 'changed' && this.openHostKeyManager ? [manage, open] : [open]
+            const pick = await vscode.window.showErrorMessage(title, { modal: true, detail }, ...buttons)
             if (pick === open) {
                 this.openKnownHosts(q.knownHostsPath)
+            }
+            if (pick === manage) {
+                // After this prompt is closed: the manager may connect again (re-check)
+                const openManager = this.openHostKeyManager
+                setTimeout(() => openManager?.(profile), 0)
             }
             return 'reject'
         })

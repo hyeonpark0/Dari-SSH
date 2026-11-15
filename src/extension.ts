@@ -74,14 +74,17 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         delete: key => Promise.resolve(context.secrets.delete(key)),
     }
 
-    const knownHosts = new KnownHostsStore(defaultKnownHostsPath(), {
+    // DARI_TEST_KNOWN_HOSTS: the E2E run uses its own file instead of the user's ~/.ssh/known_hosts
+    const knownHosts = new KnownHostsStore(process.env.DARI_TEST_KNOWN_HOSTS || defaultKnownHostsPath(), {
         get: () => context.globalState.get<string[]>(KNOWN_HOSTS_FALLBACK_KEY, []),
         set: lines => Promise.resolve(context.globalState.update(KNOWN_HOSTS_FALLBACK_KEY, lines)),
     })
 
     const ui = new VscodeConnectionUi(file => {
         void vscode.window.showTextDocument(vscode.Uri.file(file))
-    }, context.globalState)
+    }, context.globalState, profile => {
+        void vscode.commands.executeCommand('dari.manageHostKeys', { profileId: profile.id, host: profile.host, port: profile.port })
+    })
 
     const config = () => vscode.workspace.getConfiguration(CONFIG_SECTION)
     manager = new ConnectionManager({
@@ -141,6 +144,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         ui,
         recent: new RecentHosts(context.globalState, () => config().get<number>('recentHostsCount', 5)),
         holds,
+        knownHosts,
         extensionUri: context.extensionUri,
     }
     context.subscriptions.push(tree, vscode.window.createTreeView('dari.hosts', {

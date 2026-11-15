@@ -18,7 +18,7 @@ import { CancelledError, errorMessage, isCancelled, TimeoutError, withTimeout } 
 import { describeProfile, expandPath, HostProfile, resolveUsername } from '../config/profile'
 import { passphraseKey, passwordKey, SecretStore } from '../config/secrets'
 import { selectNextAuthMethod, updateAuthPlanAfterFailure } from './authSelection'
-import { describeHostKey } from './hostKey'
+import { describeHostKey, HostKeyInfo } from './hostKey'
 import { HostKeyStatus, KnownHostsStore } from './knownHosts'
 import { expandProxyCommandTokens, parseProxyCommand, ProxyProcess, spawnProxyCommand } from './transport'
 import { connectViaProxy } from './proxy'
@@ -593,6 +593,69 @@ export class SshConnection {
                 : `${WARN} ${t('Cannot write to the known_hosts file; the host key was saved in the extension storage instead')}`)
         }
         return true
+    }
+
+    /**
+     * Host key manager "re-check": reaches the server the way connect() does (jump hosts, proxies)
+     * and returns the host key it presents, without trusting it or logging in. `preferAlgorithms`
+     * (server host key algorithms) lets the caller ask for the key type that is stored.
+     */
+    async probeHostKey (preferAlgorithms?: string[]): Promise<HostKeyInfo> {
+        const p = this.profile
+        const attempt = new AbortController()
+        this.attemptAbort = attempt
+        const username = resolveUsername(p.user, this.deps.env) || 'dari'
+        let sock: Duplex | undefined
+        try {
+            sock = await this.openTransport(username, attempt.signal)
+            const algo = resolveAlgorithms(p.algorithms).algorithms
+            if (preferAlgorithms?.length && !algo.serverHostKey) {
+                algo.serverHostKey = preferAlgorithms
+            }
+            return await new Promise<HostKeyInfo>((resolve, reject) => {
+                const client = new Client()
+                let key: HostKeyInfo | undefined
+                let settled = false
+                const finish = (e?: Error) => {
+                    if (settled) {
+                        return
+                    }
+                    settled = true
+                    client.end()
+                    if (key) {
+                        resolve(key)
+                    } else {
+                        reject(e ?? new Error(t('The server closed the connection')))
+                    }
+                }
+                attempt.signal.addEventListener('abort', () => finish(new CancelledError(t('Connection cancelled'))), { once: true })
+                client.on('error', (err: Error & { level?: string }) => finish(err.level === 'client-timeout'
+                    ? new Error(t('Connection timed out ({0} seconds)', p.readyTimeout / 1000))
+                    : err))
+                client.on('close', () => finish())
+                client.on('ready', () => finish())
+                client.connect({
+                    ...(Object.keys(algo).length ? { algorithms: algo as Record<string, unknown> } : {}),
+                    host: p.host,
+                    port: p.port,
+                    sock,
+                    username,
+                    readyTimeout: p.readyTimeout,
+                    hostVerifier: (blob: Buffer, verify: (valid: boolean) => void) => {
+                        key = describeHostKey(blob)
+                        // Not trusted here: the connection stops before authentication
+                        verify(false)
+                        finish()
+                    },
+                } as Parameters<Client['connect']>[0])
+            })
+        } finally {
+            sock?.destroy()
+            this.stopProxyProcess()
+            if (this.attemptAbort === attempt) {
+                this.attemptAbort = undefined
+            }
+        }
     }
 
     // ---- authentication -----------------------------------------------------------------
