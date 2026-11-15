@@ -373,6 +373,12 @@
         "icon": "$(plug)"
       },
       {
+        "command": "dari.diskUsage",
+        "title": "%command.diskUsage.title%",
+        "category": "SSH",
+        "icon": "$(graph)"
+      },
+      {
         "command": "dari.terminalToggleLog",
         "title": "%command.terminalToggleLog.title%",
         "category": "SSH",
@@ -542,6 +548,11 @@
           "group": "1_open@7"
         },
         {
+          "command": "dari.diskUsage",
+          "when": "view == dari.hosts && viewItem =~ /^host\\./",
+          "group": "1_open@8"
+        },
+        {
           "command": "dari.disconnect",
           "when": "view == dari.hosts && viewItem =~ /\\.connected$/",
           "group": "2_conn"
@@ -676,6 +687,11 @@
         {
           "command": "dari.followFile",
           "when": "resourceScheme == sftp && !explorerResourceIsFolder",
+          "group": "dari@1"
+        },
+        {
+          "command": "dari.diskUsage",
+          "when": "resourceScheme == sftp && explorerResourceIsFolder",
           "group": "dari@1"
         },
         {

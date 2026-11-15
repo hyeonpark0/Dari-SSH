@@ -713,3 +713,11 @@
 **설계:** 스크립트·파싱은 `ssh/listeningPorts.ts` (단위 테스트, 실제 Debian·Alpine 출력으로). `ss`·`netstat` 은 없는 서버가 있어 `/proc/net/tcp`·`tcp6` 의 LISTEN(0A) 줄을 직접 읽음 (주소는 32비트 단위 호스트 바이트 순서), 프로그램은 `ls -l /proc/[0-9]*/fd` 의 `socket:[inode]` 를 awk 로 골라 pid → comm·cmdline (다른 계정 것은 읽을 수 없어 /etc/passwd 로 소유자만). 같은 포트의 IPv4·IPv6 는 한 줄로. 포워딩 대상은 듣는 주소에 맞춤 (0.0.0.0·127.x → 127.x, ::1 → ::1, :: → localhost, 특정 IP → 그 IP). 포워딩은 `ctx.holds` 로 연결을 붙잡고, 마지막 포워딩을 멈추면 놓음. 명령 등록기가 결과값을 돌려주게 바꿔 `executeCommand` 로 이 PC 포트를 받을 수 있음
 
 **확인:** 단위 5개, E2E (이 PC 의 실제 HTTP 서버를 테스트 서버의 포트로 보고 → 같은 번호가 사용 중이라 다음 번호로 포워딩 → fetch 응답, 두 번째 호출은 같은 포워딩), Docker 시나리오 18 (Debian, root 아닌 계정: 내 perl 은 이름까지, root 의 sshd 는 소유자만 → 포워딩해서 실제 응답), Alpine BusyBox root 로 스크립트 직접 실행 (sshd·nc 이름까지)
+
+## 부록: 0.27.0 진행 현황 — 2026-11-16
+
+**추가 기능 (목록 밖):** 디스크 사용량 (무엇이 디스크를 채우는지 → 들어가 보고 지우기)
+
+**설계:** 스크립트·파싱은 `ssh/diskUsage.ts` (단위 테스트, 실제 BusyBox·GNU 출력으로 — 둘이 같음). `du -akx -d 1` (오래된 GNU 는 `--max-depth=1`, `du -d 0 /dev/null` 로 확인), 폴더 구분은 `find -mindepth 1 -maxdepth 1 -type d`, 디스크는 `df -Pk`, 다른 디스크는 `/proc/mounts` (\040 같은 이스케이프 풀기). 이름에 줄바꿈이 있으면 du 줄이 갈라지므로 "숫자<탭>경로" 꼴만 사용. 권한 없는 폴더는 stderr 의 Permission denied 수. 삭제는 `rm -rf` (SFTP 로 하나씩 지우는 것보다 훨씬 빠름), 두 단계 아래부터만·/proc·/sys·/dev·/run 제외, 삭제 후 SFTP 캐시·탐색기 갱신(`notifyDeleted`)과 위쪽 폴더의 기억한 결과 버림. 확인 창이 목록을 가리는 동안은 목록을 닫지 않고 잠시 숨김
+
+**확인:** 단위 6개, E2E (가짜 du 로 측정 → 키보드로 큰 폴더에 들어가기 → `..` 는 다시 재지 않음), Docker 시나리오 19 (Alpine BusyBox·Debian GNU 각각: 큰 것 먼저·폴더 구분·디스크 정보, 큰 폴더 삭제 후 다시 측정, /root 는 읽지 못한 폴더 1개)

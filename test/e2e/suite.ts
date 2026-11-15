@@ -454,6 +454,28 @@ export async function run (): Promise<void> {
             }
         })
 
+        await step('disk usage: measured on the server, largest first, open a folder and come back up from the cache', async () => {
+            srv.events.length = 0
+            const base = path.join(srv.root, 'home', 'du')
+            fs.mkdirSync(path.join(base, 'big'), { recursive: true })
+            fs.writeFileSync(path.join(base, 'big', 'data.bin'), Buffer.alloc(300 * 1024))
+            fs.writeFileSync(path.join(base, 'small.log'), Buffer.alloc(20 * 1024))
+            const done = vscode.commands.executeCommand('dari.diskUsage', { profileId: HOST_ID, path: '/home/du/' })
+            await waitFor('du of the folder', () => srv.events.includes('du:/home/du'))
+            await new Promise(r => setTimeout(r, 500))
+            // rows: "..", big (largest), small.log
+            await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext')
+            await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem')
+            await waitFor('du of the largest folder', () => srv.events.includes('du:/home/du/big'))
+            await new Promise(r => setTimeout(r, 500))
+            await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem') // ".."
+            await new Promise(r => setTimeout(r, 300))
+            assert.equal(srv.events.filter(e => e === 'du:/home/du').length, 1, 'going back up uses the kept result')
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await done
+            assert.ok(!srv.events.some(e => e.startsWith('rm:')), 'nothing deleted')
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()
