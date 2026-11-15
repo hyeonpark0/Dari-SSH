@@ -62,21 +62,29 @@ async function until (check: () => boolean, what: string): Promise<void> {
 before(async () => {
     server = await startTestServer()
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-x11-'))
-    xServer = net.createServer(sock => sock.on('data', d => {
-        xReceived.push(d)
-        sock.write('X-OK')
-    }))
-    for (let n = 50; n < 100; n++) {
+    // A display number with a free TCP port 6000+N: a fresh server per attempt, starting at a random
+    // point of a wide range so parallel or lingering runs don't collide
+    const start = 100 + Math.floor(Math.random() * 800)
+    const tried: string[] = []
+    for (let i = 0; i < 200 && !xDisplay; i++) {
+        const n = 100 + ((start - 100 + i) % 900)
+        const candidate = net.createServer(sock => sock.on('data', d => {
+            xReceived.push(d)
+            sock.write('X-OK')
+        }))
         const ok = await new Promise<boolean>(resolve => {
-            xServer.once('error', () => resolve(false))
-            xServer.listen(6000 + n, '127.0.0.1', () => resolve(true))
+            candidate.once('error', e => {
+                tried.push(`${6000 + n}:${(e as NodeJS.ErrnoException).code}`)
+                resolve(false)
+            })
+            candidate.listen(6000 + n, '127.0.0.1', () => resolve(true))
         })
         if (ok) {
+            xServer = candidate
             xDisplay = n
-            break
         }
     }
-    assert.ok(xDisplay, 'a free port for the fake X server')
+    assert.ok(xDisplay, `no free port for the fake X server (tried ${tried.slice(0, 10).join(', ')}…)`)
 })
 
 after(async () => {
