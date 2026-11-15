@@ -178,6 +178,8 @@ Right-click a host → **Server Tools** → **Server Status** (or `SSH: Server S
 
 The status bar shows the same at a glance for the **current server** — the host of the active SSH terminal or `sftp://` file: `CPU 23%  MEM 54%  DISK 71%` (root file system), highlighted at 90% or more, details in the tooltip, click for the panel. Only connected hosts are read (every 5 seconds, 30 in the background); it never connects by itself. With a local terminal or none, it shows **this PC** instead (desktop icon, system disk). Settings: `dari.statusBar.serverStatus`, `dari.statusBar.localStatus`.
 
+The host list shows the same numbers next to **every connected host**: `● CPU 12% · MEM 40% · DISK 71%` (MEM and DISK first, CPU from the second sample). A host at 90% or more gets a warning icon and color (theme color `dari.hostStatusWarningForeground`); the tooltip has memory used/total, the disk and the time of the sample. One short command per connected host about every 30 seconds while VS Code is focused (2 minutes in the background); hosts that are not connected are never read. Setting: `dari.hostList.showStatus`.
+
 ## Docker containers
 
 Right-click a host → **Server Tools** → **Docker Containers…**: the containers of the server (running first) with image, status and ports. Pick one for:

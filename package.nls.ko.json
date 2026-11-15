@@ -1,4 +1,5 @@
 {
+  "colors.hostStatusWarningForeground": "CPU·메모리·디스크 사용률이 90% 이상인 연결된 호스트의 호스트 목록 색",
   "colors.linkedFolderForeground": "서버 폴더와 연결된 로컬 폴더의 탐색기 색",
   "command.addForward.title": "포트 포워딩 추가…",
   "command.addHost.title": "호스트 추가",
@@ -66,6 +67,7 @@
   "command.uploadToServer.title": "서버로 업로드",
   "config.agentPath.description": "SSH 에이전트 소켓/파이프 경로, 또는 `pageant`. 비우면 자동 감지 (Windows OpenSSH 에이전트 파이프, `SSH_AUTH_SOCK`).",
   "config.hostDefaults.description": "`#dari.hosts#` 의 모든 호스트에 적용할 기본값 (사용자, 포트, 인증 방식, 키, keepalive, 터미널 옵션 등). 호스트에 직접 적은 값이 항상 우선합니다. `~/.ssh/config` 호스트에는 적용되지 않습니다 (그 파일의 `Host *` 를 쓰세요).",
+  "config.hostList.showStatus": "연결된 호스트의 CPU·메모리·디스크 사용률을 호스트 목록에 표시 (VS Code 가 활성일 때 약 30초마다 읽음, 연결된 호스트만, 서버에 설치 없음). 90% 이상이면 강조합니다.",
   "config.hosts.description": "SSH 호스트 목록. 비밀번호는 여기에 쓰지 마세요 — 접속할 때 입력하면 OS 키체인에 저장됩니다. 보안상 사용자 설정에서만 읽습니다(작업 영역 설정은 무시).",
   "config.hosts.items.agentForward.description": "내 SSH 에이전트를 서버에 포워딩 (OpenSSH `ForwardAgent`). 서버에서 내 키로 `git pull` 등을 할 수 있습니다. **믿을 수 있는 서버에서만** 켜세요.",
   "config.hosts.items.algorithms.cipher.description": "암호화 (`Ciphers`)",

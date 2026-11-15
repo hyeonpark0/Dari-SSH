@@ -1,4 +1,5 @@
 {
+  "colors.hostStatusWarningForeground": "Host list color of a connected host whose CPU, memory or disk use is 90% or more",
   "colors.linkedFolderForeground": "Explorer color of local folders linked with a server folder",
   "command.addForward.title": "Add Port Forward…",
   "command.addHost.title": "Add Host",
@@ -66,6 +67,7 @@
   "command.uploadToServer.title": "Upload to Server",
   "config.agentPath.description": "Path to the SSH agent socket/pipe, or `pageant`. If empty, it is detected automatically (Windows OpenSSH agent pipe, `SSH_AUTH_SOCK`).",
   "config.hostDefaults.description": "Default values for every host in `#dari.hosts#` (user, port, authentication, keys, keepalive, terminal options…). A value set on the host itself always wins. Hosts from `~/.ssh/config` are not affected — use `Host *` there.",
+  "config.hostList.showStatus": "Show CPU, memory and disk use of connected hosts in the host list (read about every 30 s while VS Code is focused; connected hosts only, nothing is installed). A host at 90% or more is highlighted.",
   "config.hosts.description": "List of SSH hosts. Don't put passwords here — enter them when you connect and they are stored in the OS keychain. For security, this setting is read from user settings only (workspace settings are ignored).",
   "config.hosts.items.agentForward.description": "Forward your SSH agent to the server (OpenSSH `ForwardAgent`). This lets you run `git pull` and the like on the server with your keys. **Enable only for servers you trust.**",
   "config.hosts.items.algorithms.cipher.description": "Ciphers (`Ciphers`)",

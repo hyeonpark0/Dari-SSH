@@ -1664,6 +1664,11 @@
           "default": true,
           "markdownDescription": "%config.statusBar.localStatus%"
         },
+        "dari.hostList.showStatus": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.hostList.showStatus%"
+        },
         "dari.snippets": {
           "type": "array",
           "default": [],
@@ -1782,6 +1787,16 @@
           "light": "#0070C1",
           "highContrast": "#4FC1FF",
           "highContrastLight": "#0F4A85"
+        }
+      },
+      {
+        "id": "dari.hostStatusWarningForeground",
+        "description": "%colors.hostStatusWarningForeground%",
+        "defaults": {
+          "dark": "#CCA700",
+          "light": "#BF8803",
+          "highContrast": "#FFD700",
+          "highContrastLight": "#895503"
         }
       }
     ]

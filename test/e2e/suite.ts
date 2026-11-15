@@ -12,6 +12,7 @@ import { startTestServer, TestServer } from '../integration/testServer'
 
 interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
+    hostTreeItem(hostId: string): vscode.TreeItem | undefined
 }
 
 const HOST_ID = 'e2e-host'
@@ -51,6 +52,8 @@ export async function run (): Promise<void> {
         await config.update('verifyHostKeys', false, vscode.ConfigurationTarget.Global)
         await config.update('sftp.watchInterval', 1, vscode.ConfigurationTarget.Global)
         await config.update('importSshConfig', false, vscode.ConfigurationTarget.Global)
+        // The host list's own status samples would be counted by the status bar step: on only in its own step
+        await config.update('hostList.showStatus', false, vscode.ConfigurationTarget.Global)
         await config.update('hosts', [{
             id: HOST_ID, name: 'E2E', host: '127.0.0.1', port: srv.port, user: 'key', privateKeys: [keyFile], remotePath: '/home',
         }, {
@@ -369,6 +372,35 @@ export async function run (): Promise<void> {
             const local = briefRuns()
             await new Promise(r => setTimeout(r, 6000))
             assert.equal(briefRuns(), local, 'the server is not read while this PC is shown')
+        })
+
+        await step('host list: a connected host shows its server status, and the setting turns it off', async () => {
+            const briefRuns = () => srv.events.filter(e => e === 'status:brief').length
+            const item = () => api!.hostTreeItem(HOST_ID)!
+            const description = () => String(item().description ?? '')
+            await vscode.workspace.fs.stat(uri('/home'))   // connected (the connection may already be open)
+            assert.ok(!description().includes('MEM'), description())
+            await config.update('hostList.showStatus', true, vscode.ConfigurationTarget.Global)
+            // the test server: 25% of the memory, 40% of /, 60% CPU between two samples
+            await waitFor('MEM and DISK', () => description().includes('MEM 25% · DISK 40%'), 15000)
+            await waitFor('CPU from the second sample', () => description().startsWith('● CPU 60% · MEM 25% · DISK 40%'), 15000)
+            assert.ok(description().includes('127.0.0.1'), description())
+            // appendText escapes markdown and writes spaces as &nbsp;
+            const tip = (item().tooltip as vscode.MarkdownString).value.replace(/&nbsp;/g, ' ').replace(/\\(.)/g, '$1')
+            assert.ok(tip.includes('/: 40%') && tip.includes('CPU: 60%') && tip.includes('(25%)'), tip)
+            assert.ok(item().resourceUri, 'carries a uri for the warning color')
+            assert.equal((item().iconPath as vscode.ThemeIcon).id, 'vm-running', 'no warning below 90%')
+            // one sample per host per interval: nothing more for a while
+            const settled = briefRuns()
+            await new Promise(r => setTimeout(r, 4000))
+            assert.equal(briefRuns(), settled, 'no extra samples within the interval')
+            await config.update('hostList.showStatus', false, vscode.ConfigurationTarget.Global)
+            await waitFor('reading gone', () => !description().includes('MEM'))
+            assert.equal(item().resourceUri, undefined)
+            await new Promise(r => setTimeout(r, 500))
+            const off = briefRuns()
+            await new Promise(r => setTimeout(r, 3000))
+            assert.equal(briefRuns(), off, 'no sampling while turned off')
         })
 
         await step('follow a remote file: tail on an exec channel, Ctrl+C stops it on the server', async () => {
