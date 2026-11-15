@@ -26,6 +26,7 @@
   "command.searchFiles.title": "Search File Names on Server…",
   "command.searchText.title": "Search Text on Server…",
   "command.setPassword.title": "Save Password",
+  "command.setupKeyAuth.title": "Set Up Key Login…",
   "command.showConnections.title": "Show Connected Hosts",
   "command.showLog.title": "Show Log",
   "command.startForwards.title": "Start Forwards Only (No Terminal)",

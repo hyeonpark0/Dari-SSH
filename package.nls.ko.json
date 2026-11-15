@@ -26,6 +26,7 @@
   "command.searchFiles.title": "서버에서 파일 이름 검색…",
   "command.searchText.title": "서버에서 텍스트 검색…",
   "command.setPassword.title": "비밀번호 저장",
+  "command.setupKeyAuth.title": "키로 로그인하도록 설정…",
   "command.showConnections.title": "연결된 호스트 보기",
   "command.showLog.title": "로그 보기",
   "command.startForwards.title": "포워딩만 연결 (터미널 없이)",
