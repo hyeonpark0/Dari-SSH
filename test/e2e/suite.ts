@@ -115,7 +115,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -281,6 +281,35 @@ export async function run (): Promise<void> {
             assert.ok(!text.includes('\x1b'), 'no escape codes')
             terminal.dispose()
             await vscode.workspace.getConfiguration('dari').update('terminal.logDirectory', undefined, vscode.ConfigurationTarget.Global)
+        })
+
+        await step('a linked local folder uploads on save, uploads folders without ignored files and compares', async () => {
+            const project = path.join(tmp, 'project')
+            fs.mkdirSync(path.join(project, 'src'), { recursive: true })
+            fs.mkdirSync(path.join(project, 'node_modules', 'dep'), { recursive: true })
+            fs.writeFileSync(path.join(project, 'src', 'app.txt'), 'v1')
+            fs.writeFileSync(path.join(project, 'node_modules', 'dep', 'index.js'), 'skip me')
+            await vscode.workspace.getConfiguration('dari').update('sync', [{ local: project, host: 'E2E', remote: '/home/deploy' }], vscode.ConfigurationTarget.Global)
+
+            // upload the whole folder: node_modules stays local
+            await vscode.commands.executeCommand('dari.uploadToServer', vscode.Uri.file(project))
+            await waitFor('folder uploaded', () => fs.existsSync(local('/home/deploy/src/app.txt')))
+            assert.equal(fs.existsSync(local('/home/deploy/node_modules')), false)
+
+            // edit and save locally: uploaded on save
+            const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(project, 'src', 'app.txt')))
+            const editor = await vscode.window.showTextDocument(doc)
+            await editor.edit(b => b.insert(new vscode.Position(0, 2), ' saved'))
+            await doc.save()
+            await waitFor('upload on save', () => fs.readFileSync(local('/home/deploy/src/app.txt'), 'utf8') === 'v1 saved')
+
+            // compare with the server copy
+            fs.writeFileSync(local('/home/deploy/src/app.txt'), 'changed on the server')
+            await vscode.commands.executeCommand('dari.compareWithServer', doc.uri)
+            await waitFor('diff editor', () => vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff)
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+            await vscode.workspace.getConfiguration('dari').update('sync', undefined, vscode.ConfigurationTarget.Global)
         })
 
         await step('copy diagnostics: anonymous summary on the clipboard', async () => {
