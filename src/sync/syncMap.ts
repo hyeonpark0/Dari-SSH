@@ -113,3 +113,8 @@ export function isIgnored (relative: string, patterns: string[]): boolean {
         return parts.some((_, i) => re.test(parts.slice(0, i + 1).join('/')))
     })
 }
+
+/** The link whose local folder is exactly `folder` (for Explorer decorations) */
+export function linkAt (links: SyncLink[], folder: string, platform: NodeJS.Platform): SyncLink | undefined {
+    return links.find(l => relativeInside(l.local, folder, platform) === '')
+}

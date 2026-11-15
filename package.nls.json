@@ -1,4 +1,5 @@
 {
+  "colors.linkedFolderForeground": "Explorer color of local folders linked with a server folder",
   "command.addForward.title": "Add Port Forward…",
   "command.addHost.title": "Add Host",
   "command.addSnippet.title": "Add Snippet…",

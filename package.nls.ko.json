@@ -1,4 +1,5 @@
 {
+  "colors.linkedFolderForeground": "서버 폴더와 연결된 로컬 폴더의 탐색기 색",
   "command.addForward.title": "포트 포워딩 추가…",
   "command.addHost.title": "호스트 추가",
   "command.addSnippet.title": "스니펫 추가…",

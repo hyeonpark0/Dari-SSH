@@ -217,6 +217,8 @@
     "Link with server folder": "서버 폴더와 연결",
     "Link with this folder": "이 폴더와 연결",
     "Linked folders": "연결된 폴더",
+    "Linked with {0}:{1} — saved files are uploaded": "{0}:{1} 와 연결됨 — 저장하면 업로드",
+    "Linked with {0}:{1} — upload manually": "{0}:{1} 와 연결됨 — 직접 업로드",
     "List connections": "연결 목록",
     "Listen address": "열 주소",
     "Local folder to link": "연결할 로컬 폴더",
