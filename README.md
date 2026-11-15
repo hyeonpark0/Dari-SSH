@@ -171,6 +171,10 @@ Work on a local copy and keep a server folder up to date:
 
 Linked folders stand out in the Explorer: blue name, badge **⇅** (upload on save) or **↑** (manual), and the host and server folder in the tooltip. Change the color with `workbench.colorCustomizations` → `"dari.linkedFolderForeground"`.
 
+## Server status
+
+Right-click a host → **Server Status** (or `SSH: Server Status`): CPU, memory, swap, load average, uptime, disks and the busiest processes, refreshed every 3 seconds while the panel is visible (**Pause** stops it). One short command per refresh reads `/proc` and runs `df` — nothing is installed, and it works on BusyBox servers too. Servers without Linux `/proc` (macOS, BSD) show their disks only.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).
@@ -192,6 +196,7 @@ In the Explorer, right-click a remote folder → **Search Text on Server…** / 
 | Add Port Forward… / Start Forwards Only (No Terminal) | Port forwarding |
 | Disconnect / Disconnect All / Show Connected Hosts | You can also click the host name in the status bar |
 | Search Text on Server… / Search File Names on Server… (`SFTP:`) | `grep` / `find` on the server |
+| Server Status | CPU, memory, disks and top processes of a host |
 | Save Password / Delete Saved Password | OS keychain |
 | Copy Diagnostics | Versions, an anonymous settings summary and the recent log for bug reports (opened for review first) |
 | Show Log | Output panel "Dari SSH" |
