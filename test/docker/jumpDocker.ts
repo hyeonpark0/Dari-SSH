@@ -25,6 +25,7 @@ import { openRemoteFs } from '../../src/sftp/remoteFs'
 import { sh } from '../../src/sftp/shellFs'
 import { ALREADY_MARKER, generateKey, INSTALL_MARKER, installKeyScript } from '../../src/ssh/keySetup'
 import { promptMatchesUser, SudoPromptDetector } from '../../src/terminal/sudoPrompt'
+import { parseStatus, STATUS_SCRIPT, summarize } from '../../src/ssh/serverStatus'
 
 const keyFile = process.argv[2]
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-docker-run-'))
@@ -351,6 +352,20 @@ async function main (): Promise<void> {
         probe.dispose()
         const lines = (await conn.exec('grep -c . ~/.ssh/authorized_keys')).stdout.toString().trim()
         return `등록 ${INSTALL_MARKER} → 다시 실행 ${ALREADY_MARKER} (중복 없음, 키 ${lines}줄), 권한 ${perms}, 새 키(암호 있음)만으로 로그인 성공`
+    })
+    await scenario('13. 서버 상태 (BusyBox 의 /proc·df, sh -s 로 스크립트 전달) — 바쁜 루프가 CPU 1위', 'target-ok', async conn => {
+        const sample = async () => parseStatus((await conn.exec('sh -s', { stdin: Buffer.from(STATUS_SCRIPT + '\n') })).stdout.toString('utf8'))
+        // A 4-second busy loop in the background (the exec returns at once: its output goes nowhere)
+        await conn.exec("sh -c 'timeout 4 sh -c \"while :; do :; done\" >/dev/null 2>&1 &'")
+        const first = await sample()
+        await new Promise(r => setTimeout(r, 1500))
+        const st = summarize(first, await sample())
+        const busy = st.top[0]
+        if (st.cpuPercent === undefined || !st.memory || !st.disks.some(d => d.mount === '/') || !st.load || !busy || (busy.cpu ?? 0) < 50) {
+            throw new Error(JSON.stringify({ cpu: st.cpuPercent, mem: !!st.memory, disks: st.disks.map(d => d.mount), top: st.top.slice(0, 3) }))
+        }
+        const mem = st.memory
+        return `${st.os} / ${st.kernel}, 코어 ${st.cores}, CPU ${st.cpuPercent}%, 메모리 ${Math.round((mem.total - mem.available) / 1048576)}/${Math.round(mem.total / 1048576)} MB, 디스크 ${st.disks.map(d => d.mount).join(' ')}, 부하 ${st.load.join(' ')}, 1위 프로세스 ${busy.name}(pid ${busy.pid}) CPU ${busy.cpu}%`
     })
     fs.rmSync(tmp, { recursive: true, force: true })
 }

@@ -331,6 +331,22 @@ export async function run (): Promise<void> {
             await vscode.window.tabGroups.close(tabs())
         })
 
+        await step('server status: a panel that samples over exec, and stops when closed', async () => {
+            const runs = () => server!.events.filter(e => e === 'exec:sh -s').length
+            const before = runs()
+            await vscode.commands.executeCommand('dari.serverStatus', { profileId: HOST_ID })
+            const tabs = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(tab => tab.input instanceof vscode.TabInputWebview && tab.label === 'Status: E2E')
+            await waitFor('status tab', () => tabs().length === 1)
+            // first sample, then a second one about a second later for the CPU use
+            await waitFor('two samples', () => runs() >= before + 2, 15000)
+            await vscode.commands.executeCommand('dari.serverStatus', { profileId: HOST_ID })
+            assert.equal(tabs().length, 1, 'reuses the open panel')
+            await vscode.window.tabGroups.close(tabs())
+            const afterClose = runs()
+            await new Promise(r => setTimeout(r, 4000))
+            assert.equal(runs(), afterClose, 'no sampling after the panel is closed')
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

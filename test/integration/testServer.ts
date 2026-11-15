@@ -220,6 +220,7 @@ export async function startTestServer (): Promise<TestServer> {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-it-'))
     fs.mkdirSync(path.join(root, 'home'))
     const events: string[] = []
+    let statusCalls = 0
     const connections = new Set<Connection>()
 
     const server = new Server({ hostKeys: [hostKey.private] }, client => {
@@ -423,6 +424,33 @@ ${TEST_GID} 27
                             finish(0)
                         }
                         pump()
+                    } else if (info.command === 'sh -s') {
+                        // The server status script arrives on stdin: answer like a small Linux box
+                        // whose CPU counters move between calls
+                        let script = ''
+                        stream.on('data', (d: Buffer) => {
+                            script += d.toString('utf8')
+                        })
+                        stream.on('end', () => {
+                            if (!script.includes('@@dari-status')) {
+                                finish(1)
+                                return
+                            }
+                            statusCalls++
+                            const busy = statusCalls * 60
+                            stream.write([
+                                '@@dari-status 1', '@@host', 'e2e-box', '@@kernel', 'Linux 6.1.0 x86_64', '@@os', 'Test Linux',
+                                '@@uptime', '3700.5 100.0', '@@load', '0.10 0.20 0.30 1/42 99',
+                                '@@cpu', `cpu  ${busy} 0 0 ${statusCalls * 40} 0 0 0 0`, 'cpu0 0 0 0 0 0 0 0 0',
+                                '@@mem', 'MemTotal: 2000000 kB', 'MemAvailable: 1500000 kB', 'SwapTotal: 0 kB', 'SwapFree: 0 kB',
+                                '@@page', '4096',
+                                '@@df', 'Filesystem 1024-blocks Used Available Capacity Mounted on', '/dev/vda1 10000000 4000000 6000000 40% /',
+                                '@@proc', `1 (init) S 0 1 1 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 1 1000 200 0`,
+                                `7 (worker <b>x</b>) R 1 7 7 0 -1 0 0 0 0 0 ${busy} 0 0 0 20 0 1 0 1 1000 900 0`,
+                                '@@end', '',
+                            ].join('\n'))
+                            finish(0)
+                        })
                     } else if (cmd === 'test:hang') {
                         for (const ev of ['close', 'end', 'eof', 'finish']) {
                             stream.on(ev, () => events.push(`exec:hang:${ev}`))
