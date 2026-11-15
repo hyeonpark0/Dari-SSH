@@ -111,6 +111,7 @@ Right-click a host → **Add Port Forward…**, choose the type, port and target
 
 ## Terminal
 
+- **Follow a log file**: right-click a remote file (Explorer or editor tab) → **Follow File (tail -f)**, or `SSH: Follow File` to pick a host and file. A terminal tab shows the last 200 lines and new ones as they are written (`tail -F`, so log rotation is followed). Keys: **/** filter — text or `/regex/`, matches highlighted; **Enter** adds a time mark; **c** clears; **Ctrl+C** stops (Enter follows again, **q** closes). Closing the tab stops `tail` on the server too.
 - **Run a command on several hosts**: right-click a group (or select hosts, or a snippet) → **Run Command on Hosts…**. It runs on up to 5 hosts at a time without a terminal (like `ssh host "command"`) and opens one report with each host's output, exit code and time, failures first. Cancel from the progress notification.
 - **Save the output**: the status bar shows whether the active SSH terminal is being saved (**⏺ Saving log** / **○ Log**, click to start, stop or open the log). Terminal tab menu → **Start Saving Output to a File** writes the output without color codes to `~/dari-ssh-logs/<host>_<time>.log`; `"dari.terminal.saveLogs": true` does it for every SSH terminal, `dari.terminal.logDirectory` changes the folder.
 - **Ports of the server**: when the terminal shows a local web address of the server (e.g. `http://localhost:5173/` from a dev server), a notification offers to forward that port to this PC and open it. Turn off with `"dari.terminal.detectPorts": "off"`.
