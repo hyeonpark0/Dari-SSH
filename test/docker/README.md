@@ -44,6 +44,7 @@ cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpat
 | 11 | (0.14.0) `docker restart dari-target` → 끊김 즉시 감지·다시 연결, `docker pause` (응답 없음) → keepalive(1초×3)로 3.9초에 감지·다시 연결 | 성공 | — |
 | 12 | (0.15.0) 키 로그인 설정: 비밀번호 로그인으로 `authorized_keys` 등록(두 번 해도 중복 없음, 700/600) → 새 키(암호 있음)만으로 로그인 | 성공 | — |
 | 13 | (0.20.0) 서버 상태: 실제 BusyBox `/proc`·`df` 를 `sh -s` 로 두 번 읽음, 백그라운드 바쁜 루프(`timeout 4 sh -c "while :; do :; done"`)가 CPU 1위로 약 100%, Docker 의 /etc/hosts 같은 바인드 마운트는 한 번만 | 성공 | — |
+| 14 | (0.23.0) 로그 따라가기: BusyBox `tail -F` 를 PTY 있는 exec 로, `-n 1` → 마지막 줄만, 추가한 줄 바로 도착, Ctrl+C·채널 닫기 뒤 서버에 tail 프로세스 0개 | 성공 | — |
 
 ## VS Code에서 직접 해 보기
 

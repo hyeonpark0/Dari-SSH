@@ -681,3 +681,11 @@
 **사용자 의견 반영:** "터미널이 선택 안 됐거나 로컬 터미널일 때는 내 PC 상태를" → 규칙: 활성 SSH 터미널 → 활성 sftp:// 편집기 → 내 PC
 
 **설계:** `core/localStatus.ts` 가 Node `os`·`fs.statfs` 로 서버 샘플과 같은 모양을 만들어 `summarize`/`briefStatus` 를 그대로 씀. Windows 는 부하 없음(항상 0), macOS 는 `vm_stat` 으로 사용 가능 메모리. Windows·Linux(node:22 컨테이너)에서 단위 테스트, macOS 는 파싱만 단위 테스트
+
+## 부록: 0.23.0 진행 현황 — 2026-11-15
+
+**추가 기능 (목록 밖):** 로그 따라가기 (tail -f, 필터·강조·표시선)
+
+**설계:** 명령과 필터는 `terminal/follow.ts` (단위 테스트). `SshConnection.openExec` 로 PTY 있는 exec 채널 — PTY 가 없으면 채널을 닫아도 tail 은 다음 줄을 쓰려다 SIGPIPE 를 받을 때까지 서버에 남음. 멈출 때 Ctrl+C 를 PTY 로 보내고 채널을 닫음 (Docker 시나리오 14 에서 ps 로 확인)
+
+**발견한 버그:** 0.19.0 부터 가끔 실패하던 테스트의 원인 = ssh2 `generateKeyPairSync('ed25519')` 가 암호 없는 키를 약 0.5% 확률로 망가뜨림 (3000개 중 15개, OpenSSH 도 못 읽음). 테스트 서버의 호스트 키가 망가지면 그 테스트 파일 전체가 실패. 확장의 키 로그인 설정도 같은 함수를 써서 사용자 키가 망가질 수 있었음 → 다시 읽어 확인하고 다시 만들기 (고친 뒤 3000개 중 0개)
