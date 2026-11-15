@@ -40,6 +40,11 @@ export interface ProcSample {
     /** utime + stime */
     ticks: number
     rssBytes: number
+    /** R running, S sleeping, D waiting on I/O, Z zombie, T stopped… */
+    state: string
+    ppid: number
+    /** Clock ticks after boot when it started: with the pid, identifies the process (pids are reused) */
+    startTicks: number
 }
 
 export interface DiskUsage {
@@ -191,7 +196,10 @@ export function parseProcesses (lines: string[], pageSize: number): ProcSample[]
         if (!Number.isInteger(pid) || !Number.isFinite(utime) || !Number.isFinite(stime)) {
             continue
         }
-        out.push({ pid, name: line.slice(open + 2, close), ticks: utime + stime, rssBytes: Number.isFinite(rss) ? rss * pageSize : 0 })
+        out.push({
+            pid, name: line.slice(open + 2, close), ticks: utime + stime, rssBytes: Number.isFinite(rss) ? rss * pageSize : 0,
+            state: f[0] ?? '', ppid: Number(f[1]) || 0, startTicks: Number(f[19]) || 0,
+        })
     }
     return out
 }

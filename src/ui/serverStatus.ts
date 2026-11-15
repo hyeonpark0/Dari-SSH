@@ -34,6 +34,7 @@ function pageStrings (): Record<string, string> {
         free: t('Free'),
         size: t('Size'),
         processes: t('Top processes'),
+        allProcesses: t('All processes…'),
         pid: 'PID',
         name: t('Name'),
         measuring: t('measuring…'),
@@ -182,6 +183,9 @@ export function openServerStatus (ctx: CommandContext, profile: HostProfile): vo
             case 'reconnect':
                 abort = new AbortController()
                 void refresh()
+                return
+            case 'processes':
+                void vscode.commands.executeCommand('dari.processes', { profileId: profile.id })
         }
     })
     panel.onDidChangeViewState(() => {

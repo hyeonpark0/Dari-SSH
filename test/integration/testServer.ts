@@ -463,6 +463,16 @@ ${TEST_GID} 27
                         events.push(`docker:${action}:${id.slice(0, 4)}`)
                         stream.write(`${id}\n`)
                         finish(0)
+                    } else if (/(sudo -n )?kill -(TERM|KILL) (\d+)/.test(info.command)) {
+                        // ending a fake process (see @@dari-procs): stubborn ignores SIGTERM, sshd is root's
+                        const [, sudo, signal, pid] = /(sudo -n )?kill -(TERM|KILL) (\d+)/.exec(info.command)!
+                        events.push(`kill:${sudo ? 'sudo:' : ''}${signal}:${pid}`)
+                        if (sudo) {
+                            stream.stderr.write('sudo: a password is required\n')
+                            finish(4)
+                        } else {
+                            finish(pid === '4343' && signal === 'TERM' ? 5 : 0)
+                        }
                     } else if (info.command.includes('@@dari-du')) {
                         // a fake du over the served folder: sizes in KiB of what is directly inside
                         const dir = /D=\W*(\/[^'\\]*)/.exec(info.command)![1]
@@ -533,6 +543,27 @@ ${TEST_GID} 27
                             script += d.toString('utf8')
                         })
                         stream.on('end', () => {
+                            if (script.includes('@@dari-procs')) {
+                                events.push('procs:list')
+                                // pid (name) state ppid … utime(14) … starttime(22) vsize rss(24)
+                                const stat = (pid: number, name: string, utime: number, start: number) =>
+                                    `${pid} (${name}) S 1 ${pid} ${pid} 0 -1 0 0 0 0 0 ${utime} 0 0 0 20 0 1 0 ${start} 1000000 2560 0`
+                                const sample = (busy: number) => [
+                                    '@@dari-status 1', '@@cpu', `cpu  ${busy} 0 0 1000 0 0 0 0`, 'cpu0 0 0 0 0 0 0 0 0',
+                                    '@@mem', 'MemTotal: 2000000 kB', 'MemAvailable: 1000000 kB', '@@page', '4096',
+                                    '@@proc', stat(900, 'sshd', 5, 10), stat(4242, 'worker', busy, 500), stat(4343, 'stubborn', 7, 600), '@@end',
+                                ]
+                                stream.write([
+                                    '@@dari-procs 1', '@@self 99999', `@@uid ${TEST_UID}`,
+                                    '@@a', ...sample(100), '@@b', ...sample(150),
+                                    '@@owners', '900 0', `4242 ${TEST_UID}`, `4343 ${TEST_UID}`,
+                                    '@@users', '0 root', `${TEST_UID} tester`,
+                                    '@@cmdlines', '900 sshd: /usr/sbin/sshd -D', '4242 python3 worker.py --busy', '4343 ./stubborn',
+                                    '@@done', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-ports')) {
                                 // like /proc/net/tcp: sshd of root on 0.0.0.0:22 (program hidden), the test ports on 127.0.0.1
                                 events.push('ports:list')

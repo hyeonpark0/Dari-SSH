@@ -168,7 +168,8 @@
             }
             body.push(el('h2', {}, S.disks), disks(st))
             if (!st.unsupported && st.top.length) {
-                body.push(el('h2', {}, S.processes), processes(st))
+                body.push(el('div', { class: 'heading' }, el('h2', {}, S.processes),
+                    el('button', { class: 'secondary', onclick: () => vscode.postMessage({ type: 'processes' }) }, S.allProcesses)), processes(st))
             }
         } else if (!error) {
             body.push(el('div', { class: 'loading' }, el('div', { class: 'spinner' })))

@@ -379,6 +379,12 @@
         "icon": "$(graph)"
       },
       {
+        "command": "dari.processes",
+        "title": "%command.processes.title%",
+        "category": "SSH",
+        "icon": "$(list-unordered)"
+      },
+      {
         "command": "dari.terminalToggleLog",
         "title": "%command.terminalToggleLog.title%",
         "category": "SSH",
@@ -551,6 +557,11 @@
           "command": "dari.diskUsage",
           "when": "view == dari.hosts && viewItem =~ /^host\\./",
           "group": "1_open@8"
+        },
+        {
+          "command": "dari.processes",
+          "when": "view == dari.hosts && viewItem =~ /^host\\./",
+          "group": "1_open@9"
         },
         {
           "command": "dari.disconnect",

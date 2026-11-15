@@ -79,7 +79,7 @@ describe('server status', () => {
 
     it('keeps names with spaces and parentheses', () => {
         const procs = parseProcesses(['77 (odd) name)) R 1 77 77 0 -1 4194560 1 1 0 0 5 5 0 0 20 0 1 0 2 170000000 100 0', 'garbage', ''], 4096)
-        assert.deepEqual(procs, [{ pid: 77, name: 'odd) name)', ticks: 10, rssBytes: 100 * 4096 }])
+        assert.deepEqual(procs, [{ pid: 77, name: 'odd) name)', ticks: 10, rssBytes: 100 * 4096, state: 'R', ppid: 1, startTicks: 2 }])
     })
 
     it('lists real disks only, once (bind mounts), with mount points containing spaces', () => {
