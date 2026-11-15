@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- 릴리스 자동화: `v*` 태그를 올리면 CI 가 태그와 package.json 버전을 확인하고 VSIX 를 만들어 GitHub Release 로 올림 (릴리스 노트 = CHANGELOG 의 그 버전 부분)
+- 실제 서버 재시작·멈춤 테스트 (Docker 시나리오 11): 재시작은 즉시, 응답 없이 멈춘 서버는 keepalive 로 감지하고 다시 연결
+- 원격 이미지 파일이 VS Code 이미지 미리 보기로 열리는 것을 E2E 로 확인
+
 ## 0.13.1
 
 - 수정: 이전 버전(SSH Tool, idevel.vscode-ssh-tool)이 함께 설치되어 먼저 실행되면 sftp:// 등록이 실패해 Dari SSH 전체가 시작되지 않던 문제. 이제 파일 기능만 빼고 동작하며, 이전 버전 제거 버튼(제거 후 창 다시 로드)을 안내
