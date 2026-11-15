@@ -13,6 +13,7 @@ import { openSshTerminal, setTerminalHooks, SshPseudoterminal, sshPtyFor } from 
 import { promptMatchesUser } from '../terminal/sudoPrompt'
 import { CommandContext } from './common'
 import { offerPortForward } from './portForwardOffer'
+import { autoLogging, logOutput, startLog, stopLog } from './terminalLogging'
 
 const OPEN_TERMINALS_KEY = 'dari.openTerminals'
 const LAST_CWD_KEY = 'dari.lastCwd'
@@ -92,6 +93,9 @@ export function setupTerminalSessions (ctx: CommandContext, workspaceState: vsco
             void offerSudoPassword(pty, user, activity).catch(e => ctx.logger.warn(`sudo password offer failed: ${errorMessage(e)}`))
         },
         shellOpened: pty => {
+            if (autoLogging()) {
+                startLog(pty, ctx.logger)
+            }
             if (pty.profile.source !== 'quick') {
                 open.set(pty, { hostId: pty.profile.id, cwd: pty.cwd })
                 void save()
@@ -107,11 +111,15 @@ export function setupTerminalSessions (ctx: CommandContext, workspaceState: vsco
         },
         rememberedCwd: profile => globalState.get<Record<string, string>>(LAST_CWD_KEY, {})[profile.id],
         portDetected: (pty, port) => void offerPortForward(pty, port),
+        output: logOutput,
     })
     disposables.push({ dispose: () => setTerminalHooks({}) })
 
     disposables.push(vscode.window.onDidCloseTerminal(terminal => {
         const pty = sshPtyFor(terminal)
+        if (pty) {
+            stopLog(pty)
+        }
         if (pty && open.has(pty)) {
             const timer = setTimeout(() => {
                 open.delete(pty)

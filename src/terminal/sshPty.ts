@@ -26,6 +26,8 @@ export interface TerminalHooks {
     sudoPrompt?(pty: SshPseudoterminal, prompt: SudoPrompt, activity: number): void
     /** A local web address on the server appeared in the output (first time per port) */
     portDetected?(pty: SshPseudoterminal, port: DetectedPort): void
+    /** Every piece of shell output (session logs) */
+    output?(pty: SshPseudoterminal, text: string): void
     /** A shell is open (first time or after a reconnect) */
     shellOpened?(pty: SshPseudoterminal): void
     /** The remote shell reported a new current directory (OSC 7) */
@@ -203,6 +205,9 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         if (ev.cwd && ev.cwd !== this._cwd) {
             this._cwd = ev.cwd
             hooks.cwdChanged?.(this, ev.cwd)
+        }
+        if (text) {
+            hooks.output?.(this, text)
         }
         if (hooks.portDetected) {
             for (const port of this.ports.feed(text)) {
