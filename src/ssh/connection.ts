@@ -311,6 +311,15 @@ export class SshConnection {
     }
 
     private attemptAbort?: AbortController
+    /** SEC-11: private key file contents read for this attempt; wiped once authentication is over */
+    private keyMaterial: Buffer[] = []
+
+    private wipeKeyMaterial (): void {
+        for (const b of this.keyMaterial) {
+            b.fill(0)
+        }
+        this.keyMaterial = []
+    }
 
     private async doConnect (signal: AbortSignal): Promise<void> {
         const p = this.profile
@@ -342,6 +351,9 @@ export class SshConnection {
             this.stopProxyProcess()
             this.setState('disconnected')
             throw e
+        } finally {
+            // ssh2 has parsed the key by now (or the attempt is over): drop our copy of the file
+            this.wipeKeyMaterial()
         }
     }
 
@@ -771,6 +783,7 @@ export class SshConnection {
         let contents: Buffer
         try {
             contents = await fsp.readFile(keyPath)
+            this.keyMaterial.push(contents)
         } catch (e) {
             this.message(`${WARN} ${t('Cannot read private key: {0} ({1})', keyPath, errorMessage(e))}`)
             return null
