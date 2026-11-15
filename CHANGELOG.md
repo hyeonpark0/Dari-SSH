@@ -25,6 +25,12 @@
   - 호스트 키가 바뀌어 연결이 거부되면 경고 창에 **호스트 키 관리…** 버튼 (바뀐 키를 접속 중에 받아들이지 않는 것은 그대로)
   - `{ host, action: "list" | "recheck" | "replace" | "forget" }` 로 화면 없이 결과 받기
 
+- **네트워크**: 호스트 우클릭 → **서버 도구** → **네트워크…** → 인터페이스 (상태·MAC·IPv4/IPv6·받은/보낸 바이트, 이 SSH 연결의 인터페이스 표시), 경로와 기본 게이트웨이, DNS 서버·검색 도메인 (systemd-resolved 스텁 127.0.0.53 이면 실제 상위 서버도), 호스트 이름, /etc/hosts
+  - `ip -j` → `ip -o` (BusyBox) → /sys·/proc·ifconfig 순서로 있는 것만 사용 (설치 없음, 읽기만)
+  - **서버에서 host:port 에 연결되나요?**: 서버가 이름을 찾고 (getent / nslookup) 이미 있는 도구로 TCP 연결 시험 — URL 은 curl, 그 밖에는 bash /dev/tcp (timeout 3), nc -z, perl, python3. 연결됨·거부·응답 없음·모르는 이름과 시간·주소·쓴 도구
+  - 줄을 고르면 주소 복사, 위쪽 버튼으로 전체를 텍스트로 열기
+  - `{ host, action: "report" }`, `{ host, action: "reach", target: "example.com:443" }` 로 화면 없이 결과 받기
+
 ## 0.31.0
 
 - **호스트 목록에 서버 상태**: 연결된 호스트 옆에 `● CPU 12% · MEM 40% · DISK 71%` (처음엔 MEM·DISK, 두 번째 측정부터 CPU)

@@ -1,0 +1,19 @@
+@@dari-reach 1
+@@tools bash nc perl curl timeout getent
+@@resolver getent
+@@rrc 0
+@@addrs
+fd00:dada::2    STREAM netinfo-debian
+fd00:dada::2    DGRAM  
+fd00:dada::2    RAW    
+172.29.10.2     STREAM 
+172.29.10.2     DGRAM  
+172.29.10.2     RAW    
+@@method curl
+@@t0 1794761917411075808 669.69
+@@t1 1794761917420316187 669.70
+@@rc 7
+@@out
+curl: (7) Failed to connect to netinfo-debian port 2399 after 1 ms: Couldn't connect to server
+dari-curl 000  0.000000
+@@end

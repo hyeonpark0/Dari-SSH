@@ -1,0 +1,14 @@
+@@dari-reach 1
+@@tools nc timeout getent nslookup
+@@resolver getent
+@@rrc 0
+@@addrs
+10.255.255.1    STREAM 10.255.255.1
+10.255.255.1    DGRAM  10.255.255.1
+@@method nc
+@@t0 1794761913 665.41
+@@t1 1794761916 668.41
+@@rc 1
+@@out
+nc: 10.255.255.1 (10.255.255.1:80): Operation timed out
+@@end

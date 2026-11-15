@@ -1,0 +1,9 @@
+# Network tools test server (scenario 28): sshtool-systemd plus what a full Debian / Ubuntu server
+# usually has: iproute2 (`ip -j`), systemd-resolved (127.0.0.53 stub, resolvectl), curl and
+# OpenBSD netcat. The plain sshtool-systemd image has none of them (/sys, /proc and bash only).
+#   docker build -t sshtool-systemd -f test/docker/Dockerfile.systemd test/docker
+#   docker build -t netinfo-full -f test/docker/Dockerfile.netinfo test/docker
+FROM sshtool-systemd
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends iproute2 systemd-resolved curl ca-certificates netcat-openbsd \
+ && rm -rf /var/lib/apt/lists/*

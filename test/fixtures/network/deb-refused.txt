@@ -1,0 +1,19 @@
+@@dari-reach 1
+@@tools bash perl timeout getent
+@@resolver getent
+@@rrc 0
+@@addrs
+fd00:dada::3    STREAM netinfo-alpine
+fd00:dada::3    DGRAM  
+fd00:dada::3    RAW    
+172.29.10.3     STREAM 
+172.29.10.3     DGRAM  
+172.29.10.3     RAW    
+@@method bash
+@@t0 1794761907933313696 660.21
+@@t1 1794761907939847120 660.22
+@@rc 1
+@@out
+dari: connect: Connection refused
+dari: line 1: /dev/tcp/netinfo-alpine/2399: Connection refused
+@@end

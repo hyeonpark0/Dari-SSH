@@ -1,0 +1,7 @@
+@@dari-reach 1
+@@tools bash perl timeout getent
+@@resolver getent
+@@rrc 2
+@@addrs
+
+@@end

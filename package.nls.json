@@ -167,5 +167,6 @@
   "command.tlsCertificates.title": "TLS Certificates…",
   "command.firewall.title": "Firewall…",
   "command.manageHostKeys.title": "Manage Host Keys…",
-  "command.forgetHostKey.title": "Forget Host Key"
+  "command.forgetHostKey.title": "Forget Host Key",
+  "command.network.title": "Network…"
 }

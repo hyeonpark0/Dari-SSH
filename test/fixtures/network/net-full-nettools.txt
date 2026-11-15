@@ -1,0 +1,122 @@
+@@dari-net 1
+@@uid 1001
+@@hostname e4da79a2d8e3
+@@conn 
+@@sys
+eth0 up 5a:a2:64:95:62:26 1500 0x1003 1
+eth1 up 8a:f5:4b:48:58:70 1500 0x1003 1
+lo unknown 00:00:00:00:00:00 65536 0x9 772
+@@if6
+fe8000000000000088f54bfffe485870 03 40 20 80     eth1
+00000000000000000000000000000001 01 80 10 80       lo
+fd00dada000000000000000000000004 03 40 00 82     eth1
+@@ifconfig
+eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 172.17.0.2  netmask 255.255.0.0  broadcast 172.17.255.255
+        ether 5a:a2:64:95:62:26  txqueuelen 0  (Ethernet)
+        RX packets 27  bytes 1772 (1.7 KiB)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 8  bytes 450 (450.0 B)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+
+eth1: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 172.29.10.4  netmask 255.255.255.0  broadcast 172.29.10.255
+        inet6 fe80::88f5:4bff:fe48:5870  prefixlen 64  scopeid 0x20<link>
+        inet6 fd00:dada::4  prefixlen 64  scopeid 0x0<global>
+        ether 8a:f5:4b:48:58:70  txqueuelen 0  (Ethernet)
+        RX packets 9885  bytes 13891577 (13.2 MiB)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 7074  bytes 500654 (488.9 KiB)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+
+lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536
+        inet 127.0.0.1  netmask 255.0.0.0
+        inet6 ::1  prefixlen 128  scopeid 0x10<host>
+        loop  txqueuelen 1000  (Local Loopback)
+        RX packets 254  bytes 18345 (17.9 KiB)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 254  bytes 18345 (17.9 KiB)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+
+@@dev
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:   18345     254    0    0    0     0          0         0    18345     254    0    0    0     0       0          0
+  eth0:    1772      27    0    0    0     0          0         0      450       8    0    0    0     0       0          0
+  eth1: 13891577    9885    0    0    0     0          0         0   500654    7074    0    0    0     0       0          0
+@@route
+Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT                                                       
+eth1	00000000	010A1DAC	0003	0	0	0	00000000	0	0	0                                                                               
+eth0	000011AC	00000000	0001	0	0	0	0000FFFF	0	0	0                                                                               
+eth1	000A1DAC	00000000	0001	0	0	0	00FFFFFF	0	0	0                                                                               
+@@route6
+fd00dada000000000000000000000000 40 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000008 00000000 00000001     eth1
+fe800000000000000000000000000000 40 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001     eth1
+00000000000000000000000000000000 00 00000000000000000000000000000000 00 fd00dada000000000000000000000001 00000400 00000005 00000000 00000003     eth1
+00000000000000000000000000000001 80 00000000000000000000000000000000 00 00000000000000000000000000000000 00000000 00000006 00000000 80200001       lo
+fd00dada000000000000000000000004 80 00000000000000000000000000000000 00 00000000000000000000000000000000 00000000 00000006 00000000 80200001     eth1
+fe8000000000000088f54bfffe485870 80 00000000000000000000000000000000 00 00000000000000000000000000000000 00000000 00000004 00000000 80200001     eth1
+ff000000000000000000000000000000 08 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 0000000d 00000000 00000001     eth1
+00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200       lo
+@@resolv
+# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
+# Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+# This is a dynamic resolv.conf file for connecting local clients to the
+# internal DNS stub resolver of systemd-resolved. This file lists all
+# configured search domains.
+#
+# Run "resolvectl status" to see details about the uplink DNS servers
+# currently in use.
+#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
+
+nameserver 127.0.0.53
+options edns0 trust-ad
+search .
+@@upstream
+# This is /run/systemd/resolve/resolv.conf managed by man:systemd-resolved(8).
+# Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+# This is a dynamic resolv.conf file for connecting local clients directly to
+# all known uplink DNS servers. This file lists all configured search domains.
+#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
+
+nameserver 192.168.65.7
+search .
+@@resolvdns
+Global:
+Link 2 (eth0):
+Link 3 (eth1):
+@@resolvdomain
+Global: ~.
+Link 2 (eth0):
+Link 3 (eth1):
+@@hosts
+127.0.0.1	localhost
+::1	localhost ip6-localhost ip6-loopback
+fe00::	ip6-localnet
+ff00::	ip6-mcastprefix
+ff02::1	ip6-allnodes
+ff02::2	ip6-allrouters
+172.17.0.2	e4da79a2d8e3
+172.29.10.4	e4da79a2d8e3
+fd00:dada::4	e4da79a2d8e3
+@@end
