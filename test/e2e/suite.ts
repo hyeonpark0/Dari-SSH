@@ -370,6 +370,19 @@ export async function run (): Promise<void> {
             assert.equal(briefRuns(), local, 'the server is not read while this PC is shown')
         })
 
+        await step('follow a remote file: tail on an exec channel, Ctrl+C stops it on the server', async () => {
+            srv.events.length = 0
+            await vscode.commands.executeCommand('dari.followFile', vscode.Uri.from({ scheme: 'sftp', authority: HOST_ID, path: '/home/app.log' }))
+            const terminal = () => vscode.window.terminals.find(term => term.name === 'tail app.log (E2E)')
+            await waitFor('follow terminal', () => !!terminal())
+            await waitFor('tail started', () => srv.events.includes('tail:start'))
+            assert.ok(srv.events.some(e => e.startsWith('exec:sh -c') && e.includes("'/home/app.log'")), 'path quoted in sh -c')
+            terminal()!.sendText('\x03', false)
+            await waitFor('tail stopped on the server', () => srv.events.includes('tail:closed'))
+            assert.ok(srv.events.includes('tail:ctrl-c'))
+            terminal()!.dispose()
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()
