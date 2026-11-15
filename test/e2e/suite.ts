@@ -383,6 +383,28 @@ export async function run (): Promise<void> {
             terminal()!.dispose()
         })
 
+        await step('docker: list, follow logs, restart and a shell in a container (fake docker on the test server)', async () => {
+            srv.events.length = 0
+            const web = 'a'.repeat(64)
+            await vscode.commands.executeCommand('dari.dockerContainers', { profileId: HOST_ID, container: 'web', action: 'logs' })
+            const logs = () => vscode.window.terminals.find(term => term.name === 'docker logs web (E2E)')
+            await waitFor('logs terminal', () => !!logs())
+            await waitFor('docker logs on the server', () => srv.events.includes(`docker:logs:${web}`))
+            logs()!.sendText('\x03', false)
+            await waitFor('docker logs stopped', () => srv.events.includes('docker:logs:closed'))
+            logs()!.dispose()
+
+            await vscode.commands.executeCommand('dari.dockerContainers', { profileId: HOST_ID, container: 'web', action: 'restart' })
+            assert.ok(srv.events.includes('docker:restart:aaaa'), 'restarted by id')
+
+            await vscode.commands.executeCommand('dari.dockerContainers', { profileId: HOST_ID, container: 'web', action: 'shell' })
+            const shell = () => vscode.window.terminals.find(term => term.name === 'web (container on E2E)')
+            await waitFor('container shell terminal', () => !!shell())
+            await waitFor('docker exec typed', () => srv.events.join('').includes(`docker exec -it ${web} sh -c`))
+            shell()!.dispose()
+            assert.ok(!srv.events.some(e => e.startsWith('docker:') && e.includes('bbbb')), 'the exited container was not touched')
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

@@ -437,6 +437,29 @@ ${TEST_GID} 27
                             finish(0)
                         }
                         pump()
+                    } else if (info.command.includes('docker ps -a')) {
+                        // a fake docker: web is running, db exited
+                        stream.write([
+                            `{"ID":"${'a'.repeat(64)}","Image":"nginx:1.27","Names":"web","Ports":"0.0.0.0:8080->80/tcp","State":"running","Status":"Up 2 hours"}`,
+                            `{"ID":"${'b'.repeat(64)}","Image":"postgres:16","Names":"db","Ports":"","State":"exited","Status":"Exited (0) 1 day ago"}`,
+                            '',
+                        ].join('\n'))
+                        finish(0)
+                    } else if (info.command.includes('docker logs -f')) {
+                        events.push(`docker:logs:${/logs -f --tail \d+ ([0-9a-f]+)/.exec(info.command)?.[1]}`)
+                        stream.write('web started\r\nGET / 200\r\n')
+                        const tick = setInterval(() => stream.write('GET /health 200\r\n'), 100)
+                        // read what the client sends (Ctrl+C), or the channel never reports its close
+                        stream.resume()
+                        stream.on('close', () => {
+                            clearInterval(tick)
+                            events.push('docker:logs:closed')
+                        })
+                    } else if (/docker (start|stop|restart) [0-9a-f]{64}/.test(info.command)) {
+                        const [, action, id] = /docker (start|stop|restart) ([0-9a-f]{64})/.exec(info.command)!
+                        events.push(`docker:${action}:${id.slice(0, 4)}`)
+                        stream.write(`${id}\n`)
+                        finish(0)
                     } else if (info.command.includes('tail -n') && info.command.includes('-F')) {
                         events.push('tail:start')
                         stream.write('line 1\r\nERROR boom\r\nline 3\r\n')

@@ -1,5 +1,6 @@
 /**
- * "Follow File (tail -f)": a terminal tab that shows new lines of a remote file as they are written.
+ * "Follow File (tail -f)": a terminal tab that shows new lines of a remote file as they are written
+ * (also used for `docker logs -f`).
  * Keys: / filter (text or /regex/), Enter adds a time mark, c clears, Ctrl+C stops (Enter restarts,
  * q closes). The command runs on an exec channel with a PTY, so closing the tab stops tail on the
  * server too. Nothing is installed: tail is on every server.
@@ -32,15 +33,21 @@ class FollowPty implements vscode.Pseudoterminal {
     private conn?: SshConnection
     private channel?: ClientChannel
     private running = false
+    /** Ctrl+C before the channel was there (still connecting or starting): stop as soon as it is */
+    private stopPending = false
     private closed = false
     private prompting = false
     private rows = 30
 
-    constructor (private readonly ctx: CommandContext, private readonly profile: HostProfile, private readonly remotePath: string) { }
+    /**
+     * `script` runs under sh -c on the server and streams forever (tail -F, docker logs -f);
+     * `label` names what is followed (a path, a container) in messages.
+     */
+    constructor (private readonly ctx: CommandContext, private readonly profile: HostProfile, private readonly script: string, private readonly label: string) { }
 
     open (dims: vscode.TerminalDimensions | undefined): void {
         this.rows = dims?.rows ?? this.rows
-        this.info(t('Following {0} on {1} — / filter · Enter mark · c clear · Ctrl+C stop', this.remotePath, this.profile.name))
+        this.info(t('Following {0} on {1} — / filter · Enter mark · c clear · Ctrl+C stop', this.label, this.profile.name))
         void this.start()
     }
 
@@ -63,6 +70,7 @@ class FollowPty implements vscode.Pseudoterminal {
             return
         }
         this.running = true
+        this.stopPending = false
         try {
             if (!this.conn || this.conn.state === 'disconnected') {
                 this.conn?.unref()
@@ -71,7 +79,7 @@ class FollowPty implements vscode.Pseudoterminal {
             if (this.conn.state !== 'connected') {
                 await this.conn.connect()
             }
-            const channel = await this.conn.openExec(sh(followScript(this.remotePath)), { pty: { cols: PTY_COLS, rows: this.rows } })
+            const channel = await this.conn.openExec(sh(this.script), { pty: { cols: PTY_COLS, rows: this.rows } })
             if (this.closed) {
                 channel.close()
                 return
@@ -89,9 +97,12 @@ class FollowPty implements vscode.Pseudoterminal {
                 this.write(this.filter.feed(decoder.end()) + this.filter.flush())
                 if (this.channel === channel) {
                     this.channel = undefined
-                    this.stopped(code === null ? t('Stopped following') : t('tail ended (exit code {0})', String(code)))
+                    this.stopped(code === null ? t('Stopped following') : t('Ended (exit code {0})', String(code)))
                 }
             })
+            if (this.stopPending) {
+                this.stop()
+            }
         } catch (e) {
             this.stopped(isCancelled(e) ? t('Connection cancelled') : errorMessage(e))
         }
@@ -105,11 +116,13 @@ class FollowPty implements vscode.Pseudoterminal {
 
     private stop (): void {
         const channel = this.channel
-        if (channel) {
-            // Ctrl+C through the PTY, then hang up: tail ends on the server
-            channel.write('\x03')
-            channel.close()
+        if (!channel) {
+            this.stopPending = this.running
+            return
         }
+        // Ctrl+C through the PTY, then hang up: the command ends on the server
+        channel.write('\x03')
+        channel.close()
     }
 
     private async askFilter (): Promise<void> {
@@ -119,7 +132,7 @@ class FollowPty implements vscode.Pseudoterminal {
         this.prompting = true
         try {
             const input = await vscode.window.showInputBox({
-                title: t('Filter {0}', posixPath.basename(this.remotePath)),
+                title: t('Filter {0}', this.label),
                 prompt: t('Show only lines containing this text (case-insensitive), or /regular expression/. Empty: show everything'),
                 value: this.filter.filter?.source ?? '',
                 validateInput: v => {
@@ -177,14 +190,24 @@ class FollowPty implements vscode.Pseudoterminal {
     }
 }
 
-export function openFollowTerminal (ctx: CommandContext, profile: HostProfile, remotePath: string): vscode.Terminal {
+/** A terminal tab that streams the output of `script` (see FollowPty) */
+export function openStreamTerminal (ctx: CommandContext, profile: HostProfile, opts: { script: string, label: string, name: string, icon?: string }): vscode.Terminal {
     const terminal = vscode.window.createTerminal({
-        name: t('tail {0} ({1})', posixPath.basename(remotePath), profile.name),
-        pty: new FollowPty(ctx, profile, remotePath),
-        iconPath: new vscode.ThemeIcon('output'),
+        name: opts.name,
+        pty: new FollowPty(ctx, profile, opts.script, opts.label),
+        iconPath: new vscode.ThemeIcon(opts.icon ?? 'output'),
+        isTransient: true,
     })
     terminal.show()
     return terminal
+}
+
+export function openFollowTerminal (ctx: CommandContext, profile: HostProfile, remotePath: string): vscode.Terminal {
+    return openStreamTerminal(ctx, profile, {
+        script: followScript(remotePath),
+        label: remotePath,
+        name: t('tail {0} ({1})', posixPath.basename(remotePath), profile.name),
+    })
 }
 
 async function followFile (ctx: CommandContext, clicked: unknown): Promise<void> {
