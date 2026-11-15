@@ -4,6 +4,7 @@
   "command.addSnippet.title": "스니펫 추가…",
   "command.chmod.title": "권한 변경 (chmod)…",
   "command.connect.title": "연결… (터미널 열기)",
+  "command.copyDiagnostics.title": "진단 정보 복사",
   "command.copyRemotePath.title": "원격 경로 복사",
   "command.copyToMyHosts.title": "내 호스트로 복사",
   "command.deleteHost.title": "호스트 삭제",

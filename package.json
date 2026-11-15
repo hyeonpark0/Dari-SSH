@@ -301,6 +301,12 @@
         "title": "%command.addSnippet.title%",
         "category": "SSH",
         "icon": "$(add)"
+      },
+      {
+        "command": "dari.copyDiagnostics",
+        "title": "%command.copyDiagnostics.title%",
+        "category": "SSH",
+        "icon": "$(bug)"
       }
     ],
     "menus": {
@@ -339,6 +345,11 @@
           "command": "dari.importTabby",
           "when": "view == dari.hosts",
           "group": "2_misc@0"
+        },
+        {
+          "command": "dari.copyDiagnostics",
+          "when": "view == dari.hosts",
+          "group": "2_misc@3"
         }
       ],
       "view/item/context": [

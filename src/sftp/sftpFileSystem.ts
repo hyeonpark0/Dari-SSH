@@ -83,6 +83,12 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
 
     /** SFTP-35: connections whose server has no SFTP subsystem; their files go through shell commands */
     private readonly shellOnly = new WeakSet<SshConnection>()
+    private readonly shellHostIds = new Set<string>()
+
+    /** Hosts whose files go through shell commands (for diagnostics) */
+    shellModeCount (): number {
+        return this.shellHostIds.size
+    }
 
     /** File access for a connection: SFTP, or shell commands when the server has no SFTP */
     private async remoteFor (conn: SshConnection): Promise<RemoteFs> {
@@ -90,6 +96,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         const rfs = await openRemoteFs(conn, known)
         if (rfs.kind === 'shell' && !known) {
             this.shellOnly.add(conn)
+            this.shellHostIds.add(conn.profile.id)
             this.logger.info(`${conn.profile.name}: no SFTP subsystem, using shell commands for files`)
             void vscode.window.showInformationMessage(t('SSH {0}: the server has no SFTP, so files are read and saved with shell commands (cat, mv). This works, but large folders are slower.', conn.profile.name))
         }

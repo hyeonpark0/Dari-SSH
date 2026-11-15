@@ -4,6 +4,7 @@
   "command.addSnippet.title": "Add Snippet…",
   "command.chmod.title": "Change Permissions (chmod)…",
   "command.connect.title": "Connect… (Open Terminal)",
+  "command.copyDiagnostics.title": "Copy Diagnostics",
   "command.copyRemotePath.title": "Copy Remote Path",
   "command.copyToMyHosts.title": "Copy to My Hosts",
   "command.deleteHost.title": "Delete Host",

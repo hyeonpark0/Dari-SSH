@@ -19,6 +19,9 @@ import { watchLostConnections } from './ui/connectionLost'
 import { setupTerminalSessions } from './ui/terminalSession'
 import { HostDragAndDrop } from './ui/hostMove'
 import { registerFileSystemSafely, warnAboutOldExtension } from './ui/conflicts'
+import { LogRing } from './core/diagnostics'
+import { registerDiagnosticsCommands } from './ui/diagnostics'
+import { registrar } from './ui/commands'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
@@ -37,11 +40,25 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     setTranslator((message, ...args) => vscode.l10n.t(message, ...args))
     const channel = vscode.window.createOutputChannel('Dari SSH', { log: true })
     context.subscriptions.push(channel)
+    // The last log lines are also kept for "Copy Diagnostics"
+    const ring = new LogRing()
     const logger: Logger = {
-        debug: m => channel.debug(m),
-        info: m => channel.info(m),
-        warn: m => channel.warn(m),
-        error: m => channel.error(m),
+        debug: m => {
+            channel.debug(m)
+            ring.add('debug', m)
+        },
+        info: m => {
+            channel.info(m)
+            ring.add('info', m)
+        },
+        warn: m => {
+            channel.warn(m)
+            ring.add('warn', m)
+        },
+        error: m => {
+            channel.error(m)
+            ring.add('error', m)
+        },
     }
 
     const secrets: SecretStore = {
@@ -125,6 +142,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     }))
     context.subscriptions.push(
         ...registerCommands(commandContext),
+        ...registerDiagnosticsCommands(commandContext, registrar(commandContext), ring, String((context.extension.packageJSON as { version?: string }).version)),
         registerTerminalProfile(commandContext),
         trackActiveTerminal(),
         createConnectionStatus(commandContext),
