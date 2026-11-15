@@ -426,6 +426,12 @@
         "icon": "$(package)"
       },
       {
+        "command": "dari.loginHistory",
+        "title": "%command.loginHistory.title%",
+        "category": "SSH",
+        "icon": "$(history)"
+      },
+      {
         "command": "dari.terminalToggleLog",
         "title": "%command.terminalToggleLog.title%",
         "category": "SSH",
@@ -942,6 +948,10 @@
         {
           "command": "dari.services",
           "group": "1_watch@2"
+        },
+        {
+          "command": "dari.loginHistory",
+          "group": "1_watch@3"
         },
         {
           "command": "dari.dockerContainers",
@@ -1816,7 +1826,8 @@
     "test:docker": "npm run test:compile && node out/test/docker/jumpDocker.js",
     "commitlint": "node scripts/check-commit-msg.mjs --all",
     "hooks:install": "git config core.hooksPath .githooks && git config commit.template .gitmessage",
-    "test:updates": "npm run test:compile && node out/test/docker/packageUpdates.js"
+    "test:updates": "npm run test:compile && node out/test/docker/packageUpdates.js",
+    "test:logins": "npm run test:compile && node out/test/docker/loginHistory.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",

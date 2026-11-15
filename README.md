@@ -238,6 +238,16 @@ Right-click a host → **Server Tools** → **Package Updates…**: the packages
 - **Upgrade everything** (top button) or one package (row button) always opens a terminal: the package manager shows what it will do and asks, and you see the output.
 - Other extensions or tasks: `executeCommand('dari.packageUpdates', { host: 'web', action: 'report' })` returns the report without showing anything.
 
+## Login history
+
+Right-click a host → **Server Tools** → **Login History…**: one list with three parts, nothing changed on the server.
+
+- **Logged in now** (`who`): user, terminal, address and since when; sessions from the address this connection comes from are marked.
+- **Recent logins** (`last`, the wtmp file): the last 50, with when they ended, and reboots. Containers and Alpine often keep no wtmp; the list says so.
+- **Failed SSH logins** of the last 7 days, by source address: attempts, last time and the user names tried (top 20; **Open as text** at the top lists them all). Read from the systemd journal, else `/var/log/auth.log`, `/var/log/secure` or `/var/log/messages`, else `lastb`. These usually need root or the `adm` / `systemd-journal` group: the account's own access is tried first, then passwordless `sudo -n` (it never asks for a password); otherwise the list says which logs it could not read.
+
+Selecting a row copies it (the address for failed logins). Other extensions or tasks: `executeCommand('dari.loginHistory', { host: 'web', action: 'report' })` returns the parsed history without showing anything.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

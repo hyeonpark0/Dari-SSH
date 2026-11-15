@@ -582,6 +582,24 @@ export async function run (): Promise<void> {
             await shown
         })
 
+        await step('login history: report (who, last, failed SSH logins by address through sudo -n), the list opens', async () => {
+            srv.events.length = 0
+            type History = {
+                sessions: { user: string, from: string, mine: boolean }[], recent: { user: string, system: boolean, status: string }[]
+                failed: { source: string, viaSudo: boolean, attempts: number, sources: { ip: string, attempts: number, users: { name: string }[] }[] }
+            }
+            const h = await vscode.commands.executeCommand<History>('dari.loginHistory', { profileId: HOST_ID, action: 'report' })
+            assert.deepEqual(h.sessions.map(s => [s.user, s.from, s.mine]), [['ops', '172.17.0.1', true]])
+            assert.deepEqual(h.recent.map(r => [r.user, r.system, r.status]), [['ops', false, 'still logged in'], ['reboot', true, 'still running']])
+            assert.deepEqual([h.failed.source, h.failed.viaSudo, h.failed.attempts], ['journal', true, 3])
+            assert.deepEqual(h.failed.sources.map(s => [s.ip, s.attempts, s.users.map(u => u.name)]), [['203.0.113.9', 2, ['root']], ['198.51.100.4', 1, ['admin']]])
+            const shown = vscode.commands.executeCommand('dari.loginHistory', { profileId: HOST_ID })
+            await waitFor('read for the list', () => srv.events.filter(e => e === 'logins:read').length === 2)
+            await new Promise(r => setTimeout(r, 300))
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await shown
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()
