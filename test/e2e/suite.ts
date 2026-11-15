@@ -57,6 +57,33 @@ export async function run (): Promise<void> {
         }], vscode.ConfigurationTarget.Global)
 
         console.log('Dari SSH E2E')
+        if (process.env.DARI_E2E_CONFLICT) {
+            // Another extension (e.g. the old "SSH Tool" build) owns sftp:// before we activate
+            await step('activates even when another extension owns sftp://', async () => {
+                const dummy = vscode.workspace.registerFileSystemProvider('sftp', {
+                    onDidChangeFile: new vscode.EventEmitter<vscode.FileChangeEvent[]>().event,
+                    watch: () => new vscode.Disposable(() => undefined),
+                    stat: () => { throw vscode.FileSystemError.Unavailable() },
+                    readDirectory: () => [],
+                    createDirectory: () => undefined,
+                    readFile: () => new Uint8Array(),
+                    writeFile: () => undefined,
+                    delete: () => undefined,
+                    rename: () => undefined,
+                })
+                const api = await vscode.extensions.getExtension<DariApi>('idevel.dari-ssh')!.activate()
+                assert.equal(typeof api.openTerminal, 'function')
+                const commands = await vscode.commands.getCommands(true)
+                assert.ok(commands.includes('dari.connect') && commands.includes('dari.moveToGroup'))
+                srv.events.length = 0
+                const terminal = api.openTerminal(HOST_ID)
+                await waitFor('terminal still works', () => srv.events.some(e => e.startsWith('shell:start:')))
+                terminal?.dispose()
+                dummy.dispose()
+            })
+            console.log('E2E passed (sftp:// conflict)')
+            return
+        }
         let api: DariApi | undefined
         await step('extension activates and returns its API', async () => {
             const ext = vscode.extensions.getExtension<DariApi>('idevel.dari-ssh')
@@ -65,6 +92,10 @@ export async function run (): Promise<void> {
             api = await ext.activate()
             console.log(`    (activation took ${Date.now() - started} ms)`)
             assert.equal(typeof api.openTerminal, 'function')
+        })
+
+        await step('settings of the old sshTool.* prefix are moved to dari.*', async () => {
+            await waitFor('migrated value', () => vscode.workspace.getConfiguration('dari').inspect('sftp.largeFileWarningMB')?.globalValue === 77)
         })
 
         await step(`messages use the display language (${vscode.env.language})`, async () => {

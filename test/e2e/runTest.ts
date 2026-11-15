@@ -24,6 +24,9 @@ function findLocalVscode (): string | undefined {
 async function main (): Promise<void> {
     const root = path.resolve(__dirname, '../../..')
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-e2e-user-'))
+    // A user who comes from the pre-rename build: an sshTool.* setting that no extension declares any more
+    fs.mkdirSync(path.join(userDataDir, 'User'), { recursive: true })
+    fs.writeFileSync(path.join(userDataDir, 'User', 'settings.json'), JSON.stringify({ 'sshTool.sftp.largeFileWarningMB': 77 }))
     try {
         await runTests({
             vscodeExecutablePath: findLocalVscode(),
@@ -31,6 +34,7 @@ async function main (): Promise<void> {
             extensionTestsPath: path.resolve(__dirname, 'suite'),
             launchArgs: [
                 '--disable-extensions', '--user-data-dir', userDataDir, '--skip-welcome', '--skip-release-notes', '--new-window',
+                // DARI_E2E_CONFLICT=1: activation while another extension owns sftp://
                 // DARI_E2E_LOCALE=ko runs the suite with the Korean bundles (needs the Korean language pack in VS Code)
                 ...(process.env.DARI_E2E_LOCALE ? ['--locale', process.env.DARI_E2E_LOCALE] : []),
             ],
