@@ -169,6 +169,8 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 
 `.git`, `node_modules`, `.vscode`, `.DS_Store` 는 건너뜁니다 (연결마다 `ignore`). 연결은 사용자 설정(`dari.sync`)에 저장되므로, 연 저장소가 파일을 올릴 곳을 정할 수 없습니다. 호스트 목록 메뉴의 **연결된 폴더…** 에서 관리합니다.
 
+연결된 폴더는 탐색기에서 눈에 띕니다: 파란 이름, 배지 **⇅** (저장할 때 업로드) 또는 **↑** (직접 업로드), 툴팁에 호스트와 서버 폴더. 색은 `workbench.colorCustomizations` → `"dari.linkedFolderForeground"` 로 바꿀 수 있습니다.
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).

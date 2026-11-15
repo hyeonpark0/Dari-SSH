@@ -2,7 +2,7 @@
   "name": "dari-ssh",
   "displayName": "Dari SSH",
   "description": "%description%",
-  "version": "0.19.0",
+  "version": "0.19.1",
   "publisher": "idevel",
   "license": "MIT",
   "repository": {
@@ -1617,6 +1617,18 @@
           "separator": "/",
           "tildify": false,
           "workspaceSuffix": "SSH"
+        }
+      }
+    ],
+    "colors": [
+      {
+        "id": "dari.linkedFolderForeground",
+        "description": "%colors.linkedFolderForeground%",
+        "defaults": {
+          "dark": "#4FC1FF",
+          "light": "#0070C1",
+          "highContrast": "#4FC1FF",
+          "highContrastLight": "#0F4A85"
         }
       }
     ]

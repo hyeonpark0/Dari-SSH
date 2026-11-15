@@ -169,6 +169,8 @@ Work on a local copy and keep a server folder up to date:
 
 `.git`, `node_modules`, `.vscode` and `.DS_Store` are skipped (`ignore` per link). Links live in your user settings (`dari.sync`), so a repository you open cannot choose where its files are uploaded. Manage them with **Linked Folders…** in the hosts view menu.
 
+Linked folders stand out in the Explorer: blue name, badge **⇅** (upload on save) or **↑** (manual), and the host and server folder in the tooltip. Change the color with `workbench.colorCustomizations` → `"dari.linkedFolderForeground"`.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

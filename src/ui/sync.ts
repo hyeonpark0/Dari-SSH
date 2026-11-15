@@ -9,7 +9,7 @@ import { errorMessage, isCancelled } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { sftpUri } from '../sftp/sftpFileSystem'
-import { DEFAULT_IGNORE, findLink, isIgnored, linkToSetting, parseSyncLinks, remotePathFor, SyncLink } from '../sync/syncMap'
+import { DEFAULT_IGNORE, findLink, isIgnored, linkAt, linkToSetting, parseSyncLinks, remotePathFor, SyncLink } from '../sync/syncMap'
 import { addRemoteFolder, askRemotePath, CommandContext, pickHost } from './common'
 import type { Register } from './commands'
 
@@ -86,8 +86,54 @@ function trackLinkContext (): vscode.Disposable {
     })
 }
 
+/**
+ * Linked folders stand out in the Explorer: their own color (theme color
+ * `dari.linkedFolderForeground`), a badge (⇅ upload on save, ↑ manual) and the target in the tooltip.
+ */
+class LinkedFolderDecorations implements vscode.FileDecorationProvider, vscode.Disposable {
+    private readonly emitter = new vscode.EventEmitter<vscode.Uri[]>()
+    readonly onDidChangeFileDecorations = this.emitter.event
+    private shown: vscode.Uri[] = []
+    private readonly sub: vscode.Disposable
+
+    constructor () {
+        this.shown = links().map(l => vscode.Uri.file(l.local))
+        this.sub = vscode.workspace.onDidChangeConfiguration(e => {
+            if (e.affectsConfiguration(`${CONFIG_SECTION}.sync`)) {
+                // Old and new folders both need a refresh
+                const now = links().map(l => vscode.Uri.file(l.local))
+                this.emitter.fire([...this.shown, ...now])
+                this.shown = now
+            }
+        })
+    }
+
+    provideFileDecoration (uri: vscode.Uri): vscode.FileDecoration | undefined {
+        if (uri.scheme !== 'file') {
+            return undefined
+        }
+        const link = linkAt(links(), uri.fsPath, process.platform)
+        if (!link) {
+            return undefined
+        }
+        return new vscode.FileDecoration(
+            link.uploadOnSave ? '⇅' : '↑',
+            link.uploadOnSave
+                ? t('Linked with {0}:{1} — saved files are uploaded', link.host, link.remote)
+                : t('Linked with {0}:{1} — upload manually', link.host, link.remote),
+            new vscode.ThemeColor('dari.linkedFolderForeground'),
+        )
+    }
+
+    dispose (): void {
+        this.sub.dispose()
+        this.emitter.dispose()
+    }
+}
+
 export function watchSaves (ctx: CommandContext): vscode.Disposable {
-    return vscode.Disposable.from(trackLinkContext(), onSave(ctx))
+    const decorations = new LinkedFolderDecorations()
+    return vscode.Disposable.from(trackLinkContext(), onSave(ctx), decorations, vscode.window.registerFileDecorationProvider(decorations))
 }
 
 function onSave (ctx: CommandContext): vscode.Disposable {
