@@ -577,6 +577,24 @@ ${TEST_GID} 27
                                 finish(0)
                                 return
                             }
+                            if (script.includes('@@dari-logins')) {
+                                // like Debian 12 as a normal account: one PTY session, wtmp, the journal through sudo -n
+                                events.push('logins:read')
+                                stream.write([
+                                    '@@dari-logins 1', `@@uid ${TEST_UID}`, '@@now 1794760208', '@@since 1794155408', '@@tz +0000', '@@client 172.17.0.1',
+                                    '@@who', 'ops      pts/0        Nov 15 16:30 (172.17.0.1)',
+                                    '@@last', 'ops      pts/0        172.17.0.1       Sun Nov 15 16:30:05 2026   still logged in',
+                                    'reboot   system boot  0.0.0.0          Sun Nov 15 16:22:33 2026   still running', '', 'wtmp begins Sun Nov 15 16:22:33 2026',
+                                    '@@source journal', '@@via sudo', '@@failed',
+                                    '2026-11-15T16:24:08+0000 web sshd[530]: Failed password for root from 203.0.113.9 port 49598 ssh2',
+                                    '2026-11-15T16:24:11+0000 web sshd[545]: Failed password for root from 203.0.113.9 port 49606 ssh2',
+                                    '2026-11-15T16:24:11+0000 web sshd[560]: Invalid user admin from 198.51.100.4 port 49622',
+                                    '2026-11-15T16:24:15+0000 web sshd[560]: Disconnected from invalid user admin 198.51.100.4 port 49622 [preauth]',
+                                    '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-procs')) {
                                 events.push('procs:list')
                                 // pid (name) state ppid … utime(14) … starttime(22) vsize rss(24)

@@ -20,6 +20,7 @@
   "command.diskUsage.title": "Disk Usage…",
   "command.processes.title": "Processes…",
   "command.packageUpdates.title": "Package Updates…",
+  "command.loginHistory.title": "Login History…",
   "command.editCrontab.title": "Edit Crontab…",
   "command.download.title": "Download to Local Machine…",
   "command.downloadFromServer.title": "Download from Server",

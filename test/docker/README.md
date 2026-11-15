@@ -64,6 +64,7 @@ DARI_DOCKER_ONLY=16,17,18,19,20,21,22 node out/test/docker/jumpDocker.js
 | 21 | (0.29.0) crontab: Debian cron (sshtool-systemd 에 cron 추가, 이미지 다시 빌드), root 아닌 ops → "no crontab" → `crontab -` 설치·그대로 읽힘 → 계산한 다음 실행 시각에 실제 cron 이 실행 (최대 1분), `0 25 * * *` 는 crontab 도 거부·기존 그대로 | 성공 | — |
 | 22 | (0.29.0) crontab, Alpine BusyBox 일반 계정 → "must be suid" (확장의 안내 문구 대상) | 성공 | — |
 | 23 | (0.30.0) 패키지 업데이트 (`npm run test:updates`, SSH 없이 `docker run -i … sh -s`): 오래된 릴리스를 root 로 목록만 새로 받은 뒤 일반 계정으로 스크립트 → Debian 12.0 apt 47개 (보안 9, 재부팅 필요 표시), Alpine 3.20.0 apk 10개, Rocky 9.0 dnf 125개 (보안 75), openSUSE Tumbleweed zypper 1개, Arch pacman 23개 | 성공 | — |
+| 24 | (Unreleased) 로그인 기록 (`npm run test:logins`, 자체 컨테이너 loginhist-debian:2260 · loginhist-alpine:2261, 끝나면 지움): 틀린 비밀번호·없는 사용자로 SSH 6번 + 터미널 세션 하나 → Debian 12 (systemd 252) ops (sudo 는 journalctl 만) → who 에 ops (내 주소), last 에 접속 중·reboot, 저널을 `sudo -n` 으로 → 172.17.0.1 에서 6번 (admin×2, ops×2, oracle, root); subroot (sudo 비밀번호 필요) → 실패 기록 "읽을 수 없음" (journal, /var/log/btmp — a password is required); Alpine (BusyBox syslogd) → /var/log/messages 에서 6번, wtmp 없음 → "기록 없음" | 성공 | — |
 
 ## VS Code에서 직접 해 보기
 

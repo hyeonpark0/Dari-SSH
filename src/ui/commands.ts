@@ -35,6 +35,7 @@ import { registerDiskUsageCommands } from './diskUsage'
 import { registerProcessCommands } from './processes'
 import { registerCrontab } from './crontab'
 import { registerPackageUpdateCommands } from './packageUpdates'
+import { registerLoginHistoryCommands } from './loginHistory'
 import { registerOutputDocuments } from './outputDocument'
 import { registerTerminalCommands } from './terminalCommands'
 
@@ -309,6 +310,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerProcessCommands(ctx, reg),
         ...registerCrontab(ctx, reg),
         ...registerPackageUpdateCommands(ctx, reg),
+        ...registerLoginHistoryCommands(ctx, reg),
         registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),
