@@ -2,7 +2,7 @@
   "name": "dari-ssh",
   "displayName": "Dari SSH",
   "description": "%description%",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "publisher": "idevel",
   "license": "MIT",
   "repository": {
@@ -355,6 +355,12 @@
         "icon": "$(output)"
       },
       {
+        "command": "dari.dockerContainers",
+        "title": "%command.dockerContainers.title%",
+        "category": "SSH",
+        "icon": "$(package)"
+      },
+      {
         "command": "dari.terminalToggleLog",
         "title": "%command.terminalToggleLog.title%",
         "category": "SSH",
@@ -507,6 +513,11 @@
           "command": "dari.serverStatus",
           "when": "view == dari.hosts && viewItem =~ /^host\\./",
           "group": "1_open@4"
+        },
+        {
+          "command": "dari.dockerContainers",
+          "when": "view == dari.hosts && viewItem =~ /^host\\./",
+          "group": "1_open@5"
         },
         {
           "command": "dari.disconnect",

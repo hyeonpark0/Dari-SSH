@@ -27,6 +27,7 @@ import { ALREADY_MARKER, generateKey, INSTALL_MARKER, installKeyScript } from '.
 import { promptMatchesUser, SudoPromptDetector } from '../../src/terminal/sudoPrompt'
 import { parseStatus, STATUS_SCRIPT, summarize } from '../../src/ssh/serverStatus'
 import { FollowFilter, followScript, parseFilter } from '../../src/terminal/follow'
+import { actionCommand, classifyDockerError, DockerCommand, listCommand, logsCommand, parseContainers } from '../../src/ssh/docker'
 
 const keyFile = process.argv[2]
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-docker-run-'))
@@ -53,6 +54,8 @@ const hosts: HostProfile[] = [
     // Scenario 11: direct to the target container, with a short keepalive so a frozen server is noticed fast
     profile('restart', { port: 2233, keepaliveInterval: 1000, keepaliveCountMax: 3 }),
     profile('keysetup', { port: 2233 }),
+    // Scenario 15: the host's Docker socket mounted, subroot not in its group, sudo allowed for docker only
+    profile('dockerhost', { port: 2236 }),
 ]
 
 const ui: ConnectionUi = {
@@ -99,6 +102,11 @@ async function shell (conn: SshConnection, command: string): Promise<string> {
 }
 
 async function scenario (name: string, id: string, check: (conn: SshConnection) => Promise<string>): Promise<void> {
+    // DARI_DOCKER_ONLY=14,15 runs only those scenarios
+    const only = process.env.DARI_DOCKER_ONLY
+    if (only && !only.split(',').some(n => name.startsWith(`${n.trim()}.`))) {
+        return
+    }
     const m = newManager()
     const conn = m.acquire(hosts.find(h => h.id === id)!)
     const lines: string[] = []
@@ -400,6 +408,45 @@ async function main (): Promise<void> {
             throw new Error(JSON.stringify({ out, before, after }))
         }
         return `-n 1 → "old 2" 만, 추가한 줄 도착, 필터 결과 ${JSON.stringify(filtered.trim())}, 멈추기 전 tail ${before.split('\n').length}개 → 멈춘 뒤 0개`
+    })
+    await scenario('15. Docker 컨테이너 (실제 docker, 소켓 권한 없음 → sudo -n) → 목록·로그 따라가기·재시작', 'dockerhost', async conn => {
+        const run = async (cmd: string) => conn.exec(sh(cmd))
+        // docker group missing: plain docker must fail with a permission error, sudo -n must work
+        const plain = await run(listCommand('docker'))
+        const problem = plain.code === 0 ? 'none' : classifyDockerError(plain.code, plain.stderr)
+        const docker: DockerCommand = plain.code === 0 ? 'docker' : 'sudo -n docker'
+        await run(`${docker} rm -f dari-demo >/dev/null 2>&1; ${docker} run -d --name dari-demo alpine:3.20 sh -c 'i=0; while true; do i=$((i+1)); echo tick $i; sleep 0.2; done'`)
+        const listed = await run(listCommand(docker))
+        const demo = parseContainers(listed.stdout.toString('utf8')).find(c => c.name === 'dari-demo')
+        if (!demo || demo.state !== 'running') {
+            throw new Error(`목록: ${listed.stderr} ${listed.stdout.toString().slice(0, 300)}`)
+        }
+        // logs: the follow terminal's channel (exec + PTY), stopped with Ctrl+C
+        const ch = await conn.openExec(sh(logsCommand(docker, demo.id, 3)), { pty: { cols: 1000, rows: 30 } })
+        let out = ''
+        ch.on('data', (d: Buffer) => {
+            out += d.toString('utf8')
+        })
+        const closed = new Promise<void>(r => ch.on('close', () => r()))
+        for (let i = 0; i < 60 && (out.match(/tick \d+/g) ?? []).length < 6; i++) {
+            await new Promise(r => setTimeout(r, 100))
+        }
+        const ticks = (out.match(/tick \d+/g) ?? []).length
+        ch.write('\x03')
+        ch.close()
+        await closed
+        await new Promise(r => setTimeout(r, 500))
+        const leftover = (await run("ps -o pid,args | grep '[d]ocker logs' || true")).stdout.toString().trim()
+        // restart: StartedAt changes
+        const started = async () => (await run(`${docker} inspect -f '{{.State.StartedAt}}' ${demo.id}`)).stdout.toString().trim()
+        const before = await started()
+        const restarted = await run(actionCommand(docker, 'restart', demo.id))
+        const after = await started()
+        await run(`${docker} rm -f dari-demo`)
+        if (ticks < 6 || leftover || restarted.code !== 0 || before === after) {
+            throw new Error(JSON.stringify({ problem, ticks, leftover, restart: restarted.stderr, before, after }))
+        }
+        return `docker 그대로: ${problem === 'none' ? '성공' : `실패(${problem})`} → ${docker}, 목록에 dari-demo(running), 로그 ${ticks}줄 이상 도착, Ctrl+C 뒤 서버에 docker logs 0개, 재시작 StartedAt ${before.slice(11, 19)} → ${after.slice(11, 19)}`
     })
     fs.rmSync(tmp, { recursive: true, force: true })
 }
