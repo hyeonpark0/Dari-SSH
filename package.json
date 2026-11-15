@@ -370,6 +370,36 @@
         "command": "dari.terminalLogStatus",
         "title": "%command.terminalLogStatus.title%",
         "category": "SSH"
+      },
+      {
+        "command": "dari.linkFolder",
+        "title": "%command.linkFolder.title%",
+        "category": "SSH",
+        "icon": "$(link)"
+      },
+      {
+        "command": "dari.uploadToServer",
+        "title": "%command.uploadToServer.title%",
+        "category": "SSH",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "dari.downloadFromServer",
+        "title": "%command.downloadFromServer.title%",
+        "category": "SSH",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "dari.compareWithServer",
+        "title": "%command.compareWithServer.title%",
+        "category": "SSH",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "dari.manageLinks",
+        "title": "%command.manageLinks.title%",
+        "category": "SSH",
+        "icon": "$(link)"
       }
     ],
     "menus": {
@@ -423,6 +453,11 @@
           "command": "dari.openSettings",
           "when": "view == dari.snippetView",
           "group": "2_misc@1"
+        },
+        {
+          "command": "dari.manageLinks",
+          "when": "view == dari.hosts",
+          "group": "2_misc@0"
         }
       ],
       "view/item/context": [
@@ -622,6 +657,26 @@
           "command": "dari.searchFiles",
           "when": "resourceScheme == sftp && explorerResourceIsFolder",
           "group": "4_search@10"
+        },
+        {
+          "command": "dari.linkFolder",
+          "when": "resourceScheme == file && explorerResourceIsFolder",
+          "group": "dari-sync@1"
+        },
+        {
+          "command": "dari.uploadToServer",
+          "when": "resourceScheme == file && dari.hasSyncLinks",
+          "group": "dari-sync@2"
+        },
+        {
+          "command": "dari.downloadFromServer",
+          "when": "resourceScheme == file && dari.hasSyncLinks",
+          "group": "dari-sync@3"
+        },
+        {
+          "command": "dari.compareWithServer",
+          "when": "resourceScheme == file && !explorerResourceIsFolder && dari.hasSyncLinks",
+          "group": "dari-sync@4"
         }
       ],
       "editor/title/context": [
@@ -629,6 +684,16 @@
           "command": "dari.copyRemotePath",
           "when": "resourceScheme == sftp",
           "group": "1_copypath@9"
+        },
+        {
+          "command": "dari.compareWithServer",
+          "when": "resourceScheme == file && dari.hasSyncLinks",
+          "group": "dari-sync@1"
+        },
+        {
+          "command": "dari.uploadToServer",
+          "when": "resourceScheme == file && dari.hasSyncLinks",
+          "group": "dari-sync@2"
         }
       ],
       "terminal/title/context": [
@@ -1482,6 +1547,53 @@
                 "type": "boolean",
                 "default": true,
                 "markdownDescription": "%config.snippets.items.enter.description%"
+              }
+            }
+          }
+        },
+        "dari.sync": {
+          "type": "array",
+          "default": [],
+          "scope": "application",
+          "markdownDescription": "%config.sync.description%",
+          "items": {
+            "type": "object",
+            "required": [
+              "local",
+              "host",
+              "remote"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "local": {
+                "type": "string",
+                "markdownDescription": "%config.sync.items.local.description%"
+              },
+              "host": {
+                "type": "string",
+                "markdownDescription": "%config.sync.items.host.description%"
+              },
+              "remote": {
+                "type": "string",
+                "markdownDescription": "%config.sync.items.remote.description%"
+              },
+              "uploadOnSave": {
+                "type": "boolean",
+                "default": true,
+                "markdownDescription": "%config.sync.items.uploadOnSave.description%"
+              },
+              "ignore": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [
+                  ".git",
+                  "node_modules",
+                  ".vscode",
+                  ".DS_Store"
+                ],
+                "markdownDescription": "%config.sync.items.ignore.description%"
               }
             }
           }
