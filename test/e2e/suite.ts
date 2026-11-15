@@ -600,6 +600,37 @@ export async function run (): Promise<void> {
             await shown
         })
 
+        await step('recent errors: report (journal through sudo -n, by unit / program / kernel, 1 hour), a group opens as text', async () => {
+            srv.events.length = 0
+            type Errors = {
+                source: string, viaSudo: boolean, hours: number, total: number, kernel: { source: string }
+                groups: { source: string, count: number, unit?: string, kernel: boolean, priority?: number, message: string, lines: string[] }[]
+            }
+            const r = await vscode.commands.executeCommand<Errors>('dari.recentErrors', { profileId: HOST_ID, action: 'report' })
+            assert.deepEqual([r.source, r.viaSudo, r.hours, r.total, r.kernel.source], ['journal', true, 24, 4, 'journal'])
+            assert.deepEqual(r.groups.map(g => [g.source, g.count, g.unit, g.kernel, g.priority, g.message]), [
+                ['web.service', 2, 'web.service', false, 3, 'listen EADDRINUSE :8080'],
+                ['backupd', 1, undefined, false, 2, 'backup aborted'],
+                ['kernel', 1, undefined, true, 3, 'EXT4-fs error (device vda1): bad block'],
+            ])
+            assert.equal(r.groups[0].lines[0], '2026-11-15T16:11:40+0000 node[812]: cannot open /etc/web.conf')
+            const hour = await vscode.commands.executeCommand<Errors>('dari.recentErrors', { profileId: HOST_ID, action: 'report', hours: 1 })
+            assert.equal(hour.hours, 1)
+            assert.ok(srv.events.includes('errors:read:1'), srv.events.join(' | '))
+            const shown = vscode.commands.executeCommand('dari.recentErrors', { profileId: HOST_ID })
+            await waitFor('read for the list', () => srv.events.filter(e => e === 'errors:read:24').length === 2)
+            await new Promise(r => setTimeout(r, 300))
+            await shown
+            // the first group (web.service, most messages) opens with all its lines
+            await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem')
+            await waitFor('group opened as text', () => vscode.window.activeTextEditor?.document.uri.scheme === 'dari-output' &&
+                vscode.window.activeTextEditor.document.getText().includes('listen EADDRINUSE :8080'))
+            const text = vscode.window.activeTextEditor!.document.getText()
+            assert.ok(text.includes('node[812]: cannot open /etc/web.conf'), text)
+            assert.ok(!text.includes('backup aborted'), text)
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

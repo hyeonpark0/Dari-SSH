@@ -248,6 +248,17 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 
 줄을 고르면 복사합니다 (로그인 실패는 주소). 다른 확장·작업: `executeCommand('dari.loginHistory', { host: 'web', action: 'report' })` 는 화면 없이 읽은 결과를 돌려줍니다.
 
+## 최근 오류 로그
+
+호스트 우클릭 → **서버 도구** → **최근 오류 로그…**: 지난 24시간의 오류 수준 로그 (emerg, alert, crit, err) 를 출처별로 — systemd 유닛, 없으면 프로그램의 syslog 이름, 그리고 커널 — 많은 순으로 묶어 개수·마지막 시각·마지막 메시지를 보여 줍니다. 서버에서는 아무것도 바꾸거나 설치하지 않습니다.
+
+- **기간** (위쪽 버튼): 지난 1시간, 24시간, 7일.
+- systemd 저널 (`journalctl -p err`, 커널 메시지도 포함), 없으면 `/var/log/syslog`·`/var/log/messages` (BusyBox syslogd 는 `user.err` 처럼 심각도를 적고, 심각도가 없는 로그는 "error"·"fail"·"fatal" 같은 단어로 찾으며 그렇다고 알려 줌), 없으면 BusyBox `logread` 에서 읽습니다. 저널이 없으면 커널 오류는 `dmesg` 에서. 최근 메시지 5000개까지만 읽습니다.
+- 시스템 로그는 보통 root 나 `adm`·`systemd-journal` 그룹이 필요합니다 (다른 계정은 자기 메시지만 보임). 먼저 계정 권한으로, 안 되면 비밀번호 없는 `sudo -n` 으로 읽고 (비밀번호는 묻지 않음), 그래도 안 되면 무엇을 못 읽었는지 알려 줍니다.
+- 묶음을 고르면 그 줄 전부를 읽기 전용 탭으로 열고, systemd 유닛이면 **저널 따라가기** 를 제안합니다 (그 줄의 버튼도 같음). 위쪽 **텍스트로 열기** 는 전체를 엽니다.
+
+다른 확장·작업: `executeCommand('dari.recentErrors', { host: 'web', action: 'report', hours: 24 })` 는 화면 없이 읽은 결과를 돌려줍니다.
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).

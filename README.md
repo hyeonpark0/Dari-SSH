@@ -248,6 +248,17 @@ Right-click a host → **Server Tools** → **Login History…**: one list with 
 
 Selecting a row copies it (the address for failed logins). Other extensions or tasks: `executeCommand('dari.loginHistory', { host: 'web', action: 'report' })` returns the parsed history without showing anything.
 
+## Recent errors
+
+Right-click a host → **Server Tools** → **Recent Errors…**: the error-level log messages (emerg, alert, crit, err) of the last 24 hours, grouped by where they come from — the systemd unit, else the program's syslog name, and the kernel — most messages first, with the count, the last time and the newest message. Nothing is changed or installed on the server.
+
+- **Time range** (top button): last hour, 24 hours or 7 days.
+- Read from the systemd journal (`journalctl -p err`, which also has the kernel's messages), else `/var/log/syslog` or `/var/log/messages` (BusyBox syslogd writes the severity, like `user.err`; logs without one are matched by words like "error", "fail" or "fatal", and the list says so), else BusyBox `logread`; without the journal, kernel errors come from `dmesg`. At most the newest 5000 messages are read.
+- The system log usually needs root or the `adm` / `systemd-journal` group (other accounts only see their own messages): the account's own access is tried first, then passwordless `sudo -n` (it never asks for a password); otherwise the list says what it could not read.
+- Pick a group to open all its lines in a read-only tab; for a systemd unit you are offered **Follow the journal** (also the button on its row). **Open as text** (top) opens everything.
+
+Other extensions or tasks: `executeCommand('dari.recentErrors', { host: 'web', action: 'report', hours: 24 })` returns the parsed groups without showing anything.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).
