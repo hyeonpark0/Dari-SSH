@@ -22,6 +22,8 @@ import {
 } from '../../src/sftp/remoteSearch'
 import { ID_COMMAND, isWritable, parseIdOutput } from '../../src/sftp/writable'
 import { openRemoteFs } from '../../src/sftp/remoteFs'
+import { sh } from '../../src/sftp/shellFs'
+import { ALREADY_MARKER, generateKey, INSTALL_MARKER, installKeyScript } from '../../src/ssh/keySetup'
 import { promptMatchesUser, SudoPromptDetector } from '../../src/terminal/sudoPrompt'
 
 const keyFile = process.argv[2]
@@ -48,6 +50,7 @@ const hosts: HostProfile[] = [
     profile('nosftp', { port: 2235 }),
     // Scenario 11: direct to the target container, with a short keepalive so a frozen server is noticed fast
     profile('restart', { port: 2233, keepaliveInterval: 1000, keepaliveCountMax: 3 }),
+    profile('keysetup', { port: 2233 }),
 ]
 
 const ui: ConnectionUi = {
@@ -325,6 +328,29 @@ async function main (): Promise<void> {
         first.c.dispose()
         second.c.dispose()
         return `재시작: ${(restartNoticed / 1000).toFixed(1)}초 만에 끊김 감지, ${(first.ms / 1000).toFixed(1)}초 뒤 다시 연결·읽기 "${afterRestart}" / 멈춤(pause): keepalive 로 ${(freezeNoticed / 1000).toFixed(1)}초 만에 감지, 다시 연결·읽기 "${afterFreeze}"`
+    })
+    await scenario('12. 키 로그인 설정 (비밀번호로 접속 → authorized_keys 에 등록 → 새 키만으로 로그인)', 'keysetup', async conn => {
+        const key = generateKey('dari-docker-test', 'key pass')
+        const keyFile = path.join(tmp, 'id_new')
+        fs.writeFileSync(keyFile, key.privateKey)
+        const first = (await conn.exec(sh(installKeyScript(key.publicKey)))).stdout.toString()
+        const again = (await conn.exec(sh(installKeyScript(key.publicKey)))).stdout.toString()
+        const perms = (await conn.exec('stat -c %a ~/.ssh ~/.ssh/authorized_keys')).stdout.toString().trim().split(/\s+/).join('/')
+        if (!first.includes(INSTALL_MARKER) || !again.includes(ALREADY_MARKER)) {
+            throw new Error(`등록 결과: ${first.trim()} / ${again.trim()}`)
+        }
+        // a fresh connection that may only use the new key (its passphrase comes from the UI stub)
+        const probe = new SshConnection(profile('probe', { port: 2233, auth: 'publicKey', privateKeys: [keyFile] }), {
+            ui: { ...ui, askPassphrase: async () => ({ value: 'key pass', remember: false }), askPassword: async () => undefined },
+            secrets: new MemorySecretStore(), knownHosts: new KnownHostsStore(path.join(tmp, 'kh-probe')), logger: nullLogger,
+            verifyHostKeys: () => true, homedir: tmp, env: {}, platform: 'linux',
+        })
+        const methods: string[] = []
+        probe.onMessage(m => methods.push(stripAnsi(m)))
+        await probe.connect()
+        probe.dispose()
+        const lines = (await conn.exec('grep -c . ~/.ssh/authorized_keys')).stdout.toString().trim()
+        return `등록 ${INSTALL_MARKER} → 다시 실행 ${ALREADY_MARKER} (중복 없음, 키 ${lines}줄), 권한 ${perms}, 새 키(암호 있음)만으로 로그인 성공`
     })
     fs.rmSync(tmp, { recursive: true, force: true })
 }
