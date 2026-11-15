@@ -1,108 +1,130 @@
 /**
- * "Run Snippet…" / "Add Snippet…": saved commands for SSH terminals (`dari.snippets`).
+ * Snippet commands: run (from the Snippets view, the palette or the terminal tab menu), add / edit
+ * in a form, delete. Snippets live in the user setting `dari.snippets`.
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { CONFIG_SECTION } from '../config/profileStore'
-import { fillPlaceholders, parseSnippets, placeholders, Snippet, snippetsFor } from '../terminal/snippets'
-import { openSshTerminal, sshPtyFor } from '../terminal/sshPty'
-import { CommandContext, pickHost } from './common'
+import { describeProfile, HostProfile } from '../config/profile'
+import { fillPlaceholders, parseSnippets, placeholders, Snippet, snippetMatches, snippetsFor, snippetToSetting } from '../terminal/snippets'
+import { openSshTerminal, SshPseudoterminal, sshPtyFor } from '../terminal/sshPty'
+import { CommandContext } from './common'
 import type { Register } from './commands'
-
-function config (): vscode.WorkspaceConfiguration {
-    return vscode.workspace.getConfiguration(CONFIG_SECTION)
-}
+import { deleteSnippet, openSnippetEditor } from './snippetEditor'
+import { rawSnippets, SnippetNode, writeSnippets } from './snippetView'
 
 /** Only user settings: a workspace must not be able to inject commands into SSH terminals */
 function savedSnippets (): Snippet[] {
-    return parseSnippets(config().inspect('snippets')?.globalValue)
+    return parseSnippets(rawSnippets())
 }
 
-async function runSnippet (ctx: CommandContext): Promise<void> {
-    let terminal = vscode.window.activeTerminal
-    const pty = sshPtyFor(terminal)
+interface TargetPick extends vscode.QuickPickItem {
+    terminal?: vscode.Terminal
+    profile?: HostProfile
+}
+
+/**
+ * Where to run: the active SSH terminal; else the only open one; else ask — open SSH terminals first,
+ * then the hosts the snippet is meant for (a new terminal).
+ */
+async function chooseTerminal (ctx: CommandContext, snippet: Snippet): Promise<vscode.Terminal | undefined> {
+    const active = vscode.window.activeTerminal
+    if (sshPtyFor(active)) {
+        return active
+    }
+    const open = vscode.window.terminals.filter(term => sshPtyFor(term))
+    if (open.length === 1) {
+        return open[0]
+    }
+    const hosts = ctx.store.all().filter(h => snippetMatches(snippet, h))
+    const items: TargetPick[] = []
+    if (open.length) {
+        items.push({ label: t('Open SSH terminals'), kind: vscode.QuickPickItemKind.Separator })
+        items.push(...open.map(term => ({ label: `$(terminal) ${term.name}`, description: describeProfile((sshPtyFor(term) as SshPseudoterminal).profile), terminal: term })))
+    }
+    items.push({ label: t('New terminal on'), kind: vscode.QuickPickItemKind.Separator })
+    items.push(...hosts.map(h => ({ label: `$(vm) ${h.name}`, description: describeProfile(h), detail: h.group, profile: h })))
+    const pick = await vscode.window.showQuickPick(items, { title: t('SSH: Run "{0}" in', snippet.name), placeHolder: t('Pick a terminal or a host') })
+    if (pick?.terminal) {
+        return pick.terminal
+    }
+    if (pick?.profile) {
+        void ctx.recent.add(pick.profile.id)
+        return openSshTerminal(pick.profile, ctx.manager, ctx.logger)
+    }
+    return undefined
+}
+
+async function pickSnippet (): Promise<Snippet | undefined> {
     const all = savedSnippets()
     if (!all.length) {
         const add = t('Add snippet')
         if (await vscode.window.showInformationMessage(t('SSH: no snippets yet. Save commands you use often and run them in any SSH terminal.'), add) === add) {
-            await addSnippet()
+            await vscode.commands.executeCommand('dari.addSnippet')
+        }
+        return undefined
+    }
+    const pty = sshPtyFor(vscode.window.activeTerminal)
+    const items = snippetsFor(all, pty?.profile).map(s => ({ label: `$(symbol-snippet) ${s.name}`, description: s.description, detail: s.command, snippet: s }))
+    const pick = await vscode.window.showQuickPick(items, {
+        title: pty ? t('SSH: Run snippet in {0}', pty.profile.name) : t('SSH: Run snippet'),
+        placeHolder: t('Snippet to run'), matchOnDescription: true, matchOnDetail: true,
+    })
+    return pick?.snippet
+}
+
+/** arg: a node of the Snippets view, `{ name }` (keybindings), or nothing (pick one) */
+async function runSnippet (ctx: CommandContext, arg: unknown): Promise<void> {
+    const byName = typeof (arg as { name?: unknown })?.name === 'string' && !(arg instanceof SnippetNode) ? (arg as { name: string }).name : undefined
+    const snippet = arg instanceof SnippetNode ? arg.snippet
+        : byName !== undefined ? savedSnippets().find(s => s.name === byName)
+            : await pickSnippet()
+    if (!snippet) {
+        if (byName !== undefined) {
+            throw new Error(t('No snippet named "{0}"', byName))
         }
         return
     }
-    const forHost = snippetsFor(all, pty?.profile)
-    const edit = { iconPath: new vscode.ThemeIcon('settings-gear'), tooltip: t('Edit in settings.json') }
-    const qp = vscode.window.createQuickPick<vscode.QuickPickItem & { snippet: Snippet }>()
-    qp.title = pty ? t('SSH: Run snippet in {0}', pty.profile.name) : t('SSH: Run snippet')
-    qp.placeholder = t('Snippet to run')
-    qp.matchOnDescription = true
-    qp.matchOnDetail = true
-    qp.items = forHost.map(s => ({ label: s.name, description: s.description, detail: s.command, snippet: s, buttons: [edit] }))
-    const snippet = await new Promise<Snippet | undefined>(resolve => {
-        qp.onDidAccept(() => {
-            resolve(qp.selectedItems[0]?.snippet)
-            qp.hide()
-        })
-        qp.onDidTriggerItemButton(() => {
-            resolve(undefined)
-            qp.hide()
-            void vscode.commands.executeCommand('workbench.action.openSettingsJson', { revealSetting: { key: `${CONFIG_SECTION}.snippets` } })
-        })
-        qp.onDidHide(() => {
-            resolve(undefined)
-            qp.dispose()
-        })
-        qp.show()
-    })
-    if (!snippet) {
-        return
-    }
     const values: Record<string, string> = {}
-    for (const p of placeholders(snippet.command)) {
-        const v = await vscode.window.showInputBox({ title: snippet.name, prompt: p.label, value: p.default, ignoreFocusOut: true })
+    const asked = placeholders(snippet.command)
+    for (const [i, p] of asked.entries()) {
+        const v = await vscode.window.showInputBox({
+            title: asked.length > 1 ? `${snippet.name} (${i + 1}/${asked.length})` : snippet.name,
+            prompt: p.label, value: p.default, ignoreFocusOut: true,
+        })
         if (v === undefined) {
             return
         }
         values[p.label] = v
     }
-    if (!pty || !terminal) {
-        const profile = await pickHost(ctx, t('SSH: Run "{0}" on', snippet.name), { allowQuick: true })
-        if (!profile) {
-            return
-        }
-        terminal = openSshTerminal(profile, ctx.manager, ctx.logger)
+    const terminal = await chooseTerminal(ctx, snippet)
+    if (!terminal) {
+        return
     }
     terminal.show()
     // Typed input waits in the terminal until the shell is open
     terminal.sendText(fillPlaceholders(snippet.command, values), snippet.enter !== false)
 }
 
-async function addSnippet (initial?: string): Promise<void> {
-    const command = await vscode.window.showInputBox({
-        title: t('SSH: Add snippet'),
-        prompt: t('Command. {{name}} or {{name:default}} asks for a value each time'),
-        value: initial,
-        placeHolder: 'tail -f {{log file:/var/log/syslog}}',
-        ignoreFocusOut: true,
-        validateInput: v => (v.trim() ? undefined : t('Enter a command')),
-    })
-    if (command === undefined) {
-        return
-    }
-    const name = await vscode.window.showInputBox({
-        title: t('SSH: Add snippet'), prompt: t('Name'), value: command.trim().split(/\s+/).slice(0, 3).join(' '), ignoreFocusOut: true,
-        validateInput: v => (v.trim() ? undefined : t('Enter a name')),
-    })
-    if (name === undefined) {
-        return
-    }
-    const raw = config().inspect<unknown[]>('snippets')?.globalValue
-    await config().update('snippets', [...(Array.isArray(raw) ? raw : []), { name: name.trim(), command }], vscode.ConfigurationTarget.Global)
-    void vscode.window.showInformationMessage(t('SSH: snippet "{0}" saved.', name.trim()))
-}
-
 export function registerSnippetCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {
     return [
-        reg('runSnippet', t('Run snippet'), () => runSnippet(ctx)),
-        reg('addSnippet', t('Add snippet'), () => addSnippet()),
+        reg('runSnippet', t('Run snippet'), arg => runSnippet(ctx, arg)),
+        reg('addSnippet', t('Add snippet'), () => openSnippetEditor(ctx)),
+        reg('editSnippet', t('Edit snippet'), arg => {
+            if (arg instanceof SnippetNode) {
+                openSnippetEditor(ctx, arg)
+            }
+        }),
+        reg('deleteSnippet', t('Delete snippet'), async arg => {
+            if (arg instanceof SnippetNode) {
+                await deleteSnippet(arg)
+            }
+        }),
+        reg('duplicateSnippet', t('Duplicate snippet'), async arg => {
+            if (arg instanceof SnippetNode) {
+                const raw = rawSnippets()
+                raw.push(snippetToSetting({ ...arg.snippet, name: t('{0} (copy)', arg.snippet.name) }))
+                await writeSnippets(raw)
+            }
+        }),
     ]
 }

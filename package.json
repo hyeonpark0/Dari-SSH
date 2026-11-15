@@ -54,6 +54,12 @@
           "name": "%views.dari.hosts.name%",
           "icon": "media/ssh.svg",
           "contextualTitle": "SSH"
+        },
+        {
+          "id": "dari.snippetView",
+          "name": "%views.dari.snippetView.name%",
+          "icon": "media/ssh.svg",
+          "contextualTitle": "SSH"
         }
       ]
     },
@@ -61,6 +67,10 @@
       {
         "view": "dari.hosts",
         "contents": "%viewsWelcome.hosts%"
+      },
+      {
+        "view": "dari.snippetView",
+        "contents": "%viewsWelcome.snippets%"
       }
     ],
     "commands": [
@@ -307,6 +317,24 @@
         "title": "%command.copyDiagnostics.title%",
         "category": "SSH",
         "icon": "$(bug)"
+      },
+      {
+        "command": "dari.editSnippet",
+        "title": "%command.editSnippet.title%",
+        "category": "SSH",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "dari.deleteSnippet",
+        "title": "%command.deleteSnippet.title%",
+        "category": "SSH",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "dari.duplicateSnippet",
+        "title": "%command.duplicateSnippet.title%",
+        "category": "SSH",
+        "icon": "$(copy)"
       }
     ],
     "menus": {
@@ -350,6 +378,16 @@
           "command": "dari.copyDiagnostics",
           "when": "view == dari.hosts",
           "group": "2_misc@3"
+        },
+        {
+          "command": "dari.addSnippet",
+          "when": "view == dari.snippetView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dari.openSettings",
+          "when": "view == dari.snippetView",
+          "group": "2_misc@1"
         }
       ],
       "view/item/context": [
@@ -467,6 +505,36 @@
           "command": "dari.stopForward",
           "when": "view == dari.hosts && viewItem =~ /^forward\\./",
           "group": "1_forward@2"
+        },
+        {
+          "command": "dari.runSnippet",
+          "when": "view == dari.snippetView && viewItem == snippet",
+          "group": "inline@1"
+        },
+        {
+          "command": "dari.editSnippet",
+          "when": "view == dari.snippetView && viewItem == snippet",
+          "group": "inline@2"
+        },
+        {
+          "command": "dari.runSnippet",
+          "when": "view == dari.snippetView && viewItem == snippet",
+          "group": "1_run@1"
+        },
+        {
+          "command": "dari.editSnippet",
+          "when": "view == dari.snippetView && viewItem == snippet",
+          "group": "2_edit@1"
+        },
+        {
+          "command": "dari.duplicateSnippet",
+          "when": "view == dari.snippetView && viewItem == snippet",
+          "group": "2_edit@2"
+        },
+        {
+          "command": "dari.deleteSnippet",
+          "when": "view == dari.snippetView && viewItem == snippet",
+          "group": "2_edit@3"
         }
       ],
       "explorer/context": [
@@ -610,6 +678,18 @@
         {
           "command": "dari.terminalSaveHost",
           "when": "dari.isQuickSshTerminal"
+        },
+        {
+          "command": "dari.editSnippet",
+          "when": "false"
+        },
+        {
+          "command": "dari.deleteSnippet",
+          "when": "false"
+        },
+        {
+          "command": "dari.duplicateSnippet",
+          "when": "false"
         }
       ]
     },

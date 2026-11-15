@@ -115,7 +115,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -248,6 +248,18 @@ export async function run (): Promise<void> {
             await waitFor('tunnel through bastion', () => srv.events.includes(`tcpip:127.0.0.1:${srv.port}`))
             await waitFor('shell behind bastion', () => srv.events.some(e => e.startsWith('shell:start:')))
             terminal.dispose()
+        })
+
+        await step('a snippet runs in the active SSH terminal, and the Snippets view exists', async () => {
+            await vscode.workspace.getConfiguration('dari').update('snippets', [{ name: 'hello', command: 'echo snippet-ok' }], vscode.ConfigurationTarget.Global)
+            await vscode.commands.executeCommand('dari.snippetView.focus')
+            srv.events.length = 0
+            const terminal = api!.openTerminal(HOST_ID)!
+            await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
+            await vscode.commands.executeCommand('dari.runSnippet', { name: 'hello' })
+            await waitFor('snippet typed', () => srv.events.join('').includes('echo snippet-ok'))
+            terminal.dispose()
+            await vscode.workspace.getConfiguration('dari').update('snippets', undefined, vscode.ConfigurationTarget.Global)
         })
 
         await step('copy diagnostics: anonymous summary on the clipboard', async () => {
