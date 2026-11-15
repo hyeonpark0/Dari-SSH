@@ -111,6 +111,11 @@ Right-click a host → **Add Port Forward…**, choose the type, port and target
 
 ## Terminal
 
+- **Ports of the server**: when the terminal shows a local web address of the server (e.g. `http://localhost:5173/` from a dev server), a notification offers to forward that port to this PC and open it. Turn off with `"dari.terminal.detectPorts": "off"`.
+- **Snippets**: save commands you use often (**Add Snippet…**, or `dari.snippets` in settings) and run them with **Run Snippet…** (also in the terminal tab menu). `{{name}}` / `{{name:default}}` asks for a value each time, `hosts` limits a snippet to hosts or groups:
+  ```jsonc
+  "dari.snippets": [ { "name": "Follow a log", "command": "tail -f {{file:/var/log/syslog}}" }, { "name": "Restart app", "command": "sudo systemctl restart app", "hosts": ["Prod"] } ]
+  ```
 - Right-click a terminal tab: **Reconnect**, **Open Current Remote Path in Explorer**, **Copy Current Remote Path**, and for quick-connect terminals **Save as Host**
 - Choose **SSH** from the menu next to `+` in the terminal panel to pick a host and open it right away.
 - Login scripts: automatically type input when a given string appears in the output (e.g. a password after `sudo su -`)
@@ -177,6 +182,7 @@ In the Explorer, right-click a remote folder → **Search Text on Server…** / 
 | Disconnect / Disconnect All / Show Connected Hosts | You can also click the host name in the status bar |
 | Search Text on Server… / Search File Names on Server… (`SFTP:`) | `grep` / `find` on the server |
 | Save Password / Delete Saved Password | OS keychain |
+| Copy Diagnostics | Versions, an anonymous settings summary and the recent log for bug reports (opened for review first) |
 | Show Log | Output panel "Dari SSH" |
 
 ## Limitations
