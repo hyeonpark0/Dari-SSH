@@ -39,6 +39,7 @@ import { registerLoginHistoryCommands } from './loginHistory'
 import { registerRecentErrorsCommands } from './recentErrors'
 import { registerTlsCertificateCommands } from './tlsCertificates'
 import { registerFirewallCommands } from './firewall'
+import { registerHostKeyCommands } from './hostKeys'
 import { registerOutputDocuments } from './outputDocument'
 import { registerTerminalCommands } from './terminalCommands'
 
@@ -317,6 +318,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerRecentErrorsCommands(ctx, reg),
         ...registerTlsCertificateCommands(ctx, reg),
         ...registerFirewallCommands(ctx, reg),
+        ...registerHostKeyCommands(ctx, reg),
         registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),

@@ -121,10 +121,16 @@ export class KnownHostsStore {
         private fallback?: KnownHostsFallback,
     ) { }
 
-    private async readEntries (): Promise<KnownHostEntry[]> {
-        let text = ''
+    /** Where `rewriteFile` keeps the previous content — the same name `ssh-keygen -R` uses. */
+    get backupPath (): string {
+        return `${this.filePath}.old`
+    }
+
+    /** The file's text ('' when it does not exist) and the lines kept in the extension storage. */
+    async readSources (): Promise<{ fileText: string, extensionLines: string[] }> {
+        let fileText = ''
         try {
-            text = await fs.readFile(this.filePath, 'utf8')
+            fileText = await fs.readFile(this.filePath, 'utf8')
         } catch (e) {
             // Missing file, or a path component is a file (Linux reports ENOTDIR, Windows ENOENT)
             const code = (e as NodeJS.ErrnoException).code
@@ -132,8 +138,34 @@ export class KnownHostsStore {
                 throw e
             }
         }
-        const extra = this.fallback?.get() ?? []
-        return parseKnownHosts(text + '\n' + extra.join('\n'))
+        return { fileText, extensionLines: this.fallback?.get() ?? [] }
+    }
+
+    /**
+     * Replaces the file's content (host key manager). The previous content is copied to
+     * `backupPath` first; the new text goes to a temporary file that is then renamed over the old one.
+     */
+    async rewriteFile (text: string): Promise<string> {
+        await fs.copyFile(this.filePath, this.backupPath)
+        const tmp = `${this.filePath}.dari-${process.pid}-${Date.now()}`
+        try {
+            await fs.writeFile(tmp, text, { mode: 0o600 })
+            await fs.rename(tmp, this.filePath)
+        } catch (e) {
+            await fs.rm(tmp, { force: true })
+            throw e
+        }
+        return this.backupPath
+    }
+
+    /** Replaces the lines kept in the extension storage. */
+    async setExtensionLines (lines: string[]): Promise<void> {
+        await this.fallback?.set(lines)
+    }
+
+    private async readEntries (): Promise<KnownHostEntry[]> {
+        const { fileText, extensionLines } = await this.readSources()
+        return parseKnownHosts(fileText + '\n' + extensionLines.join('\n'))
     }
 
     async check (host: string, port: number, keyType: string, keyBase64: string): Promise<HostKeyStatus> {

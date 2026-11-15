@@ -278,6 +278,17 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 - 바꾸는 명령은 SSH 터미널에 입력만 하고 **실행하지 않습니다**: 명령을 확인하고 Enter 를 누르세요. **포트 허용…** (예: `sudo ufw allow 8080/tcp`, `sudo firewall-cmd --permanent --zone=public --add-port=8080/tcp && sudo firewall-cmd --reload`, `sudo nft insert rule …`, `sudo iptables -I INPUT …`), **이 규칙 삭제** (줄 버튼: `sudo ufw delete 3`, `--remove-port`, `nft delete rule … handle 7`, `iptables -D …`), **ufw 켜기** (SSH 포트를 먼저 허용). SSH 포트를 허용하는 규칙 (또는 이미 맺어진 연결을 유지하는 규칙) 을 지우면 접속이 끊길 수 있어서 먼저 묻습니다. nftables·iptables 변경은 저장하지 않으면 다음 재부팅까지만 유지됩니다.
 - 다른 확장·작업: `executeCommand('dari.firewall', { host: 'web', action: 'report' })` 는 화면 없이 읽은 방화벽과 포트 비교 결과를 돌려줍니다.
 
+## 호스트 키
+
+신뢰한 호스트 키는 `ssh` 명령과 함께 쓰는 `~/.ssh/known_hosts` 에 저장됩니다 (그 파일에 쓸 수 없을 때만 확장 저장소). 접속할 때 바뀐 키를 받아들이는 일은 없습니다.
+
+- **호스트 키 관리…** (호스트 목록의 `...` 메뉴, 또는 명령 팔레트): 저장된 키마다 호스트 (`host` 나 `[host]:port`, 해시된 `|1|…` 항목은 일치하는 호스트로 표시), 키 형식, SHA256 지문, 저장 위치 (파일과 줄, 또는 확장 저장소), 그 키를 쓰는 호스트. 입력해서 거르기. 항목마다 **지문 복사**, **지금 다시 확인**, **삭제…**.
+- **지금 다시 확인** 은 로그인하지 않고 접속해서 (점프 호스트·프록시도 평소대로) 서버가 보여 주는 키를 저장된 키와 비교합니다. 다르면 (보통 서버를 다시 설치한 경우) 두 지문을 보여 주고, 확인한 뒤에만 **키 교체** 가 그 호스트의 예전 키를 지우고 새 키를 신뢰합니다.
+- **호스트 키 삭제** (호스트 우클릭): `ssh-keygen -R` 처럼 그 호스트의 저장된 키를 모두 지웁니다. `@revoked`·`@cert-authority` 줄과 와일드카드 항목은 그대로 둡니다.
+- 호스트 키가 바뀌어 연결이 거부되면 경고 창에 그 호스트의 **호스트 키 관리…** 버튼이 있습니다.
+- `known_hosts` 를 바꾸기 전에는 항상 확인을 받고, 이전 파일은 `known_hosts.old` 로 남깁니다.
+- 다른 확장·작업: `executeCommand('dari.manageHostKeys', { host: 'web', action: 'list' | 'recheck' | 'replace' | 'forget' })` 는 화면 없이 결과를 돌려줍니다.
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).

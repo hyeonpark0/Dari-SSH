@@ -11,6 +11,7 @@ import { ProfileStore } from '../config/profileStore'
 import { parseQuickConnect } from '../config/quickConnect'
 import { SecretStore } from '../config/secrets'
 import { ConnectionManager } from '../ssh/connectionManager'
+import { KnownHostsStore } from '../ssh/knownHosts'
 import { SshConnection } from '../ssh/connection'
 import { SftpFileSystemProvider, sftpUri } from '../sftp/sftpFileSystem'
 import { BrowseMode } from '../sftp/remoteBrowser'
@@ -88,6 +89,8 @@ export interface CommandContext {
     ui: VscodeConnectionUi
     recent: RecentHosts
     holds: ConnectionHolds
+    /** Trusted host keys (~/.ssh/known_hosts + extension storage) — host key manager */
+    knownHosts: KnownHostsStore
     /** Root of the installed extension (Webview assets) */
     extensionUri: vscode.Uri
 }

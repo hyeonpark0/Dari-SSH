@@ -10,7 +10,9 @@ import * as path from 'path'
 import * as tls from 'tls'
 import * as vscode from 'vscode'
 import { makeCert } from '../integration/testCert'
-import { startTestServer, TestServer } from '../integration/testServer'
+import * as crypto from 'crypto'
+import { ParsedKey, utils } from 'ssh2'
+import { keyPair, startTestServer, TestServer } from '../integration/testServer'
 
 interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
@@ -699,6 +701,57 @@ export async function run (): Promise<void> {
             const shown = vscode.commands.executeCommand('dari.firewall', { profileId: HOST_ID })
             await waitFor('read for the list', () => srv.events.filter(e => e === 'firewall:read').length === 2)
             await new Promise(r => setTimeout(r, 300))
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await shown
+        })
+
+        await step('host keys: list, re-check a changed key, replace it (backup kept), forget; the manager opens', async () => {
+            const khFile = process.env.DARI_TEST_KNOWN_HOSTS
+            assert.ok(khFile, 'the E2E run uses its own known_hosts')
+            const commands = await vscode.commands.getCommands(true)
+            assert.ok(commands.includes('dari.manageHostKeys') && commands.includes('dari.forgetHostKey'))
+            const blobOf = (pub: string) => (utils.parseKey(pub) as ParsedKey).getPublicSSH()
+            const fingerprint = (b: Buffer) => 'SHA256:' + crypto.createHash('sha256').update(b).digest('base64').replace(/=+$/, '')
+            const current = blobOf(srv.hostKeyPublic)
+            const old = blobOf(keyPair().public)
+            const original = `# e2e
+[127.0.0.1]:${srv.port} ssh-ed25519 ${old.toString('base64')}
+other.example ssh-ed25519 ${current.toString('base64')}
+`
+            fs.writeFileSync(khFile, original)
+            type Item = { source: string, line: number, hosts: string, keyType: string, fingerprint: string, profiles: string[] }
+            type Check = { status: string, current: { fingerprint: string }, stored: { fingerprint: string }[], replaced?: boolean, removed?: number, backup?: string }
+
+            const all = await vscode.commands.executeCommand<Item[]>('dari.manageHostKeys', { action: 'list' })
+            assert.deepEqual(all.map(i => [i.source, i.line, i.hosts, i.fingerprint]), [
+                ['file', 2, `[127.0.0.1]:${srv.port}`, fingerprint(old)], ['file', 3, 'other.example', fingerprint(current)],
+            ])
+            assert.deepEqual(all[0].profiles, [HOST_ID, JUMP_TARGET_ID])
+            assert.deepEqual(all[1].profiles, [])
+            const mine = await vscode.commands.executeCommand<Item[]>('dari.manageHostKeys', { profileId: HOST_ID, action: 'list' })
+            assert.equal(mine.length, 1)
+
+            const changed = await vscode.commands.executeCommand<Check>('dari.manageHostKeys', { profileId: HOST_ID, action: 'recheck' })
+            assert.equal(changed.status, 'changed')
+            assert.equal(changed.current.fingerprint, fingerprint(current))
+            assert.deepEqual(changed.stored.map(s => s.fingerprint), [fingerprint(old)])
+
+            const replaced = await vscode.commands.executeCommand<Check>('dari.manageHostKeys', { profileId: HOST_ID, action: 'replace' })
+            assert.deepEqual([replaced.status, replaced.replaced, replaced.removed, replaced.backup], ['changed', true, 1, `${khFile}.old`])
+            assert.equal(fs.readFileSync(`${khFile}.old`, 'utf8'), original)
+            assert.equal(fs.readFileSync(khFile, 'utf8'), `# e2e
+other.example ssh-ed25519 ${current.toString('base64')}
+[127.0.0.1]:${srv.port} ssh-ed25519 ${current.toString('base64')}
+`)
+            const known = await vscode.commands.executeCommand<Check>('dari.manageHostKeys', { profileId: HOST_ID, action: 'recheck' })
+            assert.equal(known.status, 'known')
+
+            const forgot = await vscode.commands.executeCommand<{ removed: number }>('dari.manageHostKeys', { profileId: HOST_ID, action: 'forget' })
+            assert.equal(forgot.removed, 1)
+            assert.deepEqual(await vscode.commands.executeCommand<Item[]>('dari.manageHostKeys', { profileId: HOST_ID, action: 'list' }), [])
+
+            const shown = vscode.commands.executeCommand('dari.manageHostKeys')
+            await new Promise(r => setTimeout(r, 500))
             await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
             await shown
         })

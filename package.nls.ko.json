@@ -165,5 +165,7 @@
   "viewsWelcome.snippets": "자주 입력하는 명령을 저장해 두고 SSH 터미널에서 한 번 클릭으로 실행합니다.\n[$(add) 스니펫 추가](command:dari.addSnippet)\n실행할 때마다 값을 물어볼 수도 있습니다. 예: `tail -f {{파일:/var/log/syslog}}`",
   "submenu.serverTools.label": "서버 도구",
   "command.tlsCertificates.title": "TLS 인증서…",
-  "command.firewall.title": "방화벽…"
+  "command.firewall.title": "방화벽…",
+  "command.manageHostKeys.title": "호스트 키 관리…",
+  "command.forgetHostKey.title": "호스트 키 삭제"
 }

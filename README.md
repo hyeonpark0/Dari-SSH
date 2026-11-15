@@ -278,6 +278,17 @@ Right-click a host → **Server Tools** → **Firewall…**: which firewall the 
 - Changes are typed into an SSH terminal and **not run**: you check the command and press Enter. **Allow a port…** (e.g. `sudo ufw allow 8080/tcp`, `sudo firewall-cmd --permanent --zone=public --add-port=8080/tcp && sudo firewall-cmd --reload`, `sudo nft insert rule …`, `sudo iptables -I INPUT …`), **Delete this rule** (row button: `sudo ufw delete 3`, `--remove-port`, `nft delete rule … handle 7`, `iptables -D …`), and **Turn on ufw** (allows the SSH port first). Deleting a rule that lets the SSH port in (or keeps established connections) asks first, since it could lock you out. nftables and iptables changes last until the next reboot unless you save them.
 - Other extensions or tasks: `executeCommand('dari.firewall', { host: 'web', action: 'report' })` returns the parsed firewall and the port check without showing anything.
 
+## Host keys
+
+Trusted host keys live in `~/.ssh/known_hosts`, shared with the `ssh` command (the extension storage is used only when that file cannot be written). A changed key is never accepted while connecting.
+
+- **Manage Host Keys…** (`...` menu of the host list, or the Command Palette): every stored key with its host (`host` or `[host]:port`; hashed `|1|…` entries are shown with the host they match), key type, SHA256 fingerprint, where it is stored (file and line, or the extension storage) and which hosts use it. Type to filter. Per entry: **Copy fingerprint**, **Re-check now** and **Remove…**.
+- **Re-check now** connects without logging in (jump hosts and proxies as usual) and compares the key the server shows with the stored one. If it differs — typically because the server was reinstalled — both fingerprints are shown and **Replace key** removes the host's old keys and trusts the new one, only after you confirm.
+- **Forget Host Key** (host right-click): removes every stored key of that host, like `ssh-keygen -R`; `@revoked` / `@cert-authority` lines and wildcard entries are left alone.
+- When a connection is refused because the host key changed, the warning offers **Manage host keys…** for that host.
+- Every change to `known_hosts` is confirmed first and keeps the previous file as `known_hosts.old`.
+- Other extensions or tasks: `executeCommand('dari.manageHostKeys', { host: 'web', action: 'list' | 'recheck' | 'replace' | 'forget' })` returns the result without showing anything.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).
