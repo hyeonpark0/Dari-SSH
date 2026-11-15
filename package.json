@@ -420,6 +420,12 @@
         "icon": "$(clock)"
       },
       {
+        "command": "dari.packageUpdates",
+        "title": "%command.packageUpdates.title%",
+        "category": "SSH",
+        "icon": "$(package)"
+      },
+      {
         "command": "dari.terminalToggleLog",
         "title": "%command.terminalToggleLog.title%",
         "category": "SSH",
@@ -950,8 +956,12 @@
           "group": "2_manage@5"
         },
         {
+          "command": "dari.packageUpdates",
+          "group": "2_manage@6"
+        },
+        {
           "command": "dari.editCrontab",
-          "group": "3_schedule@6"
+          "group": "3_schedule@7"
         }
       ]
     },
@@ -1790,7 +1800,8 @@
     "test:e2e": "npm run build && npm run test:compile && node out/test/e2e/runTest.js",
     "test:docker": "npm run test:compile && node out/test/docker/jumpDocker.js",
     "commitlint": "node scripts/check-commit-msg.mjs --all",
-    "hooks:install": "git config core.hooksPath .githooks && git config commit.template .gitmessage"
+    "hooks:install": "git config core.hooksPath .githooks && git config commit.template .gitmessage",
+    "test:updates": "npm run test:compile && node out/test/docker/packageUpdates.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",

@@ -63,6 +63,7 @@ DARI_DOCKER_ONLY=16,17,18,19,20,21,22 node out/test/docker/jumpDocker.js
 | 20 | (0.28.0) 프로세스: BusyBox (dari-target) 와 GNU (sshtool-systemd) 각각 → `/proc` 목록 (내 프로세스는 내 uid), 시작 시각이 다르면 kill 안 함(3), sleep SIGTERM → 0, `trap "" TERM` 루프 → 5 → SIGKILL → 0, root 의 sshd 는 `sudo -n` 실패(password)로 그대로 | 성공 | — |
 | 21 | (0.29.0) crontab: Debian cron (sshtool-systemd 에 cron 추가, 이미지 다시 빌드), root 아닌 ops → "no crontab" → `crontab -` 설치·그대로 읽힘 → 계산한 다음 실행 시각에 실제 cron 이 실행 (최대 1분), `0 25 * * *` 는 crontab 도 거부·기존 그대로 | 성공 | — |
 | 22 | (0.29.0) crontab, Alpine BusyBox 일반 계정 → "must be suid" (확장의 안내 문구 대상) | 성공 | — |
+| 23 | (0.30.0) 패키지 업데이트 (`npm run test:updates`, SSH 없이 `docker run -i … sh -s`): 오래된 릴리스를 root 로 목록만 새로 받은 뒤 일반 계정으로 스크립트 → Debian 12.0 apt 47개 (보안 9, 재부팅 필요 표시), Alpine 3.20.0 apk 10개, Rocky 9.0 dnf 125개 (보안 75), openSUSE Tumbleweed zypper 1개, Arch pacman 23개 | 성공 | — |
 
 ## VS Code에서 직접 해 보기
 

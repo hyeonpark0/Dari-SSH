@@ -531,6 +531,25 @@ export async function run (): Promise<void> {
             await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor')
         })
 
+        await step('package updates: report (security first, pending reboot), refresh through sudo -n, the list opens', async () => {
+            srv.events.length = 0
+            type Report = { manager: string, updates: { name: string, security: boolean, current: string }[], rebootRequired: boolean, listsAgeSeconds: number }
+            const report = await vscode.commands.executeCommand<Report>('dari.packageUpdates', { profileId: HOST_ID, action: 'report' })
+            assert.equal(report.manager, 'apt')
+            assert.deepEqual(report.updates.map(u => [u.name, u.security, u.current]), [['openssl', true, '3.0.11-1~deb12u2'], ['curl', false, '7.88.1-10+deb12u5']])
+            assert.equal(report.rebootRequired, true)
+            assert.equal(report.listsAgeSeconds, 2 * 86400)
+            // not root on the test server: apt-get update through passwordless sudo
+            const after = await vscode.commands.executeCommand<Report>('dari.packageUpdates', { profileId: HOST_ID, action: 'refresh' })
+            assert.ok(srv.events.includes('pkg:refresh:sudo'), srv.events.join(' | '))
+            assert.equal(after.updates.length, 2)
+            const shown = vscode.commands.executeCommand('dari.packageUpdates', { profileId: HOST_ID })
+            await waitFor('checked for the list', () => srv.events.filter(e => e === 'updates:check').length === 4)
+            await new Promise(r => setTimeout(r, 300))
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await shown
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

@@ -466,6 +466,9 @@ ${TEST_GID} 27
                         events.push(`docker:${action}:${id.slice(0, 4)}`)
                         stream.write(`${id}\n`)
                         finish(0)
+                    } else if (/apt-get update'?$/.test(info.command)) {
+                        events.push(`pkg:refresh:${info.command.includes('sudo -n') ? 'sudo' : 'plain'}`)
+                        finish(0)
                     } else if (info.command.includes('@@tz') && info.command.includes('crontab')) {
                         // reading a crontab: the server's UTC offset, then crontab -l and its exit code
                         events.push('crontab:read')
@@ -561,6 +564,19 @@ ${TEST_GID} 27
                             script += d.toString('utf8')
                         })
                         stream.on('end', () => {
+                            if (script.includes('@@dari-updates')) {
+                                // like apt on Debian: one security update, a pending reboot, lists from 2 days ago
+                                events.push('updates:check')
+                                stream.write([
+                                    '@@dari-updates 1', `@@uid ${TEST_UID}`, '@@now 1000000', '@@kernel 6.1.0-9-amd64',
+                                    '@@reboot', 'linux-image-6.1.0-99-amd64', '@@pm apt', `@@age ${1000000 - 2 * 86400}`, '@@list', 'Listing...',
+                                    'curl/stable 7.88.1-10+deb12u9 amd64 [upgradable from: 7.88.1-10+deb12u5]',
+                                    'openssl/stable-security 3.0.15-1~deb12u1 amd64 [upgradable from: 3.0.11-1~deb12u2]',
+                                    '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-procs')) {
                                 events.push('procs:list')
                                 // pid (name) state ppid … utime(14) … starttime(22) vsize rss(24)

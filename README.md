@@ -228,6 +228,14 @@ Right-click a host → **Server Tools** → **Edit Crontab…** → your account
 
 On BusyBox servers (Alpine) `crontab` only works for root; the error says so.
 
+## Package updates
+
+Right-click a host → **Server Tools** → **Package Updates…**: the packages with a newer version, current → new, security updates first (apt, dnf), whether a reboot is pending and how old the package lists are. Works with apt, dnf, yum, apk, zypper and pacman, and needs no root to look.
+
+- **Refresh the package lists** (top button): runs `apt-get update` / `apk update` / `zypper refresh` right away as root or with passwordless `sudo -n`, otherwise in a terminal where sudo can ask; dnf and yum refresh into your own cache.
+- **Upgrade everything** (top button) or one package (row button) always opens a terminal: the package manager shows what it will do and asks, and you see the output.
+- Other extensions or tasks: `executeCommand('dari.packageUpdates', { host: 'web', action: 'report' })` returns the report without showing anything.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

@@ -228,6 +228,14 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 
 BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고 안내합니다.
 
+## 패키지 업데이트
+
+호스트 우클릭 → **서버 도구** → **패키지 업데이트…**: 새 버전이 있는 패키지 (현재 → 새 버전), 보안 업데이트가 먼저 (apt, dnf), 재부팅이 필요한지, 패키지 목록이 얼마나 오래됐는지. apt, dnf, yum, apk, zypper, pacman 을 지원하고, 보는 데는 root 가 필요 없습니다.
+
+- **패키지 목록 새로 받기** (위쪽 버튼): `apt-get update` / `apk update` / `zypper refresh` 를 root 이거나 비밀번호 없는 `sudo -n` 이면 바로, 아니면 sudo 가 물을 수 있는 터미널에서 실행합니다. dnf·yum 은 내 계정의 캐시로 받습니다.
+- **모두 업그레이드** (위쪽 버튼) 나 패키지 하나 (줄 버튼) 는 항상 터미널에서: 패키지 관리자가 무엇을 할지 보여 주고 묻고, 출력도 그대로 보입니다.
+- 다른 확장·작업: `executeCommand('dari.packageUpdates', { host: 'web', action: 'report' })` 는 화면 없이 결과를 돌려줍니다.
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).
