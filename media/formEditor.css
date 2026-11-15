@@ -235,3 +235,26 @@ button.tab:hover:not(:disabled) {
     background: none;
     opacity: 1;
 }
+
+fieldset.choices {
+    border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+    padding: 8px 12px;
+    max-width: 520px;
+}
+
+fieldset.choices legend {
+    font-weight: 600;
+    padding: 0 4px;
+}
+
+label.choice {
+    display: block;
+    padding: 2px 0;
+}
+
+.hint-box {
+    padding: 6px 8px;
+    max-width: 520px;
+    background: var(--vscode-textBlockQuote-background, transparent);
+    border-left: 3px solid var(--vscode-textBlockQuote-border, var(--vscode-focusBorder));
+}

@@ -1,5 +1,5 @@
-// Host editor page (UI-20/21). Renders the layout sent by src/ui/hostEditor.ts; no logic of its own
-// beyond keeping the form state — validation and saving happen in the extension.
+// Form editor page (host editor UI-20/21, snippet editor). Renders the layout sent by the extension;
+// no logic of its own beyond keeping the form state — validation and saving happen in the extension.
 // @ts-check
 (function () {
     // eslint-disable-next-line no-undef
@@ -9,6 +9,7 @@
     /** @type {any} */ let form = null
     /** @type {any[]} */ let layout = []
     /** @type {Record<string, string>} */ let S = {}
+    /** @type {{type: string, label: string}[]} */ let actions = []
     let title = ''
     let dirty = false
     let activeTab = (vscode.getState() || {}).tab || 'general'
@@ -54,7 +55,32 @@
 
     function fieldId (key) { return 'f-' + key }
 
+    /** Values asked when a snippet runs: {{label}} / {{label:default}} */
+    function placeholderText (f) {
+        const seen = new Map()
+        for (const m of String(form[f.source] || '').matchAll(/\{\{([^{}:]+)(?::([^{}]*))?\}\}/g)) {
+            const label = m[1].trim()
+            if (!seen.has(label)) seen.set(label, m[2])
+        }
+        if (!seen.size) return f.empty
+        return [...seen].map(([label, def]) => def !== undefined ? label + ' (' + f.defaultLabel + ': ' + def + ')' : label).join(', ')
+    }
+
+    function updateHints () {
+        for (const tab of layout) {
+            for (const f of tab.fields) {
+                const el = f.kind === 'placeholders' && document.getElementById(fieldId(f.key))
+                if (el) el.textContent = placeholderText(f)
+            }
+        }
+    }
+
+    function visible (f) {
+        return !f.showIf || form[f.showIf.key] === f.showIf.equals
+    }
+
     function renderField (f) {
+        if (!visible(f)) return null
         const id = fieldId(f.key)
         const helpId = id + '-help'
         const errs = errorFor(f.key)
@@ -67,12 +93,32 @@
                 return h('div', { class: 'field checkbox' }, h('label', { for: id }, input, ' ', f.label),
                     f.help && h('div', { id: helpId, class: 'help' }, f.help), errs.length > 0 && h('div', { id: id + '-err', class: 'error-text' }, errs.join(' ')))
             case 'select':
-                input = h('select', { ...common, onchange: e => { form[f.key] = e.target.value; markDirty(); if (f.key === 'proxyType') render() } },
+                input = h('select', { ...common, onchange: e => { form[f.key] = e.target.value; markDirty(); render() } },
                     f.options.map(o => h('option', { value: o.value, selected: o.value === form[f.key] }, o.label)))
                 break
             case 'lines':
-                input = h('textarea', { ...common, rows: 3, placeholder: f.placeholder, value: form[f.key], oninput: e => { form[f.key] = e.target.value; markDirty() } })
+                input = h('textarea', { ...common, rows: f.rows || 3, placeholder: f.placeholder, value: form[f.key], oninput: e => { form[f.key] = e.target.value; markDirty(); updateHints() } })
                 break
+            case 'placeholders':
+                return h('div', { class: 'field' }, h('label', { for: id }, f.label),
+                    h('div', { id, class: 'hint-box', 'aria-live': 'polite' }, placeholderText(f)),
+                    f.help && h('div', { id: helpId, class: 'help' }, f.help))
+            case 'choices': {
+                const chosen = new Set(form[f.key] || [])
+                const toggle = (value, on) => {
+                    const next = new Set(form[f.key] || [])
+                    if (on) next.add(value); else next.delete(value)
+                    form[f.key] = [...next]
+                    markDirty()
+                }
+                return h('fieldset', { class: 'field choices' + (errs.length ? ' invalid' : '') },
+                    h('legend', {}, f.label),
+                    f.options.length ? f.options.map(o => h('label', { class: 'choice' },
+                        h('input', { type: 'checkbox', checked: chosen.has(o.value), onchange: e => toggle(o.value, e.target.checked) }),
+                        ' ', o.label, o.detail ? h('span', { class: 'help' }, '  ' + o.detail) : null)) : h('div', { class: 'help' }, f.empty || ''),
+                    f.help && h('div', { id: helpId, class: 'help' }, f.help),
+                    errs.length > 0 && h('div', { id: id + '-err', class: 'error-text', role: 'alert' }, errs.join(' ')))
+            }
             case 'forwards':
                 return renderForwards(f)
             case 'loginScripts':
@@ -177,12 +223,10 @@
                     h('span', { id: 'status', class: 'status', role: 'status' }),
                     h('button', { id: 'save', type: 'button', onclick: save }, S.save),
                     h('button', { class: 'secondary', type: 'button', onclick: () => vscode.postMessage({ type: 'revert' }) }, S.revert))),
-            h('div', { class: 'secondary-actions' },
-                h('button', { class: 'link', type: 'button', onclick: () => vscode.postMessage({ type: 'setPassword' }) }, S.setPassword),
-                h('button', { class: 'link', type: 'button', onclick: () => vscode.postMessage({ type: 'forgetPassword' }) }, S.forgetPassword),
-                h('button', { class: 'link', type: 'button', onclick: () => vscode.postMessage({ type: 'openJson' }) }, S.openJson)),
+            actions.length ? h('div', { class: 'secondary-actions' },
+                actions.map(a => h('button', { class: 'link', type: 'button', onclick: () => vscode.postMessage({ type: a.type, form }) }, a.label))) : null,
             general.length ? h('div', { class: 'error-box', role: 'alert' }, general.map(e => h('div', {}, e.message))) : null,
-            h('div', { role: 'tablist', class: 'tabs' }, tabs),
+            layout.length > 1 ? h('div', { role: 'tablist', class: 'tabs' }, tabs) : null,
             h('section', { id: 'panel-' + current.id, role: 'tabpanel', 'aria-labelledby': 'tab-' + current.id }, current.fields.map(renderField)),
         ].filter(Boolean))
         renderStatus()
@@ -202,6 +246,7 @@
                 const state = vscode.getState() || {}
                 layout = msg.layout
                 S = msg.strings
+                actions = msg.actions || []
                 title = msg.title
                 // Keep unsaved edits when the page is restored; a "revert" sends a fresh init
                 form = state.dirty && state.form && !msg.fresh ? state.form : msg.form
