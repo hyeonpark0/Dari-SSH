@@ -737,3 +737,11 @@
 **설계:** cron 해석·다음 실행은 `terminal/cron.ts` (단위 테스트): 목록·범위·간격·이름·7=일요일·`5/20`(cronie·BusyBox)·@단축, 일과 요일이 둘 다 정해지면 OR (cron 규칙), 시스템 crontab 은 사용자 칸. 다음 실행은 날 → 시 → 분 순으로 5년까지 (2월 29일), 서버 시간대는 `date +%z` (서머타임 변화는 따르지 않음). 편집은 `dari-crontab:` FileSystemProvider: 읽기 = `crontab -l` (없으면 틀), 저장 = `crontab -` (마지막 줄바꿈 보충 — Vixie 는 없으면 거부, 줄 검사 — BusyBox 는 99분도 설치). stat 이 서버의 crontab 을 다시 읽어 내용이 바뀌었으면 mtime 을 올려서, 저장 때 VS Code 의 FILE_MODIFIED_SINCE 확인이 그대로 동작. CodeLens·Hover·Problems 는 언어 `crontab` 에 붙여서 SFTP·로컬 crontab 파일에도 (SFTP 면 서버 시간대를 따로 물음). 작은 TextMate 문법 (명령 부분은 shell 문법 포함)
 
 **확인:** 단위 9개, E2E (가짜 crontab: 틀로 열기 → 저장·설치 → CodeLens UTC+09:00·Hover → 25시는 밑줄·저장 거부 → 서버에서 바뀐 뒤 저장은 "File Modified Since"), Docker 시나리오 21 (Debian cron: 없음 → 설치·그대로 읽힘 → 예상 다음 실행 시각에 실제 cron 이 실행, crontab 도 25시 거부) · 22 (Alpine 일반 계정 "must be suid")
+
+## 부록: 0.30.0 진행 현황 — 2026-11-16
+
+**추가 기능 (목록 밖):** 패키지 업데이트 확인 (서버 도구)
+
+**설계:** 스크립트·파싱·명령은 `ssh/packageUpdates.ts` (단위 테스트, 실제 출력으로). 패키지 관리자 찾기 → 로컬 목록만 읽음 (네트워크·root 없음): apt `apt list --upgradable` (suite 에 -security 면 보안, Release 파일 시각으로 목록 나이), dnf/yum `-C check-update` (긴 이름 줄바꿈, Obsoleting 앞까지, 설치 버전은 `rpm -qa`, 보안은 `updateinfo list --security`), apk `apk list -u` (이름-버전 나누기, 색인 없으면 "목록 없음"), zypper `list-updates` 표 (머리줄로 칸 찾기), pacman `checkupdates` 또는 `pacman -Qu`. 재부팅: Debian `reboot-required(.pkgs)`, RPM 은 가장 새 커널 ≠ 실행 중 커널, Arch 는 실행 중 커널의 모듈 폴더가 없으면 (커널 패키지가 있을 때만 — 컨테이너 오탐 방지). 새로 받기는 apt·apk·zypper 는 root/`sudo -n`/터미널, dnf·yum 은 내 캐시, pacman 은 부분 동기화를 피해서 없음. 업그레이드는 항상 터미널 (패키지 관리자가 확인을 받음), Arch 는 전체만
+
+**확인:** 단위 7개, E2E (가짜 apt: report 로 보안 먼저·재부팅·목록 나이, refresh 는 sudo -n, 목록 열기), Docker 시나리오 23 (`npm run test:updates`: Debian 12.0 apt 47개·보안 9, Alpine 3.20.0 apk 10개, Rocky 9.0 dnf 125개·보안 75, Tumbleweed zypper 1개, Arch pacman 23개 — 모두 일반 계정으로)

@@ -18,6 +18,7 @@
   "command.serverPorts.title": "서버의 열린 포트…",
   "command.diskUsage.title": "디스크 사용량…",
   "command.processes.title": "프로세스…",
+  "command.packageUpdates.title": "패키지 업데이트…",
   "command.editCrontab.title": "crontab 편집…",
   "command.download.title": "내 PC로 다운로드…",
   "command.downloadFromServer.title": "서버에서 다운로드",

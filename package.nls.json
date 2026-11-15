@@ -18,6 +18,7 @@
   "command.serverPorts.title": "Listening Ports…",
   "command.diskUsage.title": "Disk Usage…",
   "command.processes.title": "Processes…",
+  "command.packageUpdates.title": "Package Updates…",
   "command.editCrontab.title": "Edit Crontab…",
   "command.download.title": "Download to Local Machine…",
   "command.downloadFromServer.title": "Download from Server",
