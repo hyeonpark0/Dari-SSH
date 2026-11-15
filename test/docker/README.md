@@ -24,7 +24,12 @@ docker run -d --name dari-bastion-nofwd --network dari-net -p 127.0.0.1:2234:22 
 # 시나리오 10: SFTP 없는 서버
 docker run -d --name dari-nosftp --network dari-net -p 127.0.0.1:2235:22 -e AUTHORIZED_KEY="$PUB" dari-openssh:test
 sleep 2 && docker exec dari-nosftp sh -c "sed -i '/^Subsystem/d' /etc/ssh/sshd_config && pkill -HUP sshd"
+# 시나리오 15: 이 PC 의 Docker 소켓 연결, subroot 는 소켓 권한 없음, docker 만 비밀번호 없는 sudo
+# (sudoers.d 는 이름 순서로 읽고 나중 규칙이 이기므로 zz- 로 시작)
+MSYS_NO_PATHCONV=1 docker run -d --name dari-dockerhost -p 127.0.0.1:2236:22 -v /var/run/docker.sock:/var/run/docker.sock -e AUTHORIZED_KEY="$PUB" dari-openssh:test
+sleep 2 && docker exec dari-dockerhost sh -c "echo 'subroot ALL=(root) NOPASSWD: /usr/bin/docker' > /etc/sudoers.d/zz-docker && chmod 440 /etc/sudoers.d/zz-docker"
 cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpath -w $K/id_test)"
+# 일부만: DARI_DOCKER_ONLY=14,15 node out/test/docker/jumpDocker.js ...
 ```
 
 ## 시나리오와 결과 (2026-11-14, 0.2.2)
@@ -45,6 +50,7 @@ cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpat
 | 12 | (0.15.0) 키 로그인 설정: 비밀번호 로그인으로 `authorized_keys` 등록(두 번 해도 중복 없음, 700/600) → 새 키(암호 있음)만으로 로그인 | 성공 | — |
 | 13 | (0.20.0) 서버 상태: 실제 BusyBox `/proc`·`df` 를 `sh -s` 로 두 번 읽음, 백그라운드 바쁜 루프(`timeout 4 sh -c "while :; do :; done"`)가 CPU 1위로 약 100%, Docker 의 /etc/hosts 같은 바인드 마운트는 한 번만 | 성공 | — |
 | 14 | (0.23.0) 로그 따라가기: BusyBox `tail -F` 를 PTY 있는 exec 로, `-n 1` → 마지막 줄만, 추가한 줄 바로 도착, Ctrl+C·채널 닫기 뒤 서버에 tail 프로세스 0개 | 성공 | — |
+| 15 | (0.24.0) Docker 컨테이너: 실제 docker (이 PC 의 소켓), 계정에 소켓 권한이 없어 `docker` 실패(permission) → `sudo -n docker` 로 자동 전환, 목록에 실행 중인 데모 컨테이너, `docker logs -f` 를 PTY 있는 exec 로 따라가기 → Ctrl+C 뒤 서버에 docker logs 0개, 재시작 후 StartedAt 바뀜 | 성공 | — |
 
 ## VS Code에서 직접 해 보기
 
@@ -62,5 +68,5 @@ cd ../.. && npm run test:compile && node out/test/docker/jumpDocker.js "$(cygpat
 ## 정리
 
 ```bash
-docker rm -f dari-target dari-bastion dari-bastion-nofwd dari-nosftp && docker network rm dari-net
+docker rm -f dari-target dari-bastion dari-bastion-nofwd dari-nosftp dari-dockerhost dari-demo && docker network rm dari-net
 ```
