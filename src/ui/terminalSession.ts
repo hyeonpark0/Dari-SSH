@@ -3,6 +3,7 @@
  * - TERM-25: offer the saved login password when sudo asks for it (never typed without a click)
  * - TERM-26: SSH terminals die with the window; remember them and offer to reopen after a reload
  * - TERM-15: remember the last directory per host for hosts with rememberCwd
+ * - output goes to the session log and the activity / quiet notifications
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
@@ -14,6 +15,7 @@ import { promptMatchesUser } from '../terminal/sudoPrompt'
 import { CommandContext } from './common'
 import { offerPortForward } from './portForwardOffer'
 import { autoLogging, logOutput, startLog, stopLog } from './terminalLogging'
+import { notifyOutput } from './terminalNotify'
 
 const OPEN_TERMINALS_KEY = 'dari.openTerminals'
 const LAST_CWD_KEY = 'dari.lastCwd'
@@ -111,7 +113,10 @@ export function setupTerminalSessions (ctx: CommandContext, workspaceState: vsco
         },
         rememberedCwd: profile => globalState.get<Record<string, string>>(LAST_CWD_KEY, {})[profile.id],
         portDetected: (pty, port) => void offerPortForward(pty, port),
-        output: logOutput,
+        output: (pty, text) => {
+            logOutput(pty, text)
+            notifyOutput(pty, text)
+        },
     })
     disposables.push({ dispose: () => setTerminalHooks({}) })
 

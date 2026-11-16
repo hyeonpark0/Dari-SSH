@@ -124,7 +124,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -337,6 +337,71 @@ export async function run (): Promise<void> {
             await waitFor('typed after close', () => count('echo bcast-3') === 1)
             one.dispose()
             await vscode.workspace.getConfiguration('dari').update('snippets', undefined, vscode.ConfigurationTarget.Global)
+        })
+
+        await step('terminal notifications: 🔔 marks the tab, output while not watched notifies once (activity, then quiet), off again', async () => {
+            type NotifyState = { terminal: string, activity: boolean, quiet: boolean, notified: string[] }
+            const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+            const status = () => vscode.commands.executeCommand<NotifyState>('dari.terminalNotifyStatus', { terminal: 'E2E' })
+            const waitForState = async (what: string, check: (s: NotifyState) => boolean): Promise<NotifyState> => {
+                const started = Date.now()
+                for (;;) {
+                    const s = await status()
+                    if (check(s)) {
+                        return s
+                    }
+                    if (Date.now() - started > 10000) {
+                        throw new Error(`timed out waiting for ${what}: ${JSON.stringify(s)}`)
+                    }
+                    await sleep(50)
+                }
+            }
+            await vscode.workspace.getConfiguration('dari').update('terminal.notifyQuietSeconds', 1, vscode.ConfigurationTarget.Global)
+            srv.events.length = 0
+            const ssh = api!.openTerminal(HOST_ID)!
+            await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
+            await waitFor('initial cd', () => srv.events.some(e => e.includes(` cd -- '/home'`)))
+            await sleep(300) // the greeting and the echo of the cd are not part of this
+            ssh.show()
+            await waitFor('SSH terminal active', () => vscode.window.activeTerminal === ssh)
+
+            // From the tab menu / palette: the active terminal, toggled
+            const on = await vscode.commands.executeCommand<NotifyState>('dari.terminalNotifyActivity')
+            assert.deepEqual(on, { terminal: 'E2E', activity: true, quiet: false, notified: [] })
+            const both = await vscode.commands.executeCommand<NotifyState>('dari.terminalNotifyQuiet', { terminal: 'E2E', enabled: true })
+            assert.deepEqual([both.activity, both.quiet], [true, true])
+            await waitFor('bell before the tab name', () => ssh.name === '🔔 E2E')
+            assert.deepEqual(await vscode.commands.executeCommand('dari.terminalNotifyStatus'), [both], 'all terminals with notifications on')
+
+            // Another terminal in front: the SSH terminal is not watched any more
+            const writes = new vscode.EventEmitter<string>()
+            const other = vscode.window.createTerminal({ name: 'other', pty: { onDidWrite: writes.event, open: () => undefined, close: () => undefined } })
+            other.show()
+            await waitFor('other terminal active', () => vscode.window.activeTerminal === other)
+            await sleep(1300) // output right after leaving (focus-out redraws) is ignored for a second
+            assert.deepEqual((await status()).notified, [], 'nothing yet')
+            ssh.sendText('echo notify-1')
+            await waitForState('activity notification', s => s.notified.includes('activity'))
+            const quiet = await waitForState('quiet notification', s => s.notified.includes('quiet'))
+            assert.deepEqual(quiet.notified, ['activity', 'quiet'])
+            // One-shot: more output while still not looked at notifies nothing new
+            ssh.sendText('echo notify-2')
+            await waitFor('second echo', () => srv.events.join('').includes('echo notify-2'))
+            await sleep(1500)
+            assert.deepEqual((await status()).notified, ['activity', 'quiet'], 'once per arm')
+
+            // Off again: toggling activity keeps the bell while quiet is on, turning quiet off removes it
+            const activityOff = await vscode.commands.executeCommand<NotifyState>('dari.terminalNotifyActivity', { terminal: 'E2E' })
+            assert.deepEqual([activityOff.activity, activityOff.quiet], [false, true])
+            assert.equal(ssh.name, '🔔 E2E')
+            const off = await vscode.commands.executeCommand<NotifyState>('dari.terminalNotifyQuietOff', { terminal: 'E2E' })
+            assert.deepEqual(off, { terminal: 'E2E', activity: false, quiet: false, notified: [] })
+            await waitFor('bell removed', () => ssh.name === 'E2E')
+            assert.deepEqual(await vscode.commands.executeCommand('dari.terminalNotifyStatus'), [])
+            other.dispose()
+            ssh.dispose()
+            await vscode.commands.executeCommand('notifications.clearAll')
+            await vscode.workspace.getConfiguration('dari').update('terminal.notifyQuietSeconds', undefined, vscode.ConfigurationTarget.Global)
         })
 
         await step('terminal output is saved to a log file without color codes', async () => {
