@@ -307,6 +307,27 @@ export async function run (): Promise<void> {
             await settle()
             assert.equal(count('echo bcast-2'), 1, 'only the terminal typed in')
 
+            // The shortcut's command: all connected SSH terminals at once (no picker, no confirmation), again stops
+            assert.deepEqual(await vscode.commands.executeCommand<string[]>('dari.terminalBroadcastToggle'), ['E2E', 'E2E'])
+            await waitFor('marked again', () => one.name.startsWith('⇉ ') && two.name.startsWith('⇉ '))
+            two.sendText('echo bcast-toggle')
+            await waitFor('toggle: typed into both', () => count('echo bcast-toggle') === 2)
+            assert.deepEqual(await vscode.commands.executeCommand<string[]>('dari.terminalBroadcastToggle'), ['E2E', 'E2E'], 'second press stops')
+            await waitFor('unmarked', () => one.name === 'E2E' && two.name === 'E2E')
+            one.sendText('echo bcast-off')
+            await waitFor('typed after toggle off', () => count('echo bcast-off') === 1)
+            await settle()
+            assert.equal(count('echo bcast-off'), 1, 'stopped by the second press')
+            // The key reaches VS Code while a terminal has focus (not the shell) ...
+            const skip = vscode.workspace.getConfiguration('terminal.integrated').inspect<string[]>('commandsToSkipShell')
+            assert.ok(skip?.defaultValue?.includes('dari.terminalBroadcastToggle'), JSON.stringify(skip))
+            // ... and no built-in shortcut uses the same key
+            const defaults = (await vscode.workspace.openTextDocument(vscode.Uri.parse('vscode://defaultsettings/keybindings.json'))).getText()
+            const sameKey = [...defaults.matchAll(/\{[^{}]*"key":\s*"([^"]+)"[^{}]*"command":\s*"([^"]+)"[^{}]*\}/g)]
+                .filter(m => m[1] === (process.platform === 'darwin' ? 'shift+alt+cmd+b' : 'ctrl+shift+alt+b'))
+                .map(m => m[2])
+            assert.deepEqual(sameKey, ['dari.terminalBroadcastToggle'], `other commands on the same key: ${sameKey.join(', ')}`)
+
             // Closing a terminal leaves one: broadcasting stops by itself
             await vscode.commands.executeCommand('dari.terminalBroadcast', { terminals: ['E2E'], confirm: false })
             two.dispose()

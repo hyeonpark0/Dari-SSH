@@ -2,7 +2,7 @@
   "name": "dari-ssh",
   "displayName": "Dari SSH",
   "description": "%description%",
-  "version": "0.33.0",
+  "version": "0.33.1",
   "publisher": "idevel",
   "license": "MIT",
   "repository": {
@@ -306,6 +306,12 @@
         "icon": "$(debug-stop)"
       },
       {
+        "command": "dari.terminalBroadcastToggle",
+        "title": "%command.terminalBroadcastToggle.title%",
+        "category": "SSH",
+        "icon": "$(broadcast)"
+      },
+      {
         "command": "dari.searchText",
         "title": "%command.searchText.title%",
         "category": "SFTP",
@@ -572,6 +578,14 @@
         "title": "%command.manageLinks.title%",
         "category": "SSH",
         "icon": "$(link)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "dari.terminalBroadcastToggle",
+        "key": "ctrl+alt+shift+b",
+        "mac": "cmd+alt+shift+b",
+        "when": "terminalIsOpen"
       }
     ],
     "menus": {
@@ -1994,7 +2008,12 @@
           "highContrastLight": "#895503"
         }
       }
-    ]
+    ],
+    "configurationDefaults": {
+      "terminal.integrated.commandsToSkipShell": [
+        "dari.terminalBroadcastToggle"
+      ]
+    }
   },
   "scripts": {
     "build": "node esbuild.mjs",

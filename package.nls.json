@@ -178,5 +178,6 @@
   "command.firewall.title": "Firewall…",
   "command.manageHostKeys.title": "Manage Host Keys…",
   "command.forgetHostKey.title": "Forget Host Key",
-  "command.network.title": "Network…"
+  "command.network.title": "Network…",
+  "command.terminalBroadcastToggle.title": "Toggle Broadcast Input (All SSH Terminals)"
 }

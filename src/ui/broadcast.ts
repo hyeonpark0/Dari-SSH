@@ -2,6 +2,7 @@
  * "Broadcast Input…": type into several SSH terminals at once (Tabby multifocus). The group logic is
  * in src/terminal/broadcast.ts; this shows it — a status bar item (click to stop), a marker before
  * the tab names, a note in each terminal — and asks which terminals and for confirmation.
+ * "Toggle Broadcast Input" (Ctrl+Alt+Shift+B) skips both: all connected SSH terminals, at once.
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
@@ -204,6 +205,19 @@ export function setupBroadcast (reg: Register): vscode.Disposable[] {
             return action === 'stop' ? stop() : await start(args)
         }),
         reg('terminalBroadcastStop', t('Stop broadcasting'), () => stop()),
+        // The shortcut (Ctrl+Alt+Shift+B): no picker, no confirmation — all connected SSH terminals,
+        // and the same key stops. The status bar item and the ⇉ tab marker show it is on.
+        reg('terminalBroadcastToggle', t('Toggle broadcast input'), async () => {
+            if (inputBroadcast.active) {
+                return stop()
+            }
+            const open = connectedTerminals()
+            if (open.length < MIN_MEMBERS) {
+                void vscode.window.showInformationMessage(t('SSH: broadcast input needs at least two connected SSH terminals ({0} open).', open.length))
+                return undefined
+            }
+            return start({ terminals: 'all', confirm: false })
+        }),
     ]
 }
 
