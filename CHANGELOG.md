@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.1
+
+- **여러 터미널 동시 입력 단축키**: **Ctrl+Alt+Shift+B** (macOS: Cmd+Alt+Shift+B) 를 누르면 연결된 모든 SSH 터미널에서 바로 동시 입력이 켜지고 (고르기·확인 창 없이), 한 번 더 누르면 꺼짐
+  - 터미널에 포커스가 있어도 동작 (확장이 `terminal.integrated.commandsToSkipShell` 에 명령을 추가 — 이 설정을 직접 바꿔 두었다면 `dari.terminalBroadcastToggle` 을 넣어야 함)
+  - 바로 가기 키 설정에서 **SSH: 여러 터미널 동시 입력 켜기/끄기 (모든 SSH 터미널)** 로 다른 키로 바꿀 수 있음
+
 ## 0.33.0
 
 - **타이머 (systemd)**: 호스트 우클릭 → **서버 도구** → **타이머 (systemd)…** → 서버의 systemd 타이머와 일정 (`OnCalendar=`·`OnBootSec=`·`OnUnitActiveSec=` 등 유닛 파일에 쓴 그대로), 다음 실행·남은 시간, 마지막 실행, enabled 여부, 시작하는 서비스의 마지막 결과 (실패한 것 먼저, 그다음 다음 실행 순, 로드 안 된 disabled 타이머도)
