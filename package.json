@@ -2277,7 +2277,8 @@
     "test:hostdiff": "npm run test:compile && node out/test/docker/hostDiff.js",
     "test:fleet": "npm run test:compile && node out/test/docker/fleet.js",
     "test:webserver": "npm run test:compile && node out/test/docker/webServer.js",
-    "test:compose": "npm run test:compile && node out/test/docker/compose.js"
+    "test:compose": "npm run test:compile && node out/test/docker/compose.js",
+    "test:zmodem": "npm run test:compile && node out/test/docker/zmodem.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",
