@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.35.0
 
 - **Ansible 인벤토리 / CSV에서 호스트 가져오기**: 명령 팔레트·호스트 목록 **…**·그룹/"내 호스트" 우클릭 → **Ansible 인벤토리 / CSV에서 호스트 가져오기…** → 파일 고르기·클립보드·지금 편집기 → 들어갈 그룹별 미리 보기 (여러 개 선택, `user@host:port`·점프 호스트·키·"이미 있음") → 가져올 그룹 고르기 (인벤토리 그룹은 하위 그룹으로) → 한 번에 추가
   - Ansible INI (`[그룹]`·`:children`·`:vars`·`[all:vars]`, 호스트 범위 `web[01:03]`·`[a:c]`·간격, `host:port`, 줄 안 변수), Ansible YAML (`all:`/`children:`/`hosts:`/`vars:`, 안전한 스키마, `!vault` 는 알아보기만), CSV (머리글 줄, `,` `;` 탭, 따옴표, BOM, 흔한 열 이름)
