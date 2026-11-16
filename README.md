@@ -140,6 +140,20 @@ Right-click a host → **Add Port Forward…**, choose the type, port and target
 
 Hosts view → **…** → **Import from Tabby…** reads Tabby's `config.yaml` (found automatically, or pick the file) and adds its SSH profiles: groups, jump hosts, proxies, port forwards, login scripts, keys, algorithms and session options. Profiles already in your list are skipped. Passwords stay in Tabby — you are asked once on the first connection. If Tabby's config is encrypted (vault), turn that off in Tabby first.
 
+## Import from an Ansible inventory or CSV
+
+**Import Hosts from Ansible Inventory / CSV…** (command palette, Hosts view → **…**, or right-click a group or "My hosts") adds many hosts at once. Choose a file, paste from the clipboard, or use the active editor (its selection, or the whole document); the format is detected from the file name or the text:
+
+- **Ansible INI** — `[web]` groups, `[prod:children]`, `[prod:vars]`, `[all:vars]`, host ranges (`web[01:03].example.com`, `db-[a:c]`, `[1:9:2]`), `host:port`, inline variables.
+- **Ansible YAML** — `all:` / `children:` / `hosts:` / `vars:` (read with a safe schema; `!vault` values are recognised, never decrypted).
+- **CSV** — a header row with columns such as `name`, `host`, `port`, `user`, `group`, `identityFile`, `jumpHost`, `proxyCommand` (common aliases like `hostname`, `username`, `key`, `proxyJump` work too); `,` `;` or tab, quoted fields, a BOM.
+
+A preview lists the hosts by their target group (`user@host:port`, jump host, key, "already in the host list", how many values were left out); untick what you don't want, then choose the group to import into — the inventory groups become sub-groups (`[prod:children] web` → `<group>/prod/web`). Started from a group, the hosts go under that group directly.
+
+Mapped variables: `ansible_host`, `ansible_port`, `ansible_user`, `ansible_ssh_private_key_file`, and from `ansible_ssh_common_args` / `ansible_ssh_extra_args` the options Dari has (`-o ProxyJump=…` / `-J`, `-o ProxyCommand=…`, `-i`, `-p`, `-l`, `-A`). Precedence is Ansible's: `all:vars` < parent group < child group < host. Hosts with `ansible_connection` other than SSH (e.g. `local`) are left out. **Secrets are never stored** — `ansible_password`, `ansible_become_pass`, vault blobs and password columns are skipped, you are asked for the password on the first connection. A read-only summary lists what was skipped (by name, never values), Jinja templates that were not evaluated, other ssh options, and malformed lines with their line numbers.
+
+A host with the same address, port and user as one already in your list is skipped, or — after one question — updated (its key, jump host and proxy command; name and group stay). An inventory encrypted with `ansible-vault` must be decrypted first. Run it without prompts with `{ file | text, format, hosts, group, duplicates: "skip" | "update", show }`; it returns what was added, updated and skipped.
+
 ## Export to SSH config
 
 **Export Hosts to SSH Config…** (command palette, Hosts view → **…**, or right-click a host, group or "My hosts") writes your hosts as OpenSSH `Host` blocks, so plain `ssh web-1`, `scp` and VS Code Remote-SSH can use them too. Pick the hosts (from a host or group, those are taken directly), then where to:

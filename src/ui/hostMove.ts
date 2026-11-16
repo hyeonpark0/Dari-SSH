@@ -85,7 +85,7 @@ function hostsFrom (ctx: CommandContext, clicked: unknown, selected: unknown): s
     return nodes.filter(n => n.profile.source === 'settings').map(n => n.profile.id)
 }
 
-async function pickGroup (ctx: CommandContext, title: string, current?: string): Promise<string | undefined | null> {
+export async function pickGroup (ctx: CommandContext, title: string, current?: string): Promise<string | undefined | null> {
     const none = { label: `$(circle-slash) ${t('(no group)')}`, group: undefined as string | undefined }
     const create = { label: `$(add) ${t('New group…')}`, group: undefined as string | undefined, create: true }
     const existing = allGroups(ctx.store.userHosts()).filter(g => g !== current).map(g => ({ label: `$(folder) ${g}`, group: g as string | undefined }))

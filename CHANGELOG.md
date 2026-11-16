@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Ansible 인벤토리 / CSV에서 호스트 가져오기**: 명령 팔레트·호스트 목록 **…**·그룹/"내 호스트" 우클릭 → **Ansible 인벤토리 / CSV에서 호스트 가져오기…** → 파일 고르기·클립보드·지금 편집기 → 들어갈 그룹별 미리 보기 (여러 개 선택, `user@host:port`·점프 호스트·키·"이미 있음") → 가져올 그룹 고르기 (인벤토리 그룹은 하위 그룹으로) → 한 번에 추가
+  - Ansible INI (`[그룹]`·`:children`·`:vars`·`[all:vars]`, 호스트 범위 `web[01:03]`·`[a:c]`·간격, `host:port`, 줄 안 변수), Ansible YAML (`all:`/`children:`/`hosts:`/`vars:`, 안전한 스키마, `!vault` 는 알아보기만), CSV (머리글 줄, `,` `;` 탭, 따옴표, BOM, 흔한 열 이름)
+  - `ansible_host`·`ansible_port`·`ansible_user`·`ansible_ssh_private_key_file`, `ansible_ssh_common_args`/`extra_args` 의 ProxyJump (`-J`)·ProxyCommand·`-i`·`-p`·`-l`·`-A`. 우선순위는 Ansible 과 같이 `all:vars` < 상위 그룹 < 하위 그룹 < 호스트. `ansible_connection=local` 등 SSH 가 아닌 호스트는 뺌
+  - 비밀 값 (`ansible_password`·`ansible_become_pass`·vault·비밀번호 열) 은 저장하지 않음. 건너뛴 변수 (이름만)·Jinja 템플릿·다른 ssh 옵션·잘못된 줄 (줄 번호)·children 순환은 읽기 전용 요약 탭에
+  - 주소·포트·사용자가 같은 호스트는 건너뛰거나 한 번 물은 뒤 갱신 (키·점프 호스트·프록시 명령만, 이름·그룹은 그대로). ansible-vault 로 암호화된 파일은 안내
+  - `{ file | text, format, hosts, group, duplicates, show }` 로 창 없이 실행하고 추가·갱신·건너뛴 호스트를 돌려줌
+
 ## 0.34.0
 
 - **보고 있지 않은 터미널 알림** (Tabby 의 "활동 알림"·"프로세스 완료 알림"): SSH 터미널 탭 우클릭 (또는 명령 팔레트) → **새 출력 알림** / **출력이 멈추면 알림**

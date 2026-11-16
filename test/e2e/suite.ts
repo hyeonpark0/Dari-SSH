@@ -125,7 +125,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -1229,6 +1229,79 @@ other.example ssh-ed25519 ${current.toString('base64')}
             } finally {
                 await cfg.update('importSshConfig', false, vscode.ConfigurationTarget.Global)
                 await cfg.update('sshConfigPath', undefined, vscode.ConfigurationTarget.Global)
+            }
+        })
+
+        await step('import hosts from an Ansible INI inventory and a CSV into a group; re-import skips duplicates, update refreshes them', async () => {
+            type Result = {
+                format: string, added: { id: string, name: string, host: string, port: number, user?: string, group?: string }[],
+                updated: string[], skipped: { name: string, reason: string }[], problems: { line?: number, message: string }[], summary: string
+            }
+            const hosts = vscode.workspace.getConfiguration('dari').get<object[]>('hosts') ?? []
+            const ini = path.join(tmp, 'inventory.ini')
+            fs.writeFileSync(ini, [
+                '[web]',
+                'web[1:2].example.test ansible_user=deploy',
+                '[db]',
+                'db1 ansible_host=10.9.0.1 ansible_port=2222 ansible_password=e2e-secret-pw',
+                'local ansible_connection=local',
+                '[prod:children]',
+                'web',
+                'db',
+                '[prod:vars]',
+                'ansible_ssh_common_args=\'-o ProxyJump=bastion.example.test\'',
+                'novalue',
+                '',
+            ].join('\n'))
+            const csv = path.join(tmp, 'hosts.csv')
+            fs.writeFileSync(csv, '\uFEFFname;host;port;user;group;password\r\nCSV one;10.9.1.1;;admin;Lab;e2e-csv-pw\r\n"CSV; two";10.9.1.2;2200;;;\r\nweb1 again;web1.example.test;22;deploy;;\r\n')
+            try {
+                const first = await vscode.commands.executeCommand<Result>('dari.importInventory', { file: ini, group: 'Imported' })
+                assert.equal(first.format, 'ini')
+                assert.deepEqual(first.added.map(a => [a.name, a.host, a.port, a.user, a.group]), [
+                    ['web1.example.test', 'web1.example.test', 22, 'deploy', 'Imported/prod/web'],
+                    ['web2.example.test', 'web2.example.test', 22, 'deploy', 'Imported/prod/web'],
+                    ['db1', '10.9.0.1', 2222, undefined, 'Imported/prod/db'],
+                ])
+                assert.deepEqual(first.skipped.map(s => s.name), ['local'])
+                assert.deepEqual(first.problems.map(p => p.line), [11])
+                assert.match(first.summary, /ansible_password/)
+                for (const a of first.added) {
+                    await waitFor(`${a.name} in the host list`, () => !!api!.hostTreeItem(a.id))
+                }
+                const saved = vscode.workspace.getConfiguration('dari').get<Record<string, unknown>[]>('hosts') ?? []
+                const db1 = saved.find(h => h.id === first.added[2].id)!
+                assert.deepEqual([db1.jumpHost, db1.port, db1.password], ['bastion.example.test', 2222, undefined])
+                assert.ok(!JSON.stringify(saved).includes('e2e-secret-pw') && !first.summary.includes('e2e-secret-pw'))
+
+                const again = await vscode.commands.executeCommand<Result>('dari.importInventory', { file: ini, group: 'Imported' })
+                assert.deepEqual(again.added, [])
+                assert.deepEqual(again.skipped.map(s => [s.name, s.reason]), [
+                    ['web1.example.test', vscode.l10n.t('already in the host list')],
+                    ['web2.example.test', vscode.l10n.t('already in the host list')],
+                    ['db1', vscode.l10n.t('already in the host list')],
+                    ['local', vscode.l10n.t('ansible_connection={0} (not SSH)', 'local')],
+                ])
+
+                const fromCsv = await vscode.commands.executeCommand<Result>('dari.importInventory', { file: csv, group: 'Imported' })
+                assert.equal(fromCsv.format, 'csv')
+                assert.deepEqual(fromCsv.added.map(a => [a.name, a.host, a.port, a.user, a.group]), [
+                    ['CSV one', '10.9.1.1', 22, 'admin', 'Imported/Lab'],
+                    ['CSV; two', '10.9.1.2', 2200, undefined, 'Imported'],
+                ])
+                assert.deepEqual(fromCsv.skipped.map(s => s.name), ['web1 again'])
+                assert.ok(!JSON.stringify(vscode.workspace.getConfiguration('dari').get('hosts')).includes('e2e-csv-pw'))
+
+                // Update: the jump host changes in the inventory, the host keeps its name, group and id
+                fs.writeFileSync(ini, '[web]\nweb1.example.test ansible_user=deploy ansible_ssh_common_args="-J gw.example.test"\n')
+                const updated = await vscode.commands.executeCommand<Result>('dari.importInventory', { file: ini, duplicates: 'update' })
+                assert.deepEqual(updated.updated, [first.added[0].id])
+                await waitFor('updated jump host', () => api!.hostTreeItem(first.added[0].id) !== undefined
+                    && (vscode.workspace.getConfiguration('dari').get<Record<string, unknown>[]>('hosts') ?? []).find(h => h.id === first.added[0].id)?.jumpHost === 'gw.example.test')
+                const web1 = (vscode.workspace.getConfiguration('dari').get<Record<string, unknown>[]>('hosts') ?? []).find(h => h.id === first.added[0].id)!
+                assert.deepEqual([web1.name, web1.group], ['web1.example.test', 'Imported/prod/web'])
+            } finally {
+                await config.update('hosts', hosts, vscode.ConfigurationTarget.Global)
             }
         })
 
