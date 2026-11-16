@@ -282,6 +282,18 @@
         "icon": "$(folder-opened)"
       },
       {
+        "command": "dari.terminalBroadcast",
+        "title": "%command.terminalBroadcast.title%",
+        "category": "SSH",
+        "icon": "$(broadcast)"
+      },
+      {
+        "command": "dari.terminalBroadcastStop",
+        "title": "%command.terminalBroadcastStop.title%",
+        "category": "SSH",
+        "icon": "$(debug-stop)"
+      },
+      {
         "command": "dari.searchText",
         "title": "%command.searchText.title%",
         "category": "SFTP",
@@ -896,6 +908,16 @@
           "command": "dari.terminalStopLog",
           "when": "dari.isSshTerminal && dari.activeTerminalLogging",
           "group": "dari@5"
+        },
+        {
+          "command": "dari.terminalBroadcast",
+          "when": "dari.isSshTerminal && !dari.broadcasting",
+          "group": "dari@6"
+        },
+        {
+          "command": "dari.terminalBroadcastStop",
+          "when": "dari.isSshTerminal && dari.broadcasting",
+          "group": "dari@6"
         }
       ],
       "terminal/context": [
@@ -991,6 +1013,14 @@
         {
           "command": "dari.terminalLogStatus",
           "when": "false"
+        },
+        {
+          "command": "dari.terminalBroadcast",
+          "when": "!dari.broadcasting"
+        },
+        {
+          "command": "dari.terminalBroadcastStop",
+          "when": "dari.broadcasting"
         }
       ],
       "dari.serverTools": [

@@ -7,6 +7,8 @@ import { t } from '../core/l10n'
 import { describeProfile, HostProfile } from '../config/profile'
 import { fillPlaceholders, parseSnippets, placeholders, Snippet, snippetMatches, snippetsFor, snippetToSetting } from '../terminal/snippets'
 import { openSshTerminal, SshPseudoterminal, sshPtyFor } from '../terminal/sshPty'
+import { asTypedInput } from '../terminal/broadcast'
+import { snippetTargets } from './broadcast'
 import { CommandContext } from './common'
 import type { Register } from './commands'
 import { deleteSnippet, openSnippetEditor } from './snippetEditor'
@@ -72,7 +74,10 @@ async function pickSnippet (): Promise<Snippet | undefined> {
     return pick?.snippet
 }
 
-/** arg: a node of the Snippets view, `{ name }` (keybindings), or nothing (pick one) */
+/**
+ * arg: a node of the Snippets view, `{ name, broadcast? }` (keybindings), or nothing (pick one).
+ * `broadcast`: true/false runs it in all broadcasting terminals / only the chosen one; unset asks.
+ */
 async function runSnippet (ctx: CommandContext, arg: unknown): Promise<void> {
     const byName = typeof (arg as { name?: unknown })?.name === 'string' && !(arg instanceof SnippetNode) ? (arg as { name: string }).name : undefined
     const snippet = arg instanceof SnippetNode ? arg.snippet
@@ -101,8 +106,19 @@ async function runSnippet (ctx: CommandContext, arg: unknown): Promise<void> {
         return
     }
     terminal.show()
+    const text = fillPlaceholders(snippet.command, values)
+    const pty = sshPtyFor(terminal)
+    if (!pty) {
+        terminal.sendText(text, snippet.enter !== false)
+        return
+    }
+    const broadcast = (arg as { broadcast?: unknown } | undefined)?.broadcast
+    const targets = await snippetTargets(pty, snippet.name, typeof broadcast === 'boolean' ? broadcast : undefined)
+    // Like terminal.sendText, but as the extension's own input: broadcast input does not mirror it.
     // Typed input waits in the terminal until the shell is open
-    terminal.sendText(fillPlaceholders(snippet.command, values), snippet.enter !== false)
+    for (const p of targets ?? []) {
+        p.handleInput(asTypedInput(text, snippet.enter !== false), false)
+    }
 }
 
 export function registerSnippetCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {

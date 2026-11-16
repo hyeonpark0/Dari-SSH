@@ -16,6 +16,7 @@ import { OscScanner } from './osc'
 import { sessionEndAction } from './sessionEnd'
 import { SudoPrompt, SudoPromptDetector } from './sudoPrompt'
 import { DetectedPort, PortDetector } from './portDetect'
+import { inputBroadcast } from './broadcast'
 
 /**
  * Optional services the UI layer plugs in on activation (TERM-15/25/26). The pty itself only reports
@@ -73,6 +74,9 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     readonly ports = new PortDetector()
     /** Bumped on every input and output, so a stale offer can tell the terminal moved on */
     private activity = 0
+    /** Marker shown before the tab name (broadcast input) and the dynamic title it goes with */
+    private namePrefix = ''
+    private title?: string
 
     constructor (
         readonly profile: HostProfile,
@@ -219,7 +223,8 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             hooks.sudoPrompt?.(this, sudo, this.activity)
         }
         if (ev.title !== undefined && this.profile.dynamicTitle) {
-            this.nameEmitter.fire(ev.title || this.profile.name)
+            this.title = ev.title || this.profile.name
+            this.nameEmitter.fire(this.namePrefix + this.title)
         }
         if (this.loginScripts && !this.loginScripts.done) {
             for (const s of this.loginScripts.feed(text)) {
@@ -246,6 +251,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             }
             this.channel = undefined
             this.releaseConnection()
+            inputBroadcast.leave(this, 'disconnected')
             const userEnded = this.userEndedSession()
             this.recentInput = ''
             if (!userEnded) {
@@ -321,6 +327,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         }
         this.clearReconnectTimer()
         this.reconnectAttempts = 0
+        inputBroadcast.leave(this, 'disconnected')
         const old = this.channel
         this.channel = undefined
         this.abort?.abort()
@@ -331,13 +338,14 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         void this.start()
     }
 
-    handleInput (data: string): void {
+    /** `mirror` false: input the extension types itself (snippets), never sent to a broadcast group */
+    handleInput (data: string, mirror = true): void {
         switch (this.phase) {
             case 'open':
-                this.activity++
-                this.sudo.reset()
-                this.recentInput = (this.recentInput + data).slice(-32)
-                this.channel?.write(mapBackspace(data, this.profile.backspace))
+                this.typeIntoShell(data)
+                if (mirror) {
+                    inputBroadcast.input(this, data)
+                }
                 return
             case 'connecting':
                 if (data === '\x03') {
@@ -366,6 +374,31 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         }
     }
 
+    /** Input typed in another terminal of the broadcast group */
+    mirrorInput (data: string): void {
+        if (this.phase === 'open') {
+            this.typeIntoShell(data)
+        }
+    }
+
+    private typeIntoShell (data: string): void {
+        this.activity++
+        this.sudo.reset()
+        this.recentInput = (this.recentInput + data).slice(-32)
+        this.channel?.write(mapBackspace(data, this.profile.backspace))
+    }
+
+    /** Prints a note of the extension in this terminal (not sent to the shell) */
+    notice (text: string): void {
+        this.line(text)
+    }
+
+    /** Puts `prefix` before the tab name; `name` is the name shown now (used until the shell sets a title) */
+    setNamePrefix (prefix: string, name: string): void {
+        this.namePrefix = prefix
+        this.nameEmitter.fire(prefix + (this.title ?? name))
+    }
+
     setDimensions (dimensions: vscode.TerminalDimensions): void {
         this.dims = dimensions
         this.channel?.setWindow(dimensions.rows, dimensions.columns, 0, 0)
@@ -373,6 +406,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
 
     close (): void {
         this.phase = 'closed'
+        inputBroadcast.leave(this, 'closed')
         this.clearReconnectTimer()
         this.abort?.abort()
         const ch = this.channel
