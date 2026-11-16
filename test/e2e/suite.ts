@@ -956,6 +956,79 @@ other.example ssh-ed25519 ${current.toString('base64')}
             console.log(`    (${count} files: archive download ${Math.round(down.seconds * 1000)} ms vs SFTP ${sftpDown} ms; archive upload ${Math.round(up.seconds * 1000)} ms vs SFTP ${sftpUp} ms)`)
         })
 
+        await step('compare across hosts: file diff of two hosts, folder differences (size, content by hash, only on one side), all hosts report', async () => {
+            const commands = await vscode.commands.getCommands(true)
+            assert.ok(commands.includes('dari.compareWithHost') && commands.includes('dari.compareOnAllHosts'))
+            srv.events.length = 0
+            // E2E and "Behind bastion" are two hosts serving the same files: /hostdiff/a stands for web1, /hostdiff/b for web2
+            const put = (p: string, text: string, mtime: number): void => {
+                fs.mkdirSync(path.dirname(local(p)), { recursive: true })
+                fs.writeFileSync(local(p), text)
+                fs.utimesSync(local(p), mtime, mtime)
+            }
+            put('/hostdiff/a/nginx.conf', 'worker_processes 2;\n', 1700000000)
+            put('/hostdiff/b/nginx.conf', 'worker_processes 4;\n', 1700000100)
+            put('/hostdiff/a/bigger.conf', 'a\n', 1700000000)
+            put('/hostdiff/b/bigger.conf', 'a longer line\n', 1700000000)
+            put('/hostdiff/a/same.conf', 'same\n', 1700000000)
+            put('/hostdiff/b/same.conf', 'same\n', 1700000000)
+            put('/hostdiff/a/conf.d/touched.conf', 'touched\n', 1700000000)
+            put('/hostdiff/b/conf.d/touched.conf', 'touched\n', 1700000999)
+            put('/hostdiff/a/only-a.txt', 'a', 1700000000)
+            put('/hostdiff/b/conf.d/only-b.conf', 'b', 1700000000)
+            put('/hostdiff/a/.git/HEAD', 'ref: x', 1700000000)
+
+            type Folder = {
+                kind: string, changed: { path: string, reason: string }[], onlyA: { path: string }[], onlyB: { path: string }[], unknown: unknown[]
+                identical: number, identicalBySizeTime: number, hashed: number, tool: string, truncated: boolean, deep: boolean
+            }
+            const args = { hostA: HOST_ID, pathA: '/hostdiff/a', hostB: JUMP_TARGET_ID, pathB: '/hostdiff/b' }
+            const r = await vscode.commands.executeCommand<Folder>('dari.compareWithHost', { ...args, action: 'report' })
+            assert.equal(r.kind, 'folder')
+            assert.deepEqual(r.changed.map(e => `${e.path}:${e.reason}`), ['bigger.conf:size', 'nginx.conf:content'])
+            assert.deepEqual(r.onlyA.map(e => e.path), ['only-a.txt'], '.git is excluded')
+            assert.deepEqual(r.onlyB.map(e => e.path), ['conf.d/only-b.conf'])
+            assert.deepEqual([r.identical, r.identicalBySizeTime, r.hashed, r.tool, r.unknown.length, r.truncated, r.deep], [2, 1, 2, 'sha256sum', 0, false, false])
+            assert.deepEqual(srv.events.filter(e => e.startsWith('hostdiff:')).sort(),
+                ['hostdiff:hash:/hostdiff/a', 'hostdiff:hash:/hostdiff/b', 'hostdiff:list:/hostdiff/a', 'hostdiff:list:/hostdiff/b'])
+
+            // one file: hashes on both servers
+            type File = { kind: string, same: boolean, tool: string, a: { size: number }, b: { size: number } }
+            const f = await vscode.commands.executeCommand<File>('dari.compareWithHost', { ...args, pathA: '/hostdiff/a/same.conf', pathB: '/hostdiff/b/same.conf', action: 'report' })
+            assert.deepEqual([f.kind, f.same, f.tool, f.a.size], ['file', true, 'sha256sum', 5])
+            const g = await vscode.commands.executeCommand<File>('dari.compareWithHost', { ...args, pathA: '/hostdiff/a/nginx.conf', pathB: '/hostdiff/b/nginx.conf', action: 'report' })
+            assert.equal(g.same, false)
+
+            // the file diff opens with both sftp:// URIs
+            await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+            await vscode.commands.executeCommand('dari.compareWithHost', { ...args, pathA: '/hostdiff/a/nginx.conf', pathB: '/hostdiff/b/nginx.conf' })
+            await waitFor('diff editor', () => vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff)
+            const tab = vscode.window.tabGroups.activeTabGroup.activeTab!
+            const input = tab.input as vscode.TabInputTextDiff
+            assert.equal(input.original.toString(), `sftp://${HOST_ID}/hostdiff/a/nginx.conf`)
+            assert.equal(input.modified.toString(), `sftp://${JUMP_TARGET_ID}/hostdiff/b/nginx.conf`)
+            assert.equal(tab.label, 'nginx.conf (E2E) ↔ nginx.conf (Behind bastion)')
+            await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+
+            // the folder list opens; its first entry opens the report as text
+            const shown = await vscode.commands.executeCommand<Folder>('dari.compareWithHost', args)
+            assert.equal(shown.changed.length, 2)
+            await new Promise(res => setTimeout(res, 300))
+            await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem')
+            await waitFor('report opened', () => vscode.window.activeTextEditor?.document.uri.scheme === 'dari-output')
+            const text = vscode.window.activeTextEditor!.document.getText()
+            assert.ok(text.includes(`- nginx.conf  — ${vscode.l10n.t('content differs (same size)')}`), text)
+            assert.ok(text.includes(`## ${vscode.l10n.t('Only on {0}', 'Behind bastion')} (1)\n- conf.d/only-b.conf`), text)
+            await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+
+            // the same file on many hosts: grouped by hash
+            type Groups = { tool: string, groups: { hosts: string[] }[], missing: string[], problems: unknown[] }
+            const all = await vscode.commands.executeCommand<Groups>('dari.compareOnAllHosts', { host: HOST_ID, path: '/hostdiff/a/nginx.conf', hosts: [JUMP_TARGET_ID], action: 'report' })
+            assert.deepEqual([all.tool, all.groups.map(x => x.hosts), all.missing, all.problems], ['sha256sum', [['E2E', 'Behind bastion']], [], []])
+            const none = await vscode.commands.executeCommand<Groups>('dari.compareOnAllHosts', { host: HOST_ID, path: '/hostdiff/nope.conf', hosts: [JUMP_TARGET_ID], action: 'report' })
+            assert.deepEqual(none.missing, ['E2E', 'Behind bastion'])
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

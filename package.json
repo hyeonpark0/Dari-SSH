@@ -556,6 +556,18 @@
         "icon": "$(diff)"
       },
       {
+        "command": "dari.compareWithHost",
+        "title": "%command.compareWithHost.title%",
+        "category": "SSH",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "dari.compareOnAllHosts",
+        "title": "%command.compareOnAllHosts.title%",
+        "category": "SSH",
+        "icon": "$(server)"
+      },
+      {
         "command": "dari.manageLinks",
         "title": "%command.manageLinks.title%",
         "category": "SSH",
@@ -834,6 +846,16 @@
           "group": "dari@5"
         },
         {
+          "command": "dari.compareWithHost",
+          "when": "resourceScheme == sftp",
+          "group": "dari@6"
+        },
+        {
+          "command": "dari.compareOnAllHosts",
+          "when": "resourceScheme == sftp && !explorerResourceIsFolder",
+          "group": "dari@6"
+        },
+        {
           "command": "dari.copyRemotePath",
           "when": "resourceScheme == sftp",
           "group": "6_copypath@9"
@@ -893,6 +915,16 @@
         {
           "command": "dari.followFile",
           "when": "resourceScheme == sftp"
+        },
+        {
+          "command": "dari.compareWithHost",
+          "when": "resourceScheme == sftp",
+          "group": "dari-hostdiff@1"
+        },
+        {
+          "command": "dari.compareOnAllHosts",
+          "when": "resourceScheme == sftp",
+          "group": "dari-hostdiff@2"
         }
       ],
       "terminal/title/context": [
@@ -1733,6 +1765,26 @@
           "scope": "application",
           "markdownDescription": "%config.search.maxResults.description%"
         },
+        "dari.hostDiff.maxDepth": {
+          "type": "integer",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 50,
+          "scope": "application",
+          "markdownDescription": "%config.hostDiff.maxDepth.description%"
+        },
+        "dari.hostDiff.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".git",
+            "node_modules"
+          ],
+          "scope": "application",
+          "markdownDescription": "%config.hostDiff.exclude.description%"
+        },
         "dari.recentHostsCount": {
           "type": "integer",
           "default": 5,
@@ -1967,7 +2019,8 @@
     "test:network": "npm run test:compile && node out/test/docker/network.js",
     "test:timers": "npm run test:compile && node out/test/docker/timers.js",
     "test:accounts": "npm run test:compile && node out/test/docker/userAccounts.js",
-    "test:tar": "npm run test:compile && node out/test/docker/tarTransfer.js"
+    "test:tar": "npm run test:compile && node out/test/docker/tarTransfer.js",
+    "test:hostdiff": "npm run test:compile && node out/test/docker/hostDiff.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",

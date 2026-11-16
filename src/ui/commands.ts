@@ -43,6 +43,7 @@ import { registerTlsCertificateCommands } from './tlsCertificates'
 import { registerFirewallCommands } from './firewall'
 import { registerHostKeyCommands } from './hostKeys'
 import { registerNetworkCommands } from './network'
+import { registerHostDiffCommands } from './hostDiff'
 import { registerOutputDocuments } from './outputDocument'
 import { registerTerminalCommands } from './terminalCommands'
 import { setupBroadcast } from './broadcast'
@@ -326,6 +327,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerHostKeyCommands(ctx, reg),
         ...registerNetworkCommands(ctx, reg),
         ...registerUserAccountCommands(ctx, reg),
+        ...registerHostDiffCommands(ctx, reg),
         registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
         ...setupBroadcast(reg),

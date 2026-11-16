@@ -186,6 +186,16 @@ Folders with many small files (`node_modules`, logs, a source tree) are slow ove
 
 Scripts and other extensions: `executeCommand('dari.downloadArchive', sftpUri, undefined, { to: 'C:\\work', exclude: ['node_modules'] })` (or `saveAs: 'C:\\work\\x.tar.gz'`) and `executeCommand('dari.uploadArchive', localFolderUri, undefined, { host: 'web', remote: '/srv' })` run without dialogs and return a summary (files, bytes, time).
 
+## Compare across hosts
+
+Spot configuration drift between servers — e.g. `/etc/nginx/nginx.conf` on web1 vs web2.
+
+- **A file**: in the Explorer, right-click an `sftp://` file (or use the editor tab's context menu) → **Compare with Another Host…** → pick the other host → keep the same path or choose another → VS Code's diff editor opens, titled `nginx.conf (web1 ↔ web2)`. From the Command Palette: pick the first host, a file, then the second host.
+- **A folder**: the same command on an `sftp://` folder lists files only on one side, files that differ and how many are identical. Sizes and times are listed first (`find`, GNU or BusyBox); same size and same time counts as identical (like rsync), other files of the same size are compared by a content hash computed on each server (`sha256sum`, else `sha1sum`, `md5sum`, `cksum` — whichever both have). Nothing is downloaded. Picking a file opens its diff (the list stays open); **Open the report as text** shows everything. `.git` and `node_modules` are skipped and folders deeper than 10 levels are not entered (settings `dari.hostDiff.exclude`, `dari.hostDiff.maxDepth`); at most 20,000 files per side.
+- **Many hosts**: right-click a file → **Compare on All Hosts…** → the hosts of its group are picked (add or remove any) → a read-only report groups the hosts by identical content, most common version first, so an outlier stands out; hosts without the file or that could not be reached are listed apart.
+
+Files the account cannot read are shown as not compared — nothing uses `sudo`. Other extensions or tasks: `executeCommand('dari.compareWithHost', { hostA: 'web1', pathA: '/etc/nginx', hostB: 'web2', pathB: '/etc/nginx', action: 'report' })` returns the differences (for a file: both hashes) and `executeCommand('dari.compareOnAllHosts', { host: 'web1', path: '/etc/nginx/nginx.conf', hosts: ['web2', 'web3'], action: 'report' })` the grouping, without showing anything.
+
 ## Server status
 
 Right-click a host → **Server Tools** → **Server Status** (or `SSH: Server Status`): CPU, memory, swap, load average, uptime, disks and the busiest processes, refreshed every 3 seconds while the panel is visible (**Pause** stops it). One short command per refresh reads `/proc` and runs `df` — nothing is installed, and it works on BusyBox servers too. Servers without Linux `/proc` (macOS, BSD) show their disks only.
@@ -359,6 +369,7 @@ In the Explorer, right-click a remote folder → **Search Text on Server…** / 
 | Add Port Forward… / Start Forwards Only (No Terminal) | Port forwarding |
 | Disconnect / Disconnect All / Show Connected Hosts | You can also click the host name in the status bar |
 | Search Text on Server… / Search File Names on Server… (`SFTP:`) | `grep` / `find` on the server |
+| Compare with Another Host… / Compare on All Hosts… | Diff a file or folder between two hosts; hash one file on many hosts |
 | Server Status | CPU, memory, disks and top processes of a host |
 | Save Password / Delete Saved Password | OS keychain |
 | Copy Diagnostics | Versions, an anonymous settings summary and the recent log for bug reports (opened for review first) |
