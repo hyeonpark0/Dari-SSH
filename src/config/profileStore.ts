@@ -14,6 +14,7 @@ import { applyHostDefaults, expandPath, HostProfile, newHostId, normalizeProfile
 import { QuickConnectTarget } from './quickConnect'
 import { passwordKey, SecretStore } from './secrets'
 import { parseSshConfigHosts } from './sshConfigImport'
+import { stripManagedBlock } from './sshConfigExport'
 import { expandSshConfigIncludes, IncludeFs } from './sshConfigInclude'
 import { resolveJumpChain } from '../ssh/transport'
 
@@ -118,7 +119,8 @@ export class ProfileStore implements vscode.Disposable {
                 const text = await fsp.readFile(sshConfigFile, 'utf8')
                 const expanded = expandSshConfigIncludes(text, sshConfigFile, includeFs, os.homedir())
                 watched = expanded.files
-                this.configHosts = parseSshConfigHosts(expanded.text).filter(h => !seen.has(h.id))
+                // Hosts Dari exported itself (DATA-26) are already in the list
+                this.configHosts = parseSshConfigHosts(stripManagedBlock(expanded.text)).filter(h => !seen.has(h.id))
             } catch (e) {
                 const code = (e as NodeJS.ErrnoException).code
                 if (code !== 'ENOENT' && code !== 'ENOTDIR') {
