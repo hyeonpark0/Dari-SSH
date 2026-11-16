@@ -140,6 +140,20 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
 
 호스트 목록 → **…** → **Tabby에서 가져오기…** 는 Tabby 의 `config.yaml` (자동으로 찾거나 파일 선택)을 읽어 SSH 프로필을 추가합니다: 그룹, 점프 호스트, 프록시, 포트 포워딩, 로그인 스크립트, 키, 알고리즘, 세션 옵션. 이미 목록에 있는 프로필은 건너뜁니다. 비밀번호는 Tabby 에 남아 있으므로 처음 접속할 때 한 번 입력합니다. Tabby 설정이 암호화(vault)되어 있으면 Tabby 에서 먼저 끄세요.
 
+## Ansible 인벤토리 / CSV에서 가져오기
+
+**Ansible 인벤토리 / CSV에서 호스트 가져오기…** (명령 팔레트, 호스트 목록 → **…**, 또는 그룹·"내 호스트" 우클릭) 는 호스트 여러 개를 한 번에 추가합니다. 파일을 고르거나, 클립보드에서 붙여넣거나, 지금 편집기 (선택한 부분, 없으면 문서 전체) 를 씁니다. 형식은 파일 이름이나 내용으로 알아냅니다.
+
+- **Ansible INI** — `[web]` 그룹, `[prod:children]`, `[prod:vars]`, `[all:vars]`, 호스트 범위 (`web[01:03].example.com`, `db-[a:c]`, `[1:9:2]`), `host:port`, 줄 안의 변수.
+- **Ansible YAML** — `all:` / `children:` / `hosts:` / `vars:` (안전한 스키마로 읽음, `!vault` 값은 알아보기만 하고 풀지 않음).
+- **CSV** — 머리글 줄과 `name`, `host`, `port`, `user`, `group`, `identityFile`, `jumpHost`, `proxyCommand` 같은 열 (`hostname`, `username`, `key`, `proxyJump` 같은 흔한 이름도 됨). 구분자 `,` `;` 탭, 따옴표 칸, BOM.
+
+미리 보기에 들어갈 그룹별로 호스트가 나옵니다 (`user@host:port`, 점프 호스트, 키, "이미 호스트 목록에 있음", 뺀 값 개수). 원하지 않는 것은 선택을 끄고, 가져올 그룹을 고르면 인벤토리 그룹은 그 아래 하위 그룹이 됩니다 (`[prod:children] web` → `<그룹>/prod/web`). 그룹에서 시작하면 바로 그 그룹 아래로 갑니다.
+
+옮기는 변수: `ansible_host`, `ansible_port`, `ansible_user`, `ansible_ssh_private_key_file`, 그리고 `ansible_ssh_common_args` / `ansible_ssh_extra_args` 중 Dari 에 있는 옵션 (`-o ProxyJump=…` / `-J`, `-o ProxyCommand=…`, `-i`, `-p`, `-l`, `-A`). 우선순위는 Ansible 과 같습니다: `all:vars` < 상위 그룹 < 하위 그룹 < 호스트. `ansible_connection` 이 SSH 가 아닌 호스트 (예: `local`) 는 뺍니다. **비밀 값은 절대 저장하지 않습니다** — `ansible_password`, `ansible_become_pass`, vault 값, 비밀번호 열은 건너뛰고, 비밀번호는 처음 접속할 때 묻습니다. 읽기 전용 요약에 건너뛴 것 (이름만, 값은 쓰지 않음), 계산하지 않은 Jinja 템플릿, 그 밖의 ssh 옵션, 잘못된 줄 (줄 번호와 함께) 이 나옵니다.
+
+주소·포트·사용자가 같은 호스트가 이미 목록에 있으면 건너뛰거나, 한 번 물은 뒤 갱신합니다 (키·점프 호스트·프록시 명령; 이름과 그룹은 그대로). `ansible-vault` 로 암호화한 인벤토리는 먼저 복호화하세요. `{ file | text, format, hosts, group, duplicates: "skip" | "update", show }` 로 창 없이 실행하면 추가·갱신·건너뛴 호스트를 돌려줍니다.
+
 ## SSH config로 내보내기
 
 **호스트를 SSH config로 내보내기…** (명령 팔레트, 호스트 목록 → **…**, 또는 호스트·그룹·"내 호스트" 우클릭) 는 내 호스트를 OpenSSH `Host` 블록으로 써서, 일반 `ssh web-1`, `scp`, VS Code Remote-SSH 에서도 쓸 수 있게 합니다. 호스트를 고르고 (호스트·그룹에서 시작하면 그 호스트들로 바로), 보낼 곳을 고릅니다.

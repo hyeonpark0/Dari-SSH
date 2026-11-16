@@ -371,6 +371,12 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "dari.importInventory",
+        "title": "%command.importInventory.title%",
+        "category": "SSH",
+        "icon": "$(cloud-download)"
+      },
+      {
         "command": "dari.exportSshConfig",
         "title": "%command.exportSshConfig.title%",
         "category": "SSH",
@@ -690,6 +696,11 @@
           "group": "2_misc@0"
         },
         {
+          "command": "dari.importInventory",
+          "when": "view == dari.hosts",
+          "group": "2_misc@0"
+        },
+        {
           "command": "dari.exportSshConfig",
           "when": "view == dari.hosts",
           "group": "2_misc@0"
@@ -820,6 +831,11 @@
           "command": "dari.exportSshConfig",
           "when": "view == dari.hosts && viewItem =~ /^(host|group|section)\\.settings/",
           "group": "3_edit@9"
+        },
+        {
+          "command": "dari.importInventory",
+          "when": "view == dari.hosts && viewItem =~ /^(group|section)\\.settings/",
+          "group": "3_edit@10"
         },
         {
           "command": "dari.addForward",

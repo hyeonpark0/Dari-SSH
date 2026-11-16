@@ -20,6 +20,7 @@ import { registerSftpCommands } from './sftpCommands'
 import { registerSearchCommands } from './searchCommands'
 import { registerStatusCommands } from './statusBar'
 import { registerImportCommands } from './importTabby'
+import { registerInventoryImportCommands } from './importInventory'
 import { registerExportCommands } from './exportSshConfig'
 import { registerMoveCommands } from './hostMove'
 import { registerKeySetupCommands } from './keySetup'
@@ -308,6 +309,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerSearchCommands(ctx, reg),
         ...registerStatusCommands(ctx, reg),
         ...registerImportCommands(ctx, reg),
+        ...registerInventoryImportCommands(ctx, reg),
         ...registerExportCommands(ctx, reg),
         ...registerMoveCommands(ctx, reg),
         ...registerKeySetupCommands(ctx, reg),
