@@ -2189,6 +2189,7 @@
     "test:network": "npm run test:compile && node out/test/docker/network.js",
     "test:timers": "npm run test:compile && node out/test/docker/timers.js",
     "test:accounts": "npm run test:compile && node out/test/docker/userAccounts.js",
+    "test:authkeys": "npm run test:compile && node out/test/docker/authorizedKeys.js",
     "test:tar": "npm run test:compile && node out/test/docker/tarTransfer.js",
     "test:hostdiff": "npm run test:compile && node out/test/docker/hostDiff.js",
     "test:fleet": "npm run test:compile && node out/test/docker/fleet.js"
