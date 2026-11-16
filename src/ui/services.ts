@@ -109,12 +109,62 @@ function available (s: Service, action: Action): boolean {
 }
 
 /** Types `sudo systemctl …` into a new SSH terminal: sudo asks for the password there */
-function runInTerminal (ctx: CommandContext, profile: HostProfile, action: ServiceAction, unit: string): void {
+function runInTerminal (ctx: CommandContext, profile: HostProfile, command: string): void {
     const options = sshTerminalOptions(profile, ctx.manager, ctx.logger)
     const terminal = vscode.window.createTerminal({ ...options, iconPath: new vscode.ThemeIcon('server-process') })
     terminal.show()
     // Queued until the shell is open; the leading space keeps it out of the shell history
-    terminal.sendText(` ${terminalActionCommand(action, unit)}`, true)
+    terminal.sendText(` ${command}`, true)
+}
+
+export type SystemctlChange =
+    | { ok: true }
+    /** sudo wants a password: a terminal was offered */
+    | { ok: false, problem: 'password' }
+    /** Not root, and sudo may not run systemctl for this account */
+    | { ok: false, problem: 'denied' }
+    /** systemctl itself failed (the unit did not start…): its message */
+    | { ok: false, problem: 'failed', message: string }
+
+/**
+ * A change through systemctl (services, timers): as root directly, otherwise through `sudo -n`;
+ * when sudo wants a password, offers to type `terminal` into an SSH terminal where sudo can ask
+ * (without waiting for the answer).
+ */
+export async function systemctlChange (ctx: CommandContext, profile: HostProfile, uid: number, opts: {
+    /** The command for plain or sudo -n systemctl */
+    command: (systemctl: SystemctlCommand) => string
+    /** `sudo systemctl …` for the terminal */
+    terminal: string
+    /** "systemctl stop nginx", for the question */
+    display: string
+    /** Progress notification title */
+    progress: string
+}): Promise<SystemctlChange> {
+    const systemctl: SystemctlCommand = uid === 0 ? 'systemctl' : 'sudo -n systemctl'
+    const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: opts.progress }, () =>
+        withConnection(ctx, profile, conn => conn.exec(sh(opts.command(systemctl)))))
+    if (r.code === 0) {
+        return { ok: true }
+    }
+    const stderr = r.stderr.trim()
+    if (systemctl !== 'systemctl' && !isAccessDenied(stderr)) {
+        const problem = classifySudoError(r.code, stderr)
+        if (problem === 'password') {
+            const inTerminal = t('Run in Terminal')
+            void vscode.window.showWarningMessage(
+                t('{0}: sudo needs a password for "{1}". Run it in a terminal, where sudo can ask?', profile.name, opts.display), inTerminal).then(pick => {
+                if (pick === inTerminal) {
+                    runInTerminal(ctx, profile, opts.terminal)
+                }
+            })
+            return { ok: false, problem: 'password' }
+        }
+        if (problem === 'denied' || problem === 'missing') {
+            return { ok: false, problem: 'denied' }
+        }
+    }
+    return { ok: false, problem: 'failed', message: stderr || t('exit code {0}', String(r.code)) }
 }
 
 async function confirmChange (profile: HostProfile, s: Service, action: ServiceAction): Promise<boolean> {
@@ -135,14 +185,17 @@ async function confirmChange (profile: HostProfile, s: Service, action: ServiceA
 
 async function change (ctx: CommandContext, profile: HostProfile, uid: number, s: Service, action: ServiceAction): Promise<void> {
     const name = shortName(s.unit)
-    const systemctl: SystemctlCommand = uid === 0 ? 'systemctl' : 'sudo -n systemctl'
     const title = {
         start: t('Starting {0}…', name), stop: t('Stopping {0}…', name), restart: t('Restarting {0}…', name),
         reload: t('Reloading {0}…', name), enable: t('Enabling {0}…', name), disable: t('Disabling {0}…', name),
     }[action]
-    const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, () =>
-        withConnection(ctx, profile, conn => conn.exec(sh(actionCommand(systemctl, action, s.unit)))))
-    if (r.code === 0) {
+    const r = await systemctlChange(ctx, profile, uid, {
+        command: systemctl => actionCommand(systemctl, action, s.unit),
+        terminal: terminalActionCommand(action, s.unit),
+        display: `systemctl ${action} ${name}`,
+        progress: title,
+    })
+    if (r.ok) {
         const done = {
             start: t('{0} started', name), stop: t('{0} stopped', name), restart: t('{0} restarted', name),
             reload: t('{0} reloaded', name), enable: t('{0} enabled', name), disable: t('{0} disabled', name),
@@ -150,26 +203,16 @@ async function change (ctx: CommandContext, profile: HostProfile, uid: number, s
         void vscode.window.setStatusBarMessage(`$(check) ${done}`, 5000)
         return
     }
-    const stderr = r.stderr.trim()
-    if (systemctl !== 'systemctl' && !isAccessDenied(stderr)) {
-        const problem = classifySudoError(r.code, stderr)
-        if (problem === 'password') {
-            const inTerminal = t('Run in Terminal')
-            const pick = await vscode.window.showWarningMessage(
-                t('{0}: sudo needs a password for "{1}". Run it in a terminal, where sudo can ask?', profile.name, `systemctl ${action} ${name}`), inTerminal)
-            if (pick === inTerminal) {
-                runInTerminal(ctx, profile, action, s.unit)
-            }
-            return
-        }
-        if (problem === 'denied' || problem === 'missing') {
-            throw new Error(t('{0}: changing services needs root, and this account may not use sudo for systemctl', profile.name))
-        }
+    if (r.problem === 'password') {
+        return
+    }
+    if (r.problem === 'denied') {
+        throw new Error(t('{0}: changing services needs root, and this account may not use sudo for systemctl', profile.name))
     }
     // systemctl itself failed (the service did not start…): offer what tells why
     const journal = t('Follow the journal')
     const status = t('Status')
-    const pick = await vscode.window.showErrorMessage(t('{0}: {1}', name, stderr || t('exit code {0}', String(r.code))), journal, status)
+    const pick = await vscode.window.showErrorMessage(t('{0}: {1}', name, r.message), journal, status)
     if (pick === journal) {
         await runAction(ctx, profile, uid, s, 'journal', false)
     } else if (pick === status) {

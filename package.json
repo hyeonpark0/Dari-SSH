@@ -420,6 +420,12 @@
         "icon": "$(clock)"
       },
       {
+        "command": "dari.timers",
+        "title": "%command.timers.title%",
+        "category": "SSH",
+        "icon": "$(watch)"
+      },
+      {
         "command": "dari.packageUpdates",
         "title": "%command.packageUpdates.title%",
         "category": "SSH",
@@ -1033,6 +1039,10 @@
         {
           "command": "dari.editCrontab",
           "group": "3_schedule@7"
+        },
+        {
+          "command": "dari.timers",
+          "group": "3_schedule@8"
         }
       ]
     },
@@ -1892,7 +1902,8 @@
     "test:errors": "npm run test:compile && node out/test/docker/recentErrors.js",
     "test:certs": "npm run test:compile && node out/test/docker/tlsCertificates.js",
     "test:firewall": "npm run test:compile && node out/test/docker/firewall.js",
-    "test:network": "npm run test:compile && node out/test/docker/network.js"
+    "test:network": "npm run test:compile && node out/test/docker/network.js",
+    "test:timers": "npm run test:compile && node out/test/docker/timers.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",

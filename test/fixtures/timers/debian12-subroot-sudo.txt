@@ -1,0 +1,11 @@
+@@dari-timers 1
+@@uid 1000
+@@list
+sudo: a password is required
+@@list-exit 1
+@@files
+
+@@show
+
+@@services
+@@end

@@ -1,0 +1,220 @@
+@@dari-timers 1
+@@uid 1001
+@@list
+NEXT                        LEFT         LAST                        PASSED       UNIT                         ACTIVATES
+Mon 2026-11-16 01:29:00 UTC 677ms left   Mon 2026-11-16 01:28:20 UTC 38s ago      dari-backup.timer            dari-backup.service
+Mon 2026-11-16 01:35:04 UTC 6min left    Mon 2026-11-16 01:25:04 UTC 3min 54s ago dari-broken.timer            dari-broken.service
+Mon 2026-11-16 01:39:04 UTC 10min left   -                           -            systemd-tmpfiles-clean.timer systemd-tmpfiles-clean.service
+Mon 2026-11-16 02:00:00 UTC 31min left   -                           -            dari-slow.timer              dari-slow.service
+Mon 2026-11-16 06:33:26 UTC 5h 4min left -                           -            apt-daily-upgrade.timer      apt-daily-upgrade.service
+Mon 2026-11-16 09:51:45 UTC 8h left      -                           -            apt-daily.timer              apt-daily.service
+Tue 2026-11-17 00:00:00 UTC 22h left     -                           -            dpkg-db-backup.timer         dpkg-db-backup.service
+Sun 2026-11-22 03:10:36 UTC 6 days left  -                           -            e2scrub_all.timer            e2scrub_all.service
+-                           -            -                           -            fstrim.timer                 fstrim.service
+
+9 timers listed.
+@@list-exit 0
+@@files
+apt-daily-upgrade.timer      enabled  enabled
+apt-daily.timer              enabled  enabled
+dari-backup.timer            enabled  enabled
+dari-broken.timer            enabled  enabled
+dari-slow.timer              static   -
+dari-spare.timer             disabled enabled
+dpkg-db-backup.timer         enabled  enabled
+e2scrub_all.timer            enabled  enabled
+fstrim.timer                 enabled  enabled
+systemd-tmpfiles-clean.timer static   -
+@@show
+Unit=apt-daily-upgrade.service
+TimersCalendar={ OnCalendar=*-*-* 06:00:00 ; next_elapse=Mon 2026-11-16 06:00:00 UTC }
+Persistent=yes
+Id=apt-daily-upgrade.timer
+Description=Daily apt upgrade and clean activities
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+UnitFileState=enabled
+
+Unit=apt-daily.service
+TimersCalendar={ OnCalendar=*-*-* 06,18:00:00 ; next_elapse=Mon 2026-11-16 06:00:00 UTC }
+Persistent=yes
+Id=apt-daily.timer
+Description=Daily apt download activities
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+UnitFileState=enabled
+
+Unit=dari-backup.service
+TimersCalendar={ OnCalendar=*-*-* *:*:00 ; next_elapse=Mon 2026-11-16 01:29:00 UTC }
+Persistent=yes
+Id=dari-backup.timer
+Description=Dari test backup every minute
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+UnitFileState=enabled
+
+Unit=dari-broken.service
+TimersMonotonic={ OnUnitActiveUSec=10min ; next_elapse=15min 32.560508s }
+TimersMonotonic={ OnBootUSec=1min ; next_elapse=5min 32.435801s }
+Persistent=no
+Id=dari-broken.timer
+Description=Dari failing job timer
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+UnitFileState=enabled
+
+Unit=dari-slow.service
+TimersCalendar={ OnCalendar=*-*-* *:00:00 ; next_elapse=Mon 2026-11-16 02:00:00 UTC }
+Persistent=no
+Id=dari-slow.timer
+Description=dari-slow.timer
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+UnitFileState=static
+
+Unit=dari-spare.service
+TimersCalendar={ OnCalendar=Mon *-*-* 00:00:00 ; next_elapse=(null) }
+Persistent=no
+Id=dari-spare.timer
+Description=Dari spare timer (disabled)
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+UnitFileState=disabled
+
+Unit=dpkg-db-backup.service
+TimersCalendar={ OnCalendar=*-*-* 00:00:00 ; next_elapse=Tue 2026-11-17 00:00:00 UTC }
+Persistent=no
+Id=dpkg-db-backup.timer
+Description=Daily dpkg database backup timer
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+UnitFileState=enabled
+
+Unit=e2scrub_all.service
+TimersCalendar={ OnCalendar=Sun *-*-* 03:10:00 ; next_elapse=Sun 2026-11-22 03:10:00 UTC }
+Persistent=yes
+Id=e2scrub_all.timer
+Description=Periodic ext4 Online Metadata Check for All Filesystems
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+UnitFileState=enabled
+
+Unit=fstrim.service
+TimersCalendar={ OnCalendar=Mon *-*-* 00:00:00 ; next_elapse=(null) }
+Persistent=yes
+Id=fstrim.timer
+Description=Discard unused blocks once a week
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+UnitFileState=enabled
+
+Unit=systemd-tmpfiles-clean.service
+TimersMonotonic={ OnUnitActiveUSec=1d ; next_elapse=0 }
+TimersMonotonic={ OnBootUSec=15min ; next_elapse=19min 32.435801s }
+Persistent=no
+Id=systemd-tmpfiles-clean.timer
+Description=Daily Cleanup of Temporary Directories
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+UnitFileState=static
+@@services
+Result=success
+ExecMainStartTimestamp=
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=apt-daily-upgrade.service
+Description=Daily apt upgrade and clean activities
+ActiveState=inactive
+SubState=dead
+
+Result=success
+ExecMainStartTimestamp=
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=apt-daily.service
+Description=Daily apt download activities
+ActiveState=inactive
+SubState=dead
+
+Result=success
+ExecMainStartTimestamp=Mon 2026-11-16 01:28:20 UTC
+ExecMainExitTimestamp=Mon 2026-11-16 01:28:20 UTC
+ExecMainStatus=0
+Id=dari-backup.service
+Description=Dari test backup
+ActiveState=inactive
+SubState=dead
+
+Result=exit-code
+ExecMainStartTimestamp=Mon 2026-11-16 01:25:04 UTC
+ExecMainExitTimestamp=Mon 2026-11-16 01:25:04 UTC
+ExecMainStatus=3
+Id=dari-broken.service
+Description=Dari test job that fails
+ActiveState=failed
+SubState=failed
+
+Result=success
+ExecMainStartTimestamp=Mon 2026-11-16 01:28:56 UTC
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=dari-slow.service
+Description=dari-slow.service
+ActiveState=activating
+SubState=start
+
+Result=success
+ExecMainStartTimestamp=
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=dari-spare.service
+Description=Dari spare job
+ActiveState=inactive
+SubState=dead
+
+Result=success
+ExecMainStartTimestamp=
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=dpkg-db-backup.service
+Description=Daily dpkg database backup service
+ActiveState=inactive
+SubState=dead
+
+Result=success
+ExecMainStartTimestamp=
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=e2scrub_all.service
+Description=Online ext4 Metadata Check for All Filesystems
+ActiveState=inactive
+SubState=dead
+
+Result=success
+ExecMainStartTimestamp=
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=fstrim.service
+Description=Discard unused blocks on filesystems from /etc/fstab
+ActiveState=inactive
+SubState=dead
+
+Result=success
+ExecMainStartTimestamp=
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=systemd-tmpfiles-clean.service
+Description=Cleanup of Temporary Directories
+ActiveState=inactive
+SubState=dead
+@@end
