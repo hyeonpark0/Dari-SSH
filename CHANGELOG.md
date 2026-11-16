@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.33.0
 
 - **타이머 (systemd)**: 호스트 우클릭 → **서버 도구** → **타이머 (systemd)…** → 서버의 systemd 타이머와 일정 (`OnCalendar=`·`OnBootSec=`·`OnUnitActiveSec=` 등 유닛 파일에 쓴 그대로), 다음 실행·남은 시간, 마지막 실행, enabled 여부, 시작하는 서비스의 마지막 결과 (실패한 것 먼저, 그다음 다음 실행 순, 로드 안 된 disabled 타이머도)
   - 서버의 `systemctl list-timers` 를 헤더 위치로 잘라 읽고 (`-o json` 없는 오래된 systemd 도, 서버에 설치하는 것 없음) `systemctl show` 로 일정·상태·서비스 결과
@@ -32,6 +32,7 @@
   - 폴더에서는 한쪽에만 있는 파일·다른 파일 (크기, 같은 크기면 서버에서 구한 해시 `sha256sum`·`sha1sum`·`md5sum`·`cksum` 중 두 서버에 있는 것, GNU·BusyBox)·같은 파일 수. 크기와 시각이 같으면 해시 없이 같음 (rsync 처럼). 내려받기 없음, 서버에 설치 없음. 파일을 고르면 비교 화면, 보고서를 텍스트로. 설정 `dari.hostDiff.exclude` (기본 `.git`·`node_modules`), `dari.hostDiff.maxDepth` (기본 10), 한쪽 최대 20,000개
   - **모든 호스트에서 비교…**: 한 파일을 그룹의 호스트 (고쳐 고를 수 있음) 에서 해시 → 내용이 같은 호스트끼리 묶은 읽기 전용 보고서 (가장 많은 버전 먼저, 혼자 다른 서버 표시, 파일 없음·접속 실패 따로)
   - `{ hostA, pathA, hostB, pathB, action: "report" }`, `{ host, path, hosts, action: "report" }` 로 화면 없이 결과 받기
+- 수정: tar 폴더 전송이 중간에 멈추면 (서버 디스크 가득 참, 취소) 읽던 파일이 열린 채 남던 문제
 
 ## 0.32.0
 
