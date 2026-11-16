@@ -312,6 +312,18 @@ Right-click a host → **Server Tools** → **Network…**: the server's network
 
 Selecting an address, gateway or DNS server copies it; **Open as text** at the top shows the whole report. Other extensions or tasks: `executeCommand('dari.network', { host: 'web', action: 'report' })` returns the parsed report, `{ host: 'web', action: 'reach', target: 'db.internal:5432' }` the reachability result, without showing anything.
 
+## User accounts
+
+Right-click a host → **Server Tools** → **User Accounts…**: who has an account on the server, read-only. The top line sums it up ("5 people, 2 can use sudo, 30 system accounts hidden").
+
+- **Accounts** from `getent passwd` (so LDAP / SSSD accounts show up too, marked *directory*; at most 5000), else `/etc/passwd`: name, uid, shell, full name. **People** are root and accounts with a login shell and a uid from `UID_MIN` (`/etc/login.defs`, else 1000); system accounts with a login shell (e.g. `postgres` with bash) are listed after them, the others (nologin / false) are behind the eye button. The account of this connection is marked *you*.
+- **Groups** (primary first) from `getent group`. **sudo**: who may use it and how (all commands or some, with or without a password), from the rules in `/etc/sudoers` and `/etc/sudoers.d` (group rules, `User_Alias`, files sudo skips); when they are not readable, members of `sudo`, `wheel` or `admin` are shown as *rules not readable*, and your own rights come from `sudo -n -l`.
+- **Last login** from `lastlog2` or `lastlog` (removed in newer util-linux), else the wtmp file (`last`). **Password / account state** from `/etc/shadow`, reduced on the server to a state (no hash leaves it): password locked, no password (SSH keys only), empty password, must be changed, expired, account expired (no login at all). **SSH keys**: the number of entries in each account's `~/.ssh/authorized_keys`, with fingerprints (`ssh-keygen -lf`) in the details. Only the default key file is looked at (`AuthorizedKeysFile` is not read).
+- `/etc/shadow`, the sudoers files and other people's keys need root: they are read with passwordless `sudo -n` when the account may (it never asks for a password), otherwise they show as unknown / not readable.
+- Pick an account to open its details in a read-only tab, with the commands that would change it. **Copy** (row button) copies the name; **Change (in a terminal)…** (row button) and **New account** (top) type a command such as `sudo usermod -L alice`, `sudo usermod -aG sudo alice` (BusyBox: `sudo passwd -l`, `sudo addgroup alice wheel`) or `sudo useradd -m bob && sudo passwd bob` into an SSH terminal after you confirm — it is **not run**: you check it and press Enter. The extension itself changes nothing. **Open as text** (top) shows all accounts as a table.
+
+Other extensions or tasks: `executeCommand('dari.userAccounts', { host: 'web', action: 'report' })` returns the parsed accounts without showing anything.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

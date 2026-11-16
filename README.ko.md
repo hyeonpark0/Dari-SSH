@@ -312,6 +312,18 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 
 주소·게이트웨이·DNS 서버 줄을 고르면 복사합니다. 위쪽 **텍스트로 열기** 는 보고서 전체. 다른 확장·작업: `executeCommand('dari.network', { host: 'web', action: 'report' })` 는 읽은 결과를, `{ host: 'web', action: 'reach', target: 'db.internal:5432' }` 는 연결 시험 결과를 화면 없이 돌려줍니다.
 
+## 사용자 계정
+
+호스트 우클릭 → **서버 도구** → **사용자 계정…**: 서버에 어떤 계정이 있는지, 읽기만 합니다. 맨 위 줄에 요약 ("사람 5명, sudo 가능 2명, 시스템 계정 30개 숨김").
+
+- **계정**은 `getent passwd` (LDAP·SSSD 계정도 보이고 *디렉터리* 로 표시, 최대 5000개), 없으면 `/etc/passwd` 에서: 이름, uid, 셸, 전체 이름. **사람**은 root 와, 로그인 셸이 있고 uid 가 `UID_MIN` (`/etc/login.defs`, 없으면 1000) 이상인 계정. 로그인 셸이 있는 시스템 계정 (예: bash 를 쓰는 `postgres`) 은 그 뒤에, 나머지 (nologin·false) 는 눈 버튼 뒤에 숨깁니다. 이 연결의 계정은 *나* 로 표시.
+- **그룹** (기본 그룹 먼저) 은 `getent group`. **sudo**: 누가 어떻게 (모든 명령·일부 명령, 비밀번호 있이·없이) 쓸 수 있는지 `/etc/sudoers`·`/etc/sudoers.d` 규칙에서 (그룹 규칙, `User_Alias`, sudo 가 무시하는 파일 반영). 규칙을 읽을 수 없으면 `sudo`·`wheel`·`admin` 그룹 구성원을 *규칙은 읽을 수 없음* 으로, 내 권한은 `sudo -n -l` 로.
+- **마지막 로그인**은 `lastlog2` 나 `lastlog` (새 util-linux 에서는 없어짐), 없으면 wtmp (`last`). **비밀번호·계정 상태**는 `/etc/shadow` 를 서버에서 상태로만 바꿔서 (해시는 서버 밖으로 나가지 않음): 비밀번호 잠김, 비밀번호 없음 (SSH 키만), 빈 비밀번호, 바꿔야 함, 만료, 계정 만료 (로그인 불가). **SSH 키**: 계정마다 `~/.ssh/authorized_keys` 항목 수, 자세히 보기에 지문 (`ssh-keygen -lf`). 기본 키 파일만 봅니다 (`AuthorizedKeysFile` 설정은 읽지 않음).
+- `/etc/shadow`, sudoers 파일, 다른 계정의 키는 root 가 필요해서, 계정이 비밀번호 없는 `sudo -n` 을 쓸 수 있으면 그것으로 읽고 (비밀번호는 묻지 않음), 아니면 모름·읽을 수 없음으로 표시합니다.
+- 계정을 고르면 읽기 전용 탭에 자세한 내용과 바꾸는 명령. 줄의 **복사** 버튼은 이름 복사, **변경 (터미널에서)…** 버튼과 위쪽 **새 계정** 은 확인 뒤 `sudo usermod -L alice`, `sudo usermod -aG sudo alice` (BusyBox: `sudo passwd -l`, `sudo addgroup alice wheel`), `sudo useradd -m bob && sudo passwd bob` 같은 명령을 SSH 터미널에 입력만 하고 **실행하지 않습니다**: 확인하고 Enter 를 누르세요. 확장은 아무것도 바꾸지 않습니다. 위쪽 **텍스트로 열기** 는 모든 계정을 표로.
+
+다른 확장·작업: `executeCommand('dari.userAccounts', { host: 'web', action: 'report' })` 는 화면 없이 읽은 계정을 돌려줍니다.
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).

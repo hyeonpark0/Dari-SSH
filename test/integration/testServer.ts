@@ -695,6 +695,32 @@ ${TEST_GID} 27
                                 finish(0)
                                 return
                             }
+                            if (script.includes('@@dari-accounts')) {
+                                // like Debian 12 as an account with NOPASSWD: ALL: shadow, sudoers and keys through sudo -n
+                                events.push('accounts:read')
+                                stream.write([
+                                    '@@dari-accounts 1', `@@uid ${TEST_UID}`, '@@user tester', '@@now 1794792650', '@@tz +0000', '@@uid_min 1000', '@@uid_max 60000', '@@source getent',
+                                    '@@passwd', 'root:x:0:0:root:/root:/bin/bash', 'daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin', 'sshd:x:101:65534::/run/sshd:/usr/sbin/nologin',
+                                    'postgres:x:999:997::/var/lib/postgresql:/bin/bash', `tester:x:${TEST_UID}:1000:Test User,,,:/home/tester:/bin/bash`,
+                                    'alice:x:1002:1002::/home/alice:/bin/bash', 'locked:x:1003:1003::/home/locked:/bin/bash', 'ldapuser:x:50001:100::/home/ldapuser:/bin/bash',
+                                    '@@local', 'root', 'daemon', 'sshd', 'postgres', 'tester', 'alice', 'locked',
+                                    '@@group', 'root:x:0:', 'sudo:x:27:alice', 'users:x:100:', 'postgres:x:997:', 'tester:x:1000:', 'alice:x:1002:', 'locked:x:1003:',
+                                    '@@access sudo',
+                                    '@@shadow', 'root:nopassword:20761:0:99999:7::', 'daemon:nopassword:20761:0:99999:7::', 'sshd:nopassword:20772:::::', 'postgres:nopassword:20773:::::',
+                                    'tester:set:20772:0:99999:7::', 'alice:set:20773:0:99999:7::', 'locked:locked:20773:0:99999:7::',
+                                    '@@sudoers', '/etc/sudoers\troot\tALL=(ALL:ALL) ALL', '/etc/sudoers\t%sudo\tALL=(ALL:ALL) ALL', '/etc/sudoers.d/tester\ttester ALL=(ALL) NOPASSWD: ALL',
+                                    '@@mysudo', 'User tester may run the following commands on e2e-box:', '    (ALL) NOPASSWD: ALL',
+                                    '@@lastlog lastlog', '@@logins', 'Username         Port     From                                       Latest',
+                                    'alice            pts/0    172.17.0.1                                Mon Nov 16 01:26:05 +0000 2026',
+                                    '@@last', 'alice    pts/0        172.17.0.1       Mon Nov 16 01:26:05 2026 - Mon Nov 16 01:26:07 2026  (00:00)',
+                                    '@@keysvia sudo', '@@keys', 'root\t0', 'postgres\t0', 'tester\t1', 'tester\tfp\t256 SHA256:QSlfm+LZeRGNFO9/JG0+78jnugrOWaqdWhV1pm3QCJM tester@pc (ED25519)',
+                                    'alice\t0', 'locked\t2', 'ldapuser\t0',
+                                    '@@tools useradd usermod chage gpasswd passwd adduser',
+                                    '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-net')) {
                                 // like Debian 12 with iproute2 behind systemd-resolved's stub
                                 events.push('net:read')
