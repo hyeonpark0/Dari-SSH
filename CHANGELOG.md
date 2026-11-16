@@ -9,6 +9,14 @@
   - 주소·포트·사용자가 같은 호스트는 건너뛰거나 한 번 물은 뒤 갱신 (키·점프 호스트·프록시 명령만, 이름·그룹은 그대로). ansible-vault 로 암호화된 파일은 안내
   - `{ file | text, format, hosts, group, duplicates, show }` 로 창 없이 실행하고 추가·갱신·건너뛴 호스트를 돌려줌
 
+
+- **웹 서버 (nginx / Apache)**: 호스트 우클릭 → **서버 도구** → **웹 서버 (nginx / Apache)…** (또는 명령 팔레트) → 서버의 nginx·Apache 와 버전·상태 (systemd, 아니면 프로세스)·설정 시험 결과, 그 아래 사이트
+  - nginx `server` 블록 (`nginx -T`, 시험이 실패하거나 root 가 없으면 설정 파일을 직접 읽고 include 를 따라감)·Apache `VirtualHost` (설정 파일 + `apachectl -S`, RHEL 은 `httpd -S`): listen·이름·root·프록시 대상·인증서·파일:줄. Debian `sites-available` 의 꺼진 사이트도 "사용 안 함" 으로
+  - **설정 파일 열기** (sftp://, 그 블록 줄에서, 고쳐서 저장), **설정 시험** (`nginx -t`·`apachectl configtest`, 출력은 읽기 전용 탭), **다시 읽기** — 항상 시험부터, 실패하면 다시 읽지 않음; `systemctl reload`, systemd 가 없으면 `nginx -s reload`·`apache2ctl graceful`·`httpd -k graceful`
+  - Debian 사이트 **사용 / 사용 안 함** (nginx 는 `sites-enabled` 링크, Apache 는 `a2ensite`·`a2dissite`): 확인 → 바꾸고 설정 시험 → 통과하면 **다시 읽기**, 실패하면 **되돌리기**
+  - 접근·오류 로그를 터미널에서 `tail -F` (root 것이면 `sudo -n`). root 작업은 `sudo -n`, sudo 가 비밀번호를 원하면 터미널에서 실행하도록 제안. 서버에 설치하는 것 없음
+  - `{ host | profileId, action: 'report' | 'test' | 'reload' | 'enable' | 'disable' | 'open' | 'logs', server?, site?, log?, reload? }` 로 창 없이 실행하고 결과를 돌려줌
+
 ## 0.34.0
 
 - **보고 있지 않은 터미널 알림** (Tabby 의 "활동 알림"·"프로세스 완료 알림"): SSH 터미널 탭 우클릭 (또는 명령 팔레트) → **새 출력 알림** / **출력이 멈추면 알림**

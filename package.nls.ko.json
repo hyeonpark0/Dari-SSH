@@ -25,6 +25,7 @@
   "command.loginHistory.title": "로그인 기록…",
   "command.userAccounts.title": "사용자 계정…",
   "command.authorizedKeys.title": "authorized_keys 관리…",
+  "command.webServer.title": "웹 서버 (nginx / Apache)…",
   "command.recentErrors.title": "최근 오류 로그…",
   "command.editCrontab.title": "crontab 편집…",
   "command.timers.title": "타이머 (systemd)…",

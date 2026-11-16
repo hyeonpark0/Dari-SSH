@@ -64,7 +64,7 @@ export interface Discovery {
 }
 
 /** nginx: relative paths are below the prefix (/etc/nginx); Apache: below ServerRoot (/etc/apache2, /etc/httpd) */
-function configPath (root: string, value: string): string | undefined {
+export function configPath (root: string, value: string): string | undefined {
     const v = value.trim().replace(/;.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2')
     if (!v || v.includes('$') || v.startsWith('data:') || v.startsWith('engine:') || /^(pkcs11|store):/.test(v)) {
         return undefined
