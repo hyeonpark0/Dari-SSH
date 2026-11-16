@@ -140,6 +140,15 @@ Right-click a host → **Add Port Forward…**, choose the type, port and target
 
 Hosts view → **…** → **Import from Tabby…** reads Tabby's `config.yaml` (found automatically, or pick the file) and adds its SSH profiles: groups, jump hosts, proxies, port forwards, login scripts, keys, algorithms and session options. Profiles already in your list are skipped. Passwords stay in Tabby — you are asked once on the first connection. If Tabby's config is encrypted (vault), turn that off in Tabby first.
 
+## Export to SSH config
+
+**Export Hosts to SSH Config…** (command palette, Hosts view → **…**, or right-click a host, group or "My hosts") writes your hosts as OpenSSH `Host` blocks, so plain `ssh web-1`, `scp` and VS Code Remote-SSH can use them too. Pick the hosts (from a host or group, those are taken directly), then where to:
+
+- **Update ~/.ssh/config** (or the file in `dari.sshConfigPath`) / **Another file…** — the hosts go between `# >>> Dari SSH >>>` and `# <<< Dari SSH <<<`. Exporting again replaces only that block; the rest of the file, its line endings and a BOM stay as they are, and the previous file is kept as `<file>.dari-backup`. A new block goes above your first `Host` / `Match` section, so a later `Host *` doesn't override its values. Dari doesn't list the hosts in that block a second time.
+- **Copy to clipboard** / **Open as a new document**.
+
+The alias is the host name in lower case with anything but letters, digits, `.`, `_` and `-` replaced (`Web Server 1` → `web-server-1`), made unique. Written: `HostName`, `Port`, `User`, `IdentityFile` (+ `IdentitiesOnly` for "Private key"), `PreferredAuthentications` for a fixed auth method, `ProxyJump` (jump hosts by their exported alias; jump hosts that aren't selected are exported too), `ProxyCommand`, `ForwardAgent`, `ForwardX11`, `LocalForward` / `RemoteForward` / `DynamicForward`, `ServerAliveInterval` / `ServerAliveCountMax`, `ConnectTimeout`, `KexAlgorithms` / `Ciphers` / `HostKeyAlgorithms` / `MACs`, `Compression`. What OpenSSH can't express becomes a `# Dari: …` comment: a SOCKS/HTTP proxy (with a commented `ProxyCommand nc -X …` line for an OpenBSD netcat on your PC), the start folder (a commented `RemoteCommand`, since it would break scp and Remote-SSH), login scripts, terminal options. Passwords are never written. Hosts from `~/.ssh/config` are not ticked, as they are already there.
+
 ## Old devices (algorithms)
 
 Some routers and embedded devices only offer old algorithms. Add them per host (Edit Host → Connection, or settings), in OpenSSH syntax — `+` adds to the defaults, `-` removes, `^` puts first:

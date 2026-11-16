@@ -140,6 +140,15 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
 
 호스트 목록 → **…** → **Tabby에서 가져오기…** 는 Tabby 의 `config.yaml` (자동으로 찾거나 파일 선택)을 읽어 SSH 프로필을 추가합니다: 그룹, 점프 호스트, 프록시, 포트 포워딩, 로그인 스크립트, 키, 알고리즘, 세션 옵션. 이미 목록에 있는 프로필은 건너뜁니다. 비밀번호는 Tabby 에 남아 있으므로 처음 접속할 때 한 번 입력합니다. Tabby 설정이 암호화(vault)되어 있으면 Tabby 에서 먼저 끄세요.
 
+## SSH config로 내보내기
+
+**호스트를 SSH config로 내보내기…** (명령 팔레트, 호스트 목록 → **…**, 또는 호스트·그룹·"내 호스트" 우클릭) 는 내 호스트를 OpenSSH `Host` 블록으로 써서, 일반 `ssh web-1`, `scp`, VS Code Remote-SSH 에서도 쓸 수 있게 합니다. 호스트를 고르고 (호스트·그룹에서 시작하면 그 호스트들로 바로), 보낼 곳을 고릅니다.
+
+- **~/.ssh/config 갱신** (`dari.sshConfigPath` 를 바꿨다면 그 파일) / **다른 파일…** — `# >>> Dari SSH >>>` 와 `# <<< Dari SSH <<<` 사이에 씁니다. 다시 내보내면 이 블록만 바뀌고 파일의 나머지·줄 끝 형식·BOM 은 그대로, 이전 파일은 `<파일>.dari-backup` 으로 남습니다. 새 블록은 첫 `Host` / `Match` 구역 위에 넣어서 뒤쪽의 `Host *` 가 값을 덮어쓰지 않습니다. 이 블록의 호스트는 Dari 목록에 두 번 나오지 않습니다.
+- **클립보드에 복사** / **새 문서로 열기**.
+
+별칭은 호스트 이름을 소문자로 바꾸고 영문자·숫자·`.`·`_`·`-` 이외는 `-` 로 바꾼 것 (`Web Server 1` → `web-server-1`), 겹치면 번호를 붙입니다. 쓰는 항목: `HostName`, `Port`, `User`, `IdentityFile` ("개인 키" 인증이면 `IdentitiesOnly` 도), 인증 방식을 정했으면 `PreferredAuthentications`, `ProxyJump` (점프 호스트는 내보낸 별칭으로, 고르지 않은 점프 호스트도 함께 내보냄), `ProxyCommand`, `ForwardAgent`, `ForwardX11`, `LocalForward` / `RemoteForward` / `DynamicForward`, `ServerAliveInterval` / `ServerAliveCountMax`, `ConnectTimeout`, `KexAlgorithms` / `Ciphers` / `HostKeyAlgorithms` / `MACs`, `Compression`. OpenSSH 로 나타낼 수 없는 것은 `# Dari: …` 주석으로 남깁니다: SOCKS/HTTP 프록시 (내 PC 에 OpenBSD netcat 이 있을 때 쓸 수 있는 `ProxyCommand nc -X …` 줄을 주석으로), 시작 폴더 (scp·Remote-SSH 가 안 되므로 `RemoteCommand` 를 주석으로), 로그인 스크립트, 터미널 옵션. 비밀번호는 절대 쓰지 않습니다. `~/.ssh/config` 에서 온 호스트는 이미 그 파일에 있으므로 선택되어 있지 않습니다.
+
 ## 오래된 장비 (알고리즘)
 
 일부 공유기·임베디드 장비는 오래된 알고리즘만 지원합니다. 호스트마다 추가합니다 (호스트 편집 → 연결, 또는 설정). OpenSSH 문법: `+` 기본값에 추가, `-` 빼기, `^` 맨 앞에:

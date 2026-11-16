@@ -93,6 +93,7 @@
 | DATA-23 | `Include` 재귀 처리 + 순환 방지 + 와일드카드 Host(`*`) 제외 + 파일 변경 시 다시 읽기 | P1 | 원본은 mtime 캐시 |
 | DATA-24 | `~/.ssh/config` 호스트는 읽기 전용 표시, "내 호스트로 복사" 기능 | P1 | 원본: `isBuiltin` |
 | DATA-25 | 명령 `Import from Tabby`: Tabby `config.yaml`의 `type: ssh` 프로필과 그룹 변환. 암호화된 설정(`encrypted: true`)이면 안내 | P2 | 경로: Windows `%APPDATA%\tabby`, macOS `~/Library/Application Support/tabby`, Linux `~/.config/tabby` |
+| DATA-26 | 명령 `Export Hosts to SSH Config`: 내 호스트를 OpenSSH `Host` 블록으로 (클립보드·새 문서·`~/.ssh/config` 의 관리 블록) | P2 | 목록 밖 추가 기능 (Tabby 에 없음), 부록 참고 |
 
 ## 2. SSH 연결 코어 (CONN)
 
@@ -867,3 +868,11 @@
 - 한계: VS Code API 로는 터미널 패널이 숨겨졌는지 알 수 없어서, 패널을 닫아도 지금 터미널이고 창에 포커스가 있으면 "보고 있음" 으로 침.
 
 **확인:** 단위 11개 (`test/unit/activity.test.ts`, `mock.timers` 로 가짜 시간: 보이는 출력 판정, 켜지 않으면 아무것도 안 함, 새 출력 한 번·본 뒤 다시, 1초 유예·보이지 않는 출력 무시, 보지 않는 중에 켜면 유예 없음, 멈춤 타이머 다시 시작·한 번만·본 뒤 다시, 멈추기 전에 보면 없음·보는 동안 출력은 시작 안 함, 시간을 매번 읽음·끄면 대기 취소, 둘 다 켜기, 처음부터 보지 않는 watch, dispose). E2E 1단계 (SSH 터미널에서 두 알림 켜기 → 탭 이름 `🔔 E2E` → 다른 터미널을 앞으로 → `sendText` 출력에 새 출력 알림, 1초 뒤 멈춤 알림 → 더 출력해도 그대로 → 끄면 🔔 사라짐). `npm test`·`npm run lint`·`npm run test:e2e` 통과. 실제 알림 창·**보기** 버튼·창 포커스·vim 다시 그리기는 수동 체크리스트에.
+
+## 부록: SSH config로 내보내기 — 2026-11-16
+
+**추가 기능 (목록 밖, DATA-26):** **호스트를 SSH config로 내보내기…** — 내 호스트를 OpenSSH `Host` 블록으로 써서 일반 `ssh`·`scp`·VS Code Remote-SSH 에서도 쓰게 함. 보낼 곳: `~/.ssh/config` (또는 `dari.sshConfigPath`) 의 관리 블록, 다른 파일, 클립보드, 새 문서
+
+**설계:** 생성은 `config/sshConfigExport.ts` (vscode 없음). 별칭은 이름을 NFKD → 결합 문자 제거 → 소문자 → `[a-z0-9._-]` 밖은 `-` (OpenSSH 가 호스트 이름을 소문자로 비교하므로 소문자), 비면 주소에서, 겹치면 `-2`·`-3`; 내보내지 않는 `~/.ssh/config` 호스트 이름은 예약. 점프 호스트는 `findByRef` 로 찾아 내보낸 별칭으로, 고르지 않은 Dari 점프 호스트는 자동으로 함께 (연쇄도 각자 ProxyJump 로 이어짐), `~/.ssh/config` 호스트는 그쪽 별칭 그대로, `user@host:port` 는 그대로, 못 찾으면 주석. Dari 와 OpenSSH 모두 점프 호스트가 ProxyCommand 보다 우선 → 둘 다 있으면 ProxyCommand 는 주석. SOCKS/HTTP 프록시는 OpenSSH 에 없어 주석 + `# ProxyCommand nc -X 5|connect -x …` (설치 금지라 주석으로만), `remotePath` 는 scp·sftp·Remote-SSH 를 깨는 RemoteCommand 라 주석 처리한 RequestTTY/RemoteCommand. 값의 제어 문자는 공백으로 바꿔 새 지시어를 만들 수 없게, 공백·`#` 이 있으면 따옴표. 관리 블록 `# >>> Dari SSH >>>` / `# <<< Dari SSH <<<`: 있으면 그 줄들만 교체, 없으면 첫 `Host`/`Match` 위 (바로 위 주석 줄은 그 구역과 함께 아래로) — OpenSSH 는 먼저 읽은 값이 이기므로 끝에 붙이면 앞의 `Host *` 가 덮어씀; 구역이 없으면 끝에. 줄 끝 (CRLF/LF)·BOM 유지, 블록이 짝이 안 맞거나 두 개면 거부. 가져오기 (`profileStore`) 는 `Include` 펼친 뒤 관리 블록을 빼고 읽어서 내보낸 호스트가 목록에 두 번 나오지 않음. UI `ui/exportSshConfig.ts`: 호스트 QuickPick (그룹 구분선, 내 호스트 선택됨, `~/.ssh/config` 호스트는 선택 안 됨 + 이유), 호스트·그룹·"내 호스트" 우클릭은 그 호스트로 바로; 파일에 쓰기 전 `<파일>.dari-backup`, 새 파일은 폴더 700·파일 600. 인수 `{ hosts, destination, file }` 로 창 없이 실행, `{ hosts: [{ id, name, alias, addedAsJump }], text, file, backup, replaced }` 를 돌려줌
+
+**확인:** 단위 7개 (`test/unit/sshConfigExport.test.ts`: 별칭, 왕복 — 내보낸 글을 기존 가져오기로 다시 읽으면 주소·포트·사용자·키 (공백 있는 Windows 경로)·점프·ProxyCommand·포워딩 4종 (IPv6·`*`)·에이전트·X11·keepalive·타임아웃·알고리즘이 같음, 점프 연쇄·예약 별칭·`user@[v6]:port`·못 찾은 점프, OpenSSH 에 없는 설정 주석, 줄바꿈으로 지시어 끼워 넣기 차단, 관리 블록 추가·교체·제거 (CRLF·BOM·Include·`Host *` 위), 빈 파일·구역 없는 파일·깨진 블록), E2E 1단계 (CRLF 파일에 `Behind bastion` 내보내기 → 점프 호스트 E2E 자동 추가·`ProxyJump e2e`·백업·기존 내용 그대로, `E2E` 만 다시 내보내기 → 블록 하나만 교체, 그 파일을 `dari.sshConfigPath` 로 읽으면 `other` 만 목록에), 이 PC 의 OpenSSH 10.6 `ssh -G -F` 로 내보낸 파일 확인 (모든 줄을 받아들이고, 공백 있는 키 경로·ProxyJump·포워딩·알고리즘이 그대로, 블록 뒤 `Host *` 의 `User root` 보다 내보낸 User 가 이김). 확인 못 함: 실제 `ssh`·`scp`·Remote-SSH 로 내보낸 별칭에 접속 (수동 체크리스트), macOS/Linux 의 파일 권한, QuickPick·저장 창 화면 흐름

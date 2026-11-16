@@ -205,6 +205,7 @@ ssh2 열 = ssh2 `Client.connect()` 옵션. Tabby는 원래 ssh2를 썼었기 때
   - Tabby가 keytar에 저장한 비밀번호는 VS Code에서 읽을 수 없으므로 옮기지 않음 → 첫 접속 때 다시 입력.
   - Tabby가 Vault 암호화(`encrypted: true`)를 쓰는 경우 프로필이 암호화되어 있어 가져오기 불가 → 안내 메시지.
 - **`~/.ssh/config` 임포트**: `tabby-electron/src/sshImporters.ts` 로직(HostName, User, Port, IdentityFile, ProxyJump, ProxyCommand, LocalForward/RemoteForward/DynamicForward, Include) 그대로 이식.
+- **`~/.ssh/config`로 내보내기** (DATA-26, 반대 방향): `config/sshConfigExport.ts`. `host`→HostName, `port`→Port, `user`→User (`$NAME`·빈 값은 주석), `privateKeys`→IdentityFile (`auth: publicKey` 면 IdentitiesOnly), `auth`→PreferredAuthentications, `jumpHost`→ProxyJump (내보낸 별칭), `proxyCommand`→ProxyCommand (점프 호스트가 있으면 주석 — 둘 다 점프 호스트가 이김), `proxy`→주석 + `# ProxyCommand nc -X 5|connect -x …`, `agentForward`→ForwardAgent, `x11`→ForwardX11, `forwards`→Local/Remote/DynamicForward (127.0.0.1 은 생략, 0.0.0.0 은 `*`), `keepaliveInterval`(ms)→ServerAliveInterval(초), `keepaliveCountMax`→ServerAliveCountMax, `readyTimeout`→ConnectTimeout, `algorithms`→KexAlgorithms·Ciphers·HostKeyAlgorithms·MACs·Compression, `remotePath`→주석 처리한 RequestTTY + RemoteCommand. `term`·`backspace`·`onSessionEnd`·`loginScripts` 등은 `# Dari: not in OpenSSH: …` 주석. 다시 가져오면 (가져오기 단위 테스트) 연결 설정이 같음
 
 ## 9. 정리: 이식 대상 요약
 

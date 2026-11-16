@@ -371,6 +371,12 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "dari.exportSshConfig",
+        "title": "%command.exportSshConfig.title%",
+        "category": "SSH",
+        "icon": "$(export)"
+      },
+      {
         "command": "dari.moveToGroup",
         "title": "%command.moveToGroup.title%",
         "category": "SSH",
@@ -655,6 +661,11 @@
           "group": "2_misc@0"
         },
         {
+          "command": "dari.exportSshConfig",
+          "when": "view == dari.hosts",
+          "group": "2_misc@0"
+        },
+        {
           "command": "dari.copyDiagnostics",
           "when": "view == dari.hosts",
           "group": "2_misc@3"
@@ -775,6 +786,11 @@
           "command": "dari.copyToMyHosts",
           "when": "view == dari.hosts && viewItem =~ /^host\\.sshConfig/",
           "group": "3_edit@3"
+        },
+        {
+          "command": "dari.exportSshConfig",
+          "when": "view == dari.hosts && viewItem =~ /^(host|group|section)\\.settings/",
+          "group": "3_edit@9"
         },
         {
           "command": "dari.addForward",
