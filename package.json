@@ -2229,7 +2229,8 @@
     "test:tar": "npm run test:compile && node out/test/docker/tarTransfer.js",
     "test:hostdiff": "npm run test:compile && node out/test/docker/hostDiff.js",
     "test:fleet": "npm run test:compile && node out/test/docker/fleet.js",
-    "test:webserver": "npm run test:compile && node out/test/docker/webServer.js"
+    "test:webserver": "npm run test:compile && node out/test/docker/webServer.js",
+    "test:compose": "npm run test:compile && node out/test/docker/compose.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",

@@ -1,0 +1,14 @@
+# Docker Compose scenario (36): sshd + docker CLI + the compose v2 plugin, talking to this PC's
+# Docker daemon through the mounted socket. Accounts (password testpass):
+#   ops     - in a group that owns the socket (set at start by compose-entrypoint.sh): plain docker
+#   subroot - no socket access, passwordless sudo for /usr/bin/docker only
+# Not part of the extension package.
+FROM dari-openssh:test
+RUN apk add --no-cache docker-cli-compose \
+ && adduser -D -s /bin/sh ops \
+ && echo 'ops:testpass' | chpasswd \
+ && echo 'subroot ALL=(root) NOPASSWD: /usr/bin/docker' > /etc/sudoers.d/zz-docker && chmod 440 /etc/sudoers.d/zz-docker \
+ && rm /etc/sudoers.d/subroot
+COPY compose-entrypoint.sh /compose-entrypoint.sh
+RUN chmod +x /compose-entrypoint.sh
+ENTRYPOINT ["/compose-entrypoint.sh"]

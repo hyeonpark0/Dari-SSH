@@ -577,6 +577,37 @@ export async function run (): Promise<void> {
             assert.ok(!srv.events.some(e => e.startsWith('docker:') && e.includes('bbbb')), 'the exited container was not touched')
         })
 
+        await step('docker compose: project from labels, ps tab, up, down, logs, compose file over sftp (fake compose)', async () => {
+            srv.events.length = 0
+            fs.mkdirSync(local('/home/shop'), { recursive: true })
+            fs.writeFileSync(local('/home/shop/compose.yaml'), 'services:\n  web:\n    image: nginx:1.27\n')
+            await vscode.commands.executeCommand('dari.dockerCompose', { profileId: HOST_ID, project: 'shop', action: 'ps' })
+            assert.ok(srv.events.includes('compose:list'), 'listed from the labels')
+            assert.ok(srv.events.includes('compose:ps:shop:files'), 'ps -a in the project folder with its file')
+            const ps = vscode.window.activeTextEditor?.document
+            assert.equal(ps?.uri.scheme, 'dari-output')
+            assert.ok(ps?.getText().includes('shop-web-1'), 'ps output in a read-only tab')
+
+            await vscode.commands.executeCommand('dari.dockerCompose', { profileId: HOST_ID, project: 'shop', action: 'up' })
+            assert.ok(srv.events.includes('compose:up:shop:files'), 'up -d')
+            await vscode.commands.executeCommand('dari.dockerCompose', { profileId: HOST_ID, project: 'shop', action: 'down' })
+            assert.ok(srv.events.includes('compose:down:shop:files'), 'down')
+            assert.ok(!srv.events.some(e => e.startsWith('compose:down -v')), 'volumes kept')
+
+            await vscode.commands.executeCommand('dari.dockerCompose', { profileId: HOST_ID, project: 'shop', action: 'logs' })
+            const logs = () => vscode.window.terminals.find(term => term.name === 'compose logs shop (E2E)')
+            await waitFor('compose logs terminal', () => !!logs())
+            await waitFor('compose logs on the server', () => srv.events.includes('compose:logs:shop:files'))
+            logs()!.sendText('\x03', false)
+            await waitFor('compose logs stopped', () => srv.events.includes('compose:logs:closed'))
+            logs()!.dispose()
+
+            await vscode.commands.executeCommand('dari.dockerCompose', { profileId: HOST_ID, project: 'shop', action: 'open' })
+            await waitFor('compose file opened', () => vscode.window.activeTextEditor?.document.uri.scheme === 'sftp' && vscode.window.activeTextEditor.document.uri.path === '/home/shop/compose.yaml')
+            assert.ok(vscode.window.activeTextEditor!.document.getText().includes('nginx:1.27'))
+            await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+        })
+
         await step('services: journal, restart through sudo -n, status in a read-only tab (fake systemd on the test server)', async () => {
             srv.events.length = 0
             await vscode.commands.executeCommand('dari.services', { profileId: HOST_ID, service: 'web', action: 'journal' })
