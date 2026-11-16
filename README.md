@@ -246,6 +246,19 @@ Right-click a host → **Server Tools** → **Docker Containers…**: the contai
 
 The buttons on each row open the logs or a shell directly. It uses the server's own `docker` command. If the account may not use the Docker socket, passwordless `sudo -n docker` is tried; otherwise you are told how to give the account access. Keybindings can run an action directly: `{ "command": "dari.dockerContainers", "args": { "host": "web", "container": "nginx", "action": "logs" } }` (actions: logs, shell, start, stop, restart, inspect, copyId).
 
+## Docker Compose projects
+
+Right-click a host → **Server Tools** → **Docker Compose Projects…** (or the layers button in the Docker containers list): the compose projects of the server, found from the labels compose puts on its containers, so the list works even without the compose command. Each project shows its services, how many containers run (`3/4 running`), unhealthy containers, and its compose files. Pick one for:
+
+- **Open the compose file** — as an `sftp://` editor, so you can edit and save it
+- **Up** (`up -d`), **Restart**, **Pull images**, **Status** (`ps`) — run with a progress notification; compose's output opens in a read-only tab
+- **Follow logs** — `logs -f --tail 200` in a terminal tab (**Ctrl+C** stops, like the container logs)
+- **Down** — asks first; containers and networks are removed, **volumes are kept**
+- **Down and delete volumes** (`down -v`) — a separate action with a strong warning, and you type the project name to confirm
+- the containers of the project, each with the usual container actions
+
+Commands run in the project's folder with its files: `docker compose` (v2 plugin) if the server has it, otherwise `docker-compose`, with `--project-directory`, `-f` for each compose file and `-p <project>`. If the server has neither, the project is read-only (you are told why; nothing is installed). Docker permissions are handled like the containers list (docker group, or passwordless `sudo -n`). Keybindings can run an action directly: `{ "command": "dari.dockerCompose", "args": { "host": "web", "project": "shop", "action": "logs" } }` (actions: open, up, restart, pull, ps, logs, down; `downVolumes` always asks).
+
 ## Services (systemd)
 
 Right-click a host → **Server Tools** → **Services (systemd)…**: the services of the server, failed first, then running, with their description and whether they start at boot. Inactive services of systemd itself are hidden until you press the eye button. Pick one for:

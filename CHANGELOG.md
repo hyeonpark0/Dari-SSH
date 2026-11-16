@@ -17,6 +17,14 @@
   - 접근·오류 로그를 터미널에서 `tail -F` (root 것이면 `sudo -n`). root 작업은 `sudo -n`, sudo 가 비밀번호를 원하면 터미널에서 실행하도록 제안. 서버에 설치하는 것 없음
   - `{ host | profileId, action: 'report' | 'test' | 'reload' | 'enable' | 'disable' | 'open' | 'logs', server?, site?, log?, reload? }` 로 창 없이 실행하고 결과를 돌려줌
 
+
+- **Docker Compose 프로젝트**: 호스트 우클릭 → **서버 도구** → **Docker Compose 프로젝트…** (또는 Docker 컨테이너 목록의 레이어 버튼) → 서버의 compose 프로젝트와 서비스, 실행 중/전체 (`3/4 실행 중`), unhealthy 수, compose 파일 경로
+  - 컨테이너 라벨 (`com.docker.compose.project`·`…project.working_dir`·`…project.config_files`·`…service`) 로 찾으므로 compose 명령이 없는 서버에서도 목록이 나옴. 한 번의 `docker inspect` 로 상태·healthcheck 까지
+  - 프로젝트마다 compose 파일 열기 (`sftp://` 편집기, 바로 저장), `up -d`·재시작·`pull`·`ps` (진행 알림, 출력은 읽기 전용 탭), 로그 따라가기 (`logs -f --tail 200`, Ctrl+C 로 중지), 내리기 (확인 창, 볼륨은 남김), 따로 있는 **내리고 볼륨까지 삭제** (`down -v`, 강한 경고 + 프로젝트 이름 입력), 프로젝트의 컨테이너별 동작
+  - 서버의 `docker compose` (v2 플러그인), 없으면 `docker-compose` 를 프로젝트 폴더에서 `--project-directory`·파일마다 `-f`·`-p` 로 실행 (경로는 모두 따옴표, 프로젝트 이름 검사). 둘 다 없으면 읽기 전용으로 이유와 함께 (설치하지 않음)
+  - 권한은 Docker 컨테이너와 같이 docker 그룹, 아니면 비밀번호 없는 `sudo -n`. sudo 규칙이 `/usr/bin/docker` 만 허용하면 `sudo -n docker-compose` 는 "a password is required" — 이때 compose 명령 이름을 넣어 안내
+  - `{ host, project, action }` 으로 단축키·다른 확장에서 바로 실행 (`downVolumes` 는 항상 확인)
+
 ## 0.34.0
 
 - **보고 있지 않은 터미널 알림** (Tabby 의 "활동 알림"·"프로세스 완료 알림"): SSH 터미널 탭 우클릭 (또는 명령 팔레트) → **새 출력 알림** / **출력이 멈추면 알림**
