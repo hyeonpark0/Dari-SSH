@@ -9,18 +9,15 @@
   - 이스케이프 시퀀스만 있는 출력·확장의 안내 줄·다른 곳으로 옮긴 직후 1초 동안의 다시 그리기는 세지 않음
   - `{ terminal, enabled }` 인자로 단축키·테스트에서 사용, 결과로 그 터미널의 상태
 
-
 - **SSH config로 내보내기**: 명령 팔레트·호스트 목록 **…**·호스트/그룹/"내 호스트" 우클릭 → **호스트를 SSH config로 내보내기…** → 호스트 고르기 (그룹별, `~/.ssh/config` 호스트는 이미 있으므로 선택 안 됨) → **~/.ssh/config 갱신** / **다른 파일…** / **클립보드에 복사** / **새 문서로 열기** → 일반 `ssh`·`scp`·VS Code Remote-SSH 에서도 같은 호스트 사용
   - 파일에는 `# >>> Dari SSH >>>` / `# <<< Dari SSH <<<` 사이에 쓰고, 다시 내보내면 이 블록만 바꿈 (나머지·줄 끝 형식·BOM 유지, `<파일>.dari-backup` 백업). 새 블록은 첫 `Host`/`Match` 위에 넣어 `Host *` 가 값을 덮어쓰지 않음. 이 블록의 호스트는 Dari 목록에 두 번 나오지 않음
   - HostName·Port·User·IdentityFile (+IdentitiesOnly)·PreferredAuthentications·ProxyJump (점프 호스트는 내보낸 별칭, 필요한 점프 호스트도 함께)·ProxyCommand·ForwardAgent·ForwardX11·Local/Remote/DynamicForward·ServerAlive*·ConnectTimeout·알고리즘·Compression. SOCKS/HTTP 프록시·시작 폴더·로그인 스크립트 등 OpenSSH 에 없는 것은 `# Dari: …` 주석 (프록시는 `ProxyCommand nc -X …`, 시작 폴더는 `RemoteCommand` 를 주석으로만). 비밀번호는 쓰지 않음
   - `{ hosts: [id], destination: "file" | "clipboard" | "document", file }` 로 창 없이 실행하고 별칭 목록을 돌려줌
 
-
 - **호스트 현황 한눈에 보기**: 명령 팔레트 (또는 호스트 목록 **…** 메뉴) → **호스트 현황 한눈에 보기…** → 호스트·그룹 (하위 그룹 포함)·모든 호스트 고르기, 그룹 우클릭이면 바로 → 호스트마다 한 줄인 읽기 전용 표, 나쁜 것 먼저
   - OS, 가동 시간, CPU 수 대비 부하, 메모리·스왑, 가장 찬 파일 시스템, 실패한 systemd 유닛, 재부팅 필요 (`/var/run/reboot-required` + 패키지, `/run/reboot-needed`, 더 새 RPM 커널, Arch 의 지워진 실행 커널), 이 PC 와의 시계 차이. 경고 `!`·심각 `!!` 표시와 **자세히**
   - 공유 연결로 최대 5개씩 동시에, 호스트마다 읽기만 하는 `sh -s` 스크립트 하나 (서버 상태 스크립트 재사용, 설치 없음, BusyBox·systemd 없는 서버도). 읽지 못한 호스트는 이유 (인증 실패·시간 초과·연결 안 됨) 와 함께 한 줄로, 진행 알림에서 취소
   - 탭의 **새로 고침**, **호스트 서버 상태 열기…** (고른 호스트의 서버 상태 패널). `{ hosts | profileIds | group | all, show }` 로 창 없이 실행하고 줄들을 받기
-
 
 - **authorized_keys 관리**: 호스트 우클릭 → **서버 도구** → **authorized_keys 관리…** → 내 계정의 `~/.ssh/authorized_keys` (와 `authorized_keys2`) 키 목록: 형식·크기, 주석, SHA256 지문 (`ssh-keygen -lf` 와 같은 값을 이 PC 에서 계산), 옵션 (`from=`·`command=`·`restrict` 등, 따옴표 안 쉼표 포함), 이 연결이 로그인한 키 ★ (키 파일·SSH 에이전트 모두), 내 PC 의 `.pub` 와 같은 키 표시, 주석 줄과 잘못된 줄 (이유와 함께)
   - 키 추가 (`~/.ssh` 의 `.pub`, 다른 파일, 붙여 넣기 — 검사 후 확인, 이미 있는 키는 건너뜀), 지우기 (확인 창; 로그인한 키·마지막 키는 강한 경고, 확실히 못 들어가게 되면 거부 — `sshd_config`·`sshd_config.d` 의 비밀번호 로그인 설정을 읽음), 텍스트로 열기 (읽기 전용 탭)
