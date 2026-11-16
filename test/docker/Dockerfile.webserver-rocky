@@ -1,0 +1,16 @@
+# Rocky Linux 9 with Apache (httpd) and nginx, RHEL layout (conf.d), no systemd: the servers are
+# started by hand, so reloads go through `httpd -k graceful` / `nginx -s reload`. For the web server
+# scenario (37, test/docker/webServer.ts). Not part of the extension package. httpd on 80, nginx on 8081.
+#   ops     : passwordless sudo for the web server tools and tail only
+#   subroot : sudo needs a password
+FROM rockylinux:9.0
+RUN dnf install -y --setopt=install_weak_deps=False httpd mod_ssl nginx openssh-server sudo openssl \
+ && dnf clean all \
+ && ssh-keygen -A \
+ && useradd -m -s /bin/bash ops && echo 'ops:testpass' | chpasswd \
+ && useradd -m -s /bin/bash subroot && echo 'subroot:testpass' | chpasswd \
+ && echo 'ops ALL=(root) NOPASSWD: /usr/sbin/nginx, /usr/sbin/httpd, /usr/sbin/apachectl, /usr/bin/tail, /usr/bin/cat' > /etc/sudoers.d/ops \
+ && echo 'subroot ALL=(ALL) ALL' > /etc/sudoers.d/subroot && chmod 440 /etc/sudoers.d/* \
+ && sed -i -E 's/^#?PasswordAuthentication .*/PasswordAuthentication yes/' /etc/ssh/sshd_config \
+ && rm -f /run/nologin
+CMD ["/usr/sbin/sshd", "-D", "-e"]
