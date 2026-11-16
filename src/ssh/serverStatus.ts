@@ -82,7 +82,8 @@ export function isUnsupported (s: StatusSample): boolean {
     return !s.cpu && !s.memory && s.uptimeSeconds === undefined
 }
 
-function sections (text: string): Map<string, string[]> {
+/** The output split into its `@@name` sections (lines after the status marker; empty lines dropped) */
+export function sections (text: string): Map<string, string[]> {
     const map = new Map<string, string[]>()
     const lines = text.replace(/\r\n/g, '\n').split('\n')
     const start = lines.indexOf(STATUS_MARKER)

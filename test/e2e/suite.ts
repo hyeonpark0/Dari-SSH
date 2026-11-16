@@ -1152,6 +1152,74 @@ other.example ssh-ed25519 ${current.toString('base64')}
             }
         })
 
+        await step('fleet overview: two hosts and one that refuses connections, worst first, refresh, a row opens Server Status', async () => {
+            const commands = await vscode.commands.getCommands(true)
+            assert.ok(['dari.fleetOverview', 'dari.fleetRefresh', 'dari.fleetHostStatus'].every(c => commands.includes(c)))
+            // A port nobody listens on: connecting is refused at once
+            const closed = await new Promise<number>(resolve => {
+                const s = http.createServer().listen(0, '127.0.0.1', () => {
+                    const port = (s.address() as { port: number }).port
+                    s.close(() => resolve(port))
+                })
+            })
+            const hosts = vscode.workspace.getConfiguration('dari').get<object[]>('hosts') ?? []
+            await config.update('hosts', [...hosts, {
+                id: 'e2e-down', name: 'Down host', group: 'Fleet/Old', host: '127.0.0.1', port: closed, user: 'key', privateKeys: [keyFile],
+            }], vscode.ConfigurationTarget.Global)
+            await waitFor('the new host in the list', () => !!api!.hostTreeItem('e2e-down'))
+            try {
+                type Row = {
+                    host: string, state: string, error?: string, os?: string, load?: number, cpus?: number, memoryPercent?: number, swapPercent?: number,
+                    disk?: { mount: string, percent: number }, failedUnits?: string[], rebootRequired?: boolean, rebootReasons: string[], clockSkewSeconds?: number,
+                    problems: { field: string, level: string }[]
+                }
+                const before = srv.events.filter(e => e === 'fleet:key').length
+                const rows = await vscode.commands.executeCommand<Row[]>('dari.fleetOverview', { hosts: ['E2E', 'Down host'], profileIds: [JUMP_TARGET_ID] })
+                assert.deepEqual(rows.map(r => [r.host, r.state]), [['Down host', 'unreachable'], ['Behind bastion', 'critical'], ['E2E', 'critical']])
+                assert.match(rows[0].error ?? '', /ECONNREFUSED/)
+                const e2e = rows[2]
+                assert.deepEqual([e2e.os, e2e.load, e2e.cpus, e2e.memoryPercent, e2e.swapPercent, e2e.disk, e2e.failedUnits, e2e.rebootRequired, e2e.rebootReasons],
+                    ['Test Linux 12', 5.2, 4, 75, 10, { mount: '/var', percent: 93, available: 70000 * 1024 }, ['backup.service'], true, ['linux-image-6.1.0-20-amd64']])
+                assert.ok(Math.abs((e2e.clockSkewSeconds ?? 0) + 300) <= 2, String(e2e.clockSkewSeconds))
+                assert.deepEqual(e2e.problems.map(p => `${p.field}:${p.level}`), ['disk:critical', 'load:warning', 'failed:warning', 'reboot:warning', 'clock:critical'])
+                assert.equal(srv.events.filter(e => e === 'fleet:key').length - before, 2)
+
+                // The read-only tab: worst first, warnings marked, the refused host with its reason
+                await waitFor('fleet tab', () => vscode.window.activeTextEditor?.document.uri.scheme === 'dari-output')
+                const doc = vscode.window.activeTextEditor!.document
+                const text = doc.getText()
+                const table = text.split('\n')
+                const head = table.findIndex(l => l.startsWith(vscode.l10n.t('Host')))
+                assert.ok(head > 0, text)
+                assert.ok(table[head + 2].startsWith('Down host') && table[head + 2].includes(vscode.l10n.t('unreachable')) && table[head + 2].includes('ECONNREFUSED'), text)
+                assert.ok(table[head + 3].startsWith('Behind bastion') && table[head + 3].includes('/var 93% !!') && table[head + 3].includes('5.20/4 !') && table[head + 3].includes('-5m !!'), text)
+
+                // Refresh reads the same hosts again and updates the same tab
+                const again = await vscode.commands.executeCommand<Row[]>('dari.fleetRefresh')
+                assert.equal(again.length, 3)
+                assert.equal(srv.events.filter(e => e === 'fleet:key').length - before, 4)
+                assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), doc.uri.toString())
+
+                // Host Status: refresh first, then the rows worst first; the third entry (2nd host) opens its Server Status panel
+                void vscode.commands.executeCommand('dari.fleetHostStatus')
+                await new Promise(res => setTimeout(res, 500))
+                for (let i = 0; i < 2; i++) {
+                    await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext')
+                }
+                await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem')
+                const statusTitle = vscode.l10n.t('Status: {0}', 'Behind bastion')
+                await waitFor('status panel', () => vscode.window.tabGroups.all.some(g => g.tabs.some(tb => tb.label === statusTitle)))
+                await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+
+                // A group (with its sub-groups), without the tab
+                const group = await vscode.commands.executeCommand<Row[]>('dari.fleetOverview', { group: 'Fleet', show: false })
+                assert.deepEqual(group.map(r => [r.host, r.state]), [['Down host', 'unreachable']])
+                assert.notEqual(vscode.window.activeTextEditor?.document.uri.scheme, 'dari-output')
+            } finally {
+                await config.update('hosts', hosts, vscode.ConfigurationTarget.Global)
+            }
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

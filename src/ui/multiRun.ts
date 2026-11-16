@@ -14,7 +14,8 @@ import type { Register } from './commands'
 import { GroupNode, HostNode } from './hostTree'
 import { SnippetNode } from './snippetView'
 
-const PARALLEL = 5
+/** Hosts connected and run at the same time (also used by the Fleet Overview) */
+export const PARALLEL = 5
 const MAX_OUTPUT = 512 * 1024
 
 interface HostPick extends vscode.QuickPickItem {
@@ -22,7 +23,7 @@ interface HostPick extends vscode.QuickPickItem {
 }
 
 /** Hosts preselected from what was clicked: a group (with sub-groups), selected hosts, or none */
-function preselected (ctx: CommandContext, clicked: unknown, selected: unknown): Set<string> {
+export function preselected (ctx: CommandContext, clicked: unknown, selected: unknown): Set<string> {
     const nodes = Array.isArray(selected) && selected.length ? selected : clicked ? [clicked] : []
     const ids = new Set<string>()
     for (const n of nodes) {

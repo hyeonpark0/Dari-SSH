@@ -214,6 +214,14 @@ The status bar shows the same at a glance for the **current server** — the hos
 
 The host list shows the same numbers next to **every connected host**: `● CPU 12% · MEM 40% · DISK 71%` (MEM and DISK first, CPU from the second sample). A host at 90% or more gets a warning icon and color (theme color `dari.hostStatusWarningForeground`); the tooltip has memory used/total, the disk and the time of the sample. One short command per connected host about every 30 seconds while VS Code is focused (2 minutes in the background); hosts that are not connected are never read. Setting: `dari.hostList.showStatus`.
 
+## Fleet overview
+
+The health of many hosts in one table: Command Palette **SSH: Fleet Overview…** (or the host list's **…** menu) → pick hosts, groups (with their sub-groups) or **All hosts**; right-click a group to check it at once. Up to 5 hosts are read at a time over their shared connections (like **Run Command on Hosts**), one short read-only script each — the Server Status script plus `date`, `systemctl list-units --state=failed` and the reboot flags. Nothing is installed; BusyBox servers and servers without systemd work too.
+
+A read-only tab shows one row per host, **worst first**: OS, uptime, load against the CPU count, memory and swap use, the fullest file system, failed systemd units, a pending reboot (`/var/run/reboot-required` with the packages that asked for it, openSUSE's `/run/reboot-needed`, a newer RPM kernel, Arch's running kernel removed) and how far the server clock is off from this PC. Bad values are marked `!` (warning) or `!!` (critical) — disk and memory 80/90%, swap 50/80%, load per CPU 1/2, clock 5/60 seconds; a failed unit or a pending reboot is a warning — and explained under **Details**. A host that cannot be read gets a row with the reason (**auth failed**, **timed out**, **unreachable**) instead of stopping the run; cancel from the progress notification.
+
+The tab's **Refresh** button reads the same hosts again; **Open Server Status of a Host…** lists the rows and opens the [Server Status](#server-status) panel of the one you pick. Scripts and other extensions: `executeCommand('dari.fleetOverview', { hosts: ['web1', 'web2'] })` (names or ids; also `profileIds`, `group: 'Prod'`, `all: true`, `show: false` for no tab) returns the rows, worst first.
+
 ## Docker containers
 
 Right-click a host → **Server Tools** → **Docker Containers…**: the containers of the server (running first) with image, status and ports. Pick one for:
@@ -381,6 +389,7 @@ In the Explorer, right-click a remote folder → **Search Text on Server…** / 
 | Search Text on Server… / Search File Names on Server… (`SFTP:`) | `grep` / `find` on the server |
 | Compare with Another Host… / Compare on All Hosts… | Diff a file or folder between two hosts; hash one file on many hosts |
 | Server Status | CPU, memory, disks and top processes of a host |
+| Fleet Overview… | Health of many hosts in one table, worst first (load, memory, disk, failed units, reboot, clock) |
 | Save Password / Delete Saved Password | OS keychain |
 | Copy Diagnostics | Versions, an anonymous settings summary and the recent log for bug reports (opened for review first) |
 | Show Log | Output panel "Dari SSH" |

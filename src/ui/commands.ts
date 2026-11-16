@@ -45,6 +45,7 @@ import { registerFirewallCommands } from './firewall'
 import { registerHostKeyCommands } from './hostKeys'
 import { registerNetworkCommands } from './network'
 import { registerHostDiffCommands } from './hostDiff'
+import { registerFleetCommands } from './fleet'
 import { registerOutputDocuments } from './outputDocument'
 import { registerTerminalCommands } from './terminalCommands'
 import { setupBroadcast } from './broadcast'
@@ -331,6 +332,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerNetworkCommands(ctx, reg),
         ...registerUserAccountCommands(ctx, reg),
         ...registerHostDiffCommands(ctx, reg),
+        ...registerFleetCommands(ctx, reg),
         registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
         ...setupBroadcast(reg),

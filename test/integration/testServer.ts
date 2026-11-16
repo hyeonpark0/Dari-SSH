@@ -909,6 +909,27 @@ ${TEST_GID} 27
                                 finish(0)
                                 return
                             }
+                            if (script.includes('@@dari-fleet')) {
+                                // (before the status fallback: the fleet script contains the status script)
+                                // A busy 4-core systemd box with a full /var, a failed unit, a pending reboot and the clock 5 minutes behind
+                                events.push(`fleet:${authUser}`)
+                                stream.write([
+                                    '@@dari-fleet 1', '@@dari-status 1', '@@now', String(Math.floor(Date.now() / 1000) - 300),
+                                    '@@host', 'e2e-box', '@@kernel', 'Linux 6.1.0 x86_64', '@@os', 'Test Linux 12',
+                                    '@@uptime', '93784.5 100.0', '@@load', '5.20 3.00 2.00 3/180 99',
+                                    '@@cpu', 'cpu  100 0 100 1000 0 0 0 0', 'cpu0 1 0 0 0', 'cpu1 1 0 0 0', 'cpu2 1 0 0 0', 'cpu3 1 0 0 0',
+                                    '@@mem', 'MemTotal: 2000000 kB', 'MemAvailable: 500000 kB', 'SwapTotal: 1000000 kB', 'SwapFree: 900000 kB',
+                                    '@@page', '4096',
+                                    '@@df', 'Filesystem 1024-blocks Used Available Capacity Mounted on',
+                                    '/dev/vda1 10000000 4000000 6000000 40% /', '/dev/vdb1 1000000 930000 70000 93% /var',
+                                    '@@init', 'systemd',
+                                    '@@failed', 'backup.service loaded failed failed Nightly backup', '#rc 0',
+                                    '@@reboot', 'file /var/run/reboot-required', 'pkg linux-image-6.1.0-20-amd64',
+                                    '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (!script.includes('@@dari-status')) {
                                 finish(1)
                                 return
