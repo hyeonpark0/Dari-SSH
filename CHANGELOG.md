@@ -25,6 +25,15 @@
   - 권한은 Docker 컨테이너와 같이 docker 그룹, 아니면 비밀번호 없는 `sudo -n`. sudo 규칙이 `/usr/bin/docker` 만 허용하면 `sudo -n docker-compose` 는 "a password is required" — 이때 compose 명령 이름을 넣어 안내
   - `{ host, project, action }` 으로 단축키·다른 확장에서 바로 실행 (`downVolumes` 는 항상 확인)
 
+
+- **ZModem 파일 전송 (`sz` / `rz`)** (Tabby 의 `term/features/zmodem.ts`): SSH 터미널에서 서버의 `sz 파일…` → 이 PC 에 저장할 곳을 묻고 받기, `rz` → 파일 고르기 창에서 고른 파일 보내기
+  - 저장 창은 작업 영역 폴더나 다운로드 폴더에서, 여러 파일이면 폴더 하나. 이미 있는 파일은 **바꾸기 / 둘 다 유지 / 건너뛰기** (묻지 않고 덮어쓰지 않음), 서버가 보낸 이름은 정리 (폴더·`..`·Windows 에서 못 쓰는 글자 제거). 받는 동안은 임시 파일에 쓰고 끝나면 옮겨서, 저장 창을 늦게 닫아도 `sz` 가 기다리다 끊지 않음
+  - 서버에 이미 있는 파일은 `rz` 가 거부 → "건너뜀" 으로 표시. 파일 고르는 데 오래 걸려도 `rz` 의 다음 ZRINIT 을 기다렸다 보내서, `rz` 가 끝난 셸에 데이터를 입력하지 않음
+  - 진행 알림 (파일·크기·속도, **취소**), 터미널의 **Ctrl+C** 로도 취소 (lrzsz 에 중단 신호 CAN×8, 오는 중이던 데이터는 터미널에 나오지 않음). 전송 중 입력은 셸로 가지 않고, 동시 입력 그룹·활동 알림·출력 저장에도 전송 바이트가 들어가지 않음. 끝나면 터미널에 요약 한 줄
+  - 서버가 보내는 명령 실행 요청 (`sz -c`, ZCOMMAND) 은 거부. 서버에 `lrzsz` 가 있어야 하며 설치하지 않음
+  - 터미널 탭 메뉴 **파일 보내기 (ZModem rz)** / **파일 받기 (ZModem sz)** (명령이 `rz` / `sz -- '…'` 를 입력), 설정 `dari.terminal.zmodem` (기본 켬). `dari.zmodemSend` `{ terminal, files }` · `dari.zmodemReceive` `{ terminal, paths, folder, onExists }` · `dari.zmodemCancel` 은 인자로 실행하고 결과를 돌려줌
+  - 프로토콜 (hex·binary 헤더, CRC-16/32, ZDLE, ZRQINIT~ZFIN) 은 의존성 없이 직접 구현 (`zmodem.js` 는 오래되어 쓰지 않음)
+
 ## 0.34.0
 
 - **보고 있지 않은 터미널 알림** (Tabby 의 "활동 알림"·"프로세스 완료 알림"): SSH 터미널 탭 우클릭 (또는 명령 팔레트) → **새 출력 알림** / **출력이 멈추면 알림**

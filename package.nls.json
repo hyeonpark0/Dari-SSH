@@ -193,5 +193,9 @@
   "command.terminalNotifyQuiet.title": "Notify When Quiet",
   "command.terminalNotifyQuietOff.title": "Stop Notifying When Quiet",
   "command.terminalNotifyStatus.title": "Terminal Notification Status",
-  "config.terminal.notifyQuietSeconds.description": "For SSH terminals with **Notify When Quiet** on: how many seconds the output must stop (after output that arrived while you were not looking at the terminal) before the notification appears."
+  "config.terminal.notifyQuietSeconds.description": "For SSH terminals with **Notify When Quiet** on: how many seconds the output must stop (after output that arrived while you were not looking at the terminal) before the notification appears.",
+  "command.zmodemSend.title": "Send Files (ZModem rz)",
+  "command.zmodemReceive.title": "Receive Files (ZModem sz)",
+  "command.zmodemCancel.title": "Cancel ZModem Transfer",
+  "config.terminal.zmodem.description": "ZModem file transfer in SSH terminals: when `sz file` runs on the server, offer to save the file(s) on this PC; when `rz` runs, offer to pick files to send. Needs `lrzsz` on the server (nothing is installed). Turn off to show the raw ZModem bytes instead."
 }

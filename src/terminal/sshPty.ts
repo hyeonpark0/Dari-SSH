@@ -17,6 +17,16 @@ import { sessionEndAction } from './sessionEnd'
 import { SudoPrompt, SudoPromptDetector } from './sudoPrompt'
 import { DetectedPort, PortDetector } from './portDetect'
 import { inputBroadcast } from './broadcast'
+import { ZmodemDetector, ZmodemStart } from './zmodem'
+import type { ZmodemIo } from './zmodemSession'
+
+/** A ZModem transfer that owns the shell channel while it runs (src/ui/zmodem.ts) */
+export interface ZmodemTransfer {
+    /** Bytes from the server */
+    feed (data: Buffer): void
+    /** `notifyServer` false: the channel is gone, don't write the abort sequence */
+    cancel (reason?: string, notifyServer?: boolean): void
+}
 
 /**
  * Optional services the UI layer plugs in on activation (TERM-15/25/26). The pty itself only reports
@@ -35,6 +45,11 @@ export interface TerminalHooks {
     cwdChanged?(pty: SshPseudoterminal, cwd: string): void
     /** Directory to start in for hosts with rememberCwd */
     rememberedCwd?(profile: HostProfile): string | undefined
+    /**
+     * `sz` / `rz` started in the shell (ZModem). Returns the transfer that gets the channel's bytes
+     * until it calls `done` with what the server printed after it, or undefined to show the bytes.
+     */
+    zmodem?(pty: SshPseudoterminal, start: ZmodemStart, io: ZmodemIo, done: (rest: Buffer) => void): ZmodemTransfer | undefined
 }
 
 let hooks: TerminalHooks = {}
@@ -77,6 +92,9 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     /** Markers shown before the tab name, by owner (broadcast input, notifications), and the dynamic title they go with */
     private readonly namePrefixes = new Map<string, string>()
     private title?: string
+    private zmodemDetector = new ZmodemDetector()
+    /** A ZModem transfer runs: channel bytes go to it, typing doesn't reach the shell */
+    private transfer?: ZmodemTransfer
 
     constructor (
         readonly profile: HostProfile,
@@ -94,6 +112,20 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         return this.phase === 'open'
     }
 
+    /** A ZModem transfer (sz / rz) runs in this terminal */
+    get transferring (): boolean {
+        return !!this.transfer
+    }
+
+    /** Cancels the running ZModem transfer (false: none) */
+    cancelTransfer (): boolean {
+        if (!this.transfer) {
+            return false
+        }
+        this.transfer.cancel()
+        return true
+    }
+
     /** User name the current connection logged in with */
     /** The connection the shell runs on (while connected) */
     get connection (): SshConnection | undefined {
@@ -109,7 +141,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
      * (i.e. the prompt the user agreed to answer is still the last thing on screen).
      */
     typeSecretIfIdle (activity: number, secret: string): boolean {
-        if (this.phase !== 'open' || !this.channel || this.activity !== activity) {
+        if (this.phase !== 'open' || !this.channel || this.activity !== activity || this.transfer) {
             return false
         }
         this.sudo.reset()
@@ -140,6 +172,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         this.phase = 'connecting'
         this.decoder = new TextDecoder('utf-8')
         this.osc = new OscScanner()
+        this.zmodemDetector = new ZmodemDetector()
         this.abort = new AbortController()
 
         let conn: SshConnection
@@ -200,6 +233,60 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     }
 
     private onOutput (channel: ClientChannel, data: Buffer): void {
+        if (this.transfer) {
+            this.transfer.feed(data)
+            return
+        }
+        if (!hooks.zmodem) {
+            this.onText(channel, data)
+            return
+        }
+        const found = this.zmodemDetector.feed(data)
+        if (found.before.length) {
+            this.onText(channel, found.before)
+        }
+        if (found.start && !this.startTransfer(channel, found.start)) {
+            this.onText(channel, Buffer.concat([found.start.raw, found.start.rest]))
+        }
+    }
+
+    /** Hands the channel to a ZModem transfer; false when the UI layer doesn't take it */
+    private startTransfer (channel: ClientChannel, start: ZmodemStart): boolean {
+        const io: ZmodemIo = {
+            write: d => this.channel === channel ? channel.write(d) : true,
+            whenWritable: () => new Promise<void>(resolve => {
+                const done = (): void => {
+                    channel.off('drain', done)
+                    channel.off('close', done)
+                    resolve()
+                }
+                channel.on('drain', done)
+                channel.on('close', done)
+            }),
+        }
+        let over = false
+        const transfer = hooks.zmodem!(this, start, io, rest => {
+            // One transfer at a time: the one running is this one
+            over = true
+            this.transfer = undefined
+            if (rest.length && this.channel === channel) {
+                this.onOutput(channel, rest)
+            }
+        })
+        if (!transfer) {
+            return false
+        }
+        if (!over) {
+            this.transfer = transfer
+            this.sudo.reset()
+            if (start.rest.length) {
+                transfer.feed(start.rest)
+            }
+        }
+        return true
+    }
+
+    private onText (channel: ClientChannel, data: Buffer): void {
         const text = this.decoder.decode(data, { stream: true })
         this.write(text)
         if (text) {
@@ -250,6 +337,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
                 this.write(tail)
             }
             this.channel = undefined
+            this.endTransfer(t('the connection closed'))
             this.releaseConnection()
             inputBroadcast.leave(this, 'disconnected')
             const userEnded = this.userEndedSession()
@@ -262,6 +350,13 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         // The server may send EOF, CLOSE or both, in any order — whichever comes first (Tabby shell.ts)
         channel.on('close', onEnd)
         channel.on('exit', () => setTimeout(onEnd, 200))
+    }
+
+    /** The channel is gone: a running transfer stops without writing to it */
+    private endTransfer (reason: string): void {
+        const transfer = this.transfer
+        this.transfer = undefined
+        transfer?.cancel(reason, false)
     }
 
     /** Tabby's isSessionExplicitlyTerminated: Ctrl+D or `exit` as the last input. */
@@ -328,6 +423,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         this.clearReconnectTimer()
         this.reconnectAttempts = 0
         inputBroadcast.leave(this, 'disconnected')
+        this.endTransfer(t('the connection closed'))
         const old = this.channel
         this.channel = undefined
         this.abort?.abort()
@@ -342,6 +438,13 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     handleInput (data: string, mirror = true): void {
         switch (this.phase) {
             case 'open':
+                if (this.transfer) {
+                    // The shell is busy with sz / rz: only Ctrl+C (cancel the transfer) does something
+                    if (data.includes('')) {
+                        this.transfer.cancel()
+                    }
+                    return
+                }
                 this.typeIntoShell(data)
                 if (mirror) {
                     inputBroadcast.input(this, data)
@@ -376,7 +479,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
 
     /** Input typed in another terminal of the broadcast group */
     mirrorInput (data: string): void {
-        if (this.phase === 'open') {
+        if (this.phase === 'open' && !this.transfer) {
             this.typeIntoShell(data)
         }
     }
@@ -420,6 +523,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     close (): void {
         this.phase = 'closed'
         inputBroadcast.leave(this, 'closed')
+        this.endTransfer(t('the terminal closed'))
         this.clearReconnectTimer()
         this.abort?.abort()
         const ch = this.channel
