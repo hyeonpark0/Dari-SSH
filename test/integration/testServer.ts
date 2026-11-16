@@ -42,6 +42,12 @@ export interface TestServer {
     certs: { files: Record<string, string>, serverNames: string[] }
     /** The fake tar for archive transfers (see tarFake.ts); a test may take it away or limit the disk */
     tar: FakeTar
+    /**
+     * The fake authorized_keys files: account → file name → content (missing: no file). The login
+     * account is "tester"; others are read through sudo -n. `sshd`: the sshd_config lines reported;
+     * `changeBeforeWrite`: what "someone else" writes to the file right before the next write (then cleared).
+     */
+    authKeys: { files: Record<string, Record<string, string>>, sshd: string[], changeBeforeWrite?: string }
     close(): Promise<void>
 }
 
@@ -329,6 +335,7 @@ export async function startTestServer (): Promise<TestServer> {
     const crontab: { text?: string } = {}
     const certs: TestServer['certs'] = { files: {}, serverNames: [] }
     const tar: FakeTar = { available: true, gzip: true, diskLimit: 0 }
+    const authKeys: TestServer['authKeys'] = { files: { tester: {} }, sshd: ['PasswordAuthentication no', 'KbdInteractiveAuthentication no'] }
     const connections = new Set<Connection>()
 
     const server = new Server({ hostKeys: [hostKey.private] }, client => {
@@ -778,6 +785,57 @@ ${TEST_GID} 27
                                 finish(0)
                                 return
                             }
+                            if (script.includes('@@dari-authkeys-write')) {
+                                // the authorized_keys write script: refuses when the file is not what was read, else keeps a backup
+                                const unquote = (name: string): string => new RegExp(`^${name}='((?:[^']|'\\\\'')*)'`, 'm').exec(script)?.[1].replace(/'\\''/g, "'") ?? ''
+                                const file = unquote('F')
+                                const m = /^\/home\/tester\/\.ssh\/(authorized_keys2?)$/.exec(file)
+                                const expected = /^ES=(\S+);/m.exec(script)?.[1]
+                                const files = authKeys.files.tester
+                                const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
+                                if (m && authKeys.changeBeforeWrite !== undefined) {
+                                    files[m[1]] = authKeys.changeBeforeWrite
+                                    authKeys.changeBeforeWrite = undefined
+                                }
+                                let result: string
+                                if (!m) {
+                                    result = 'failed temp'
+                                } else if (files[m[1]] === undefined ? expected !== '-' : expected !== sha(files[m[1]])) {
+                                    result = 'changed'
+                                } else {
+                                    if (files[m[1]] !== undefined) {
+                                        files[m[1] + '.dari-bak'] = files[m[1]]
+                                    }
+                                    files[m[1]] = unquote('N')
+                                    result = `ok sha256 ${sha(files[m[1]])}`
+                                }
+                                events.push(`authkeys:write:${result.split(' ')[0]}`)
+                                stream.write(`@@dari-authkeys-write 1\n@@result ${result}\n`)
+                                finish(0)
+                                return
+                            }
+                            if (script.includes('@@dari-authkeys')) {
+                                // like Debian as "tester" with NOPASSWD sudo: other accounts' keys through sudo -n
+                                const user = /^T='([^']*)'/m.exec(script)?.[1] || 'tester'
+                                const nonce = /^N='([^']*)'/m.exec(script)?.[1] ?? ''
+                                events.push(`authkeys:read:${user}`)
+                                const files = authKeys.files[user]
+                                const out = ['@@dari-authkeys 1', '@@user tester', `@@uid ${TEST_UID}`]
+                                if (!files) {
+                                    out.push(`@@nouser ${user}`, '@@end', '')
+                                } else {
+                                    out.push(`@@target ${user}`, `@@home /home/${user}`, '@@sshdfile /etc/ssh/sshd_config', ...authKeys.sshd.map(l => `@@sshd /etc/ssh/sshd_config\t${l}`),
+                                        user === 'tester' ? '@@via self' : '@@via sudo')
+                                    for (const name of ['authorized_keys', 'authorized_keys2']) {
+                                        const text = files[name]
+                                        out.push(text === undefined ? `@@file ${name} missing` : `@@file ${name} ok 600 1000 1000 0 1\n${text}\n@@end-${nonce}`)
+                                    }
+                                    out.push('@@end', '')
+                                }
+                                stream.write(out.join('\n'))
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-accounts')) {
                                 // like Debian 12 as an account with NOPASSWD: ALL: shadow, sudoers and keys through sudo -n
                                 events.push('accounts:read')
@@ -1008,6 +1066,7 @@ ${TEST_GID} 27
         crontab,
         certs,
         tar,
+        authKeys,
         close: async () => {
             for (const c of connections) {
                 c.end()

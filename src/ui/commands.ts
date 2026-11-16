@@ -39,6 +39,7 @@ import { registerTimerCommands } from './timers'
 import { registerPackageUpdateCommands } from './packageUpdates'
 import { registerLoginHistoryCommands } from './loginHistory'
 import { registerUserAccountCommands } from './userAccounts'
+import { registerAuthorizedKeysCommands } from './authorizedKeys'
 import { registerRecentErrorsCommands } from './recentErrors'
 import { registerTlsCertificateCommands } from './tlsCertificates'
 import { registerFirewallCommands } from './firewall'
@@ -331,6 +332,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerHostKeyCommands(ctx, reg),
         ...registerNetworkCommands(ctx, reg),
         ...registerUserAccountCommands(ctx, reg),
+        ...registerAuthorizedKeysCommands(ctx, reg),
         ...registerHostDiffCommands(ctx, reg),
         ...registerFleetCommands(ctx, reg),
         registerOutputDocuments(),

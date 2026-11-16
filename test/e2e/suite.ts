@@ -1009,6 +1009,86 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
         })
 
+        await step('authorized keys: list (key in use, options, broken line), add, refuse risky removals, remove, changed file, another account', async () => {
+            type Line = { kind: string, line: number, fingerprint?: string, comment?: string, options?: { name: string, value?: string }[], inUse?: boolean, error?: string }
+            type Report = {
+                user: string, target: string, readOnly: boolean, via: string, keyInUse?: string, authMethod?: string
+                files: { name: string, state: string, text: string, lines: Line[] }[], sshd: { passwordLogin: string }
+            }
+            const fp = (pub: string) => 'SHA256:' + crypto.createHash('sha256').update(Buffer.from(pub.trim().split(/\s+/)[1], 'base64')).digest('base64').replace(/=+$/, '')
+            const mine = srv.clientKey.public.trim().split(/\s+/).slice(0, 2).join(' ')
+            const other = keyPair().public.trim().split(/\s+/).slice(0, 2).join(' ')
+            const files = srv.authKeys.files.tester
+            files.authorized_keys = `# laptop\n${mine} me@laptop\n\nfrom="10.0.0.0/8,192.168.0.0/16",no-pty ${other} ci\nssh-ed25519 AAAA-broken\n`
+            srv.events.length = 0
+            const call = <T>(args: object) => vscode.commands.executeCommand<T>('dari.authorizedKeys', { profileId: HOST_ID, ...args })
+
+            const r = await call<Report>({ action: 'report' })
+            assert.deepEqual([r.user, r.target, r.readOnly, r.authMethod, r.keyInUse, r.sshd.passwordLogin], ['tester', 'tester', false, 'publickey', fp(mine), 'no'])
+            const lines = r.files[0].lines
+            assert.deepEqual(lines.map(l => l.kind), ['comment', 'key', 'blank', 'key', 'invalid'])
+            assert.deepEqual([lines[1].inUse, lines[1].comment, lines[3].inUse, lines[3].fingerprint], [true, 'me@laptop', undefined, fp(other)])
+            assert.deepEqual(lines[3].options, [{ name: 'from', value: '10.0.0.0/8,192.168.0.0/16' }, { name: 'no-pty' }])
+            assert.match(lines[4].error ?? '', /base64/)
+            assert.deepEqual(r.files.map(f => `${f.name}:${f.state}`), ['authorized_keys:ok', 'authorized_keys2:missing'])
+
+            // add: a new key once, the second time it is already there (nothing written)
+            const added = keyPair().public.trim().split(/\s+/).slice(0, 2).join(' ') + ' new@pc'
+            const before = files.authorized_keys
+            assert.deepEqual(await call({ action: 'add', key: `restrict ${added}\n` }), { added: [fp(added)], skipped: [] })
+            assert.equal(files.authorized_keys, `${before}restrict ${added}\n`)
+            assert.equal(files['authorized_keys.dari-bak'], before)
+            assert.deepEqual(await call({ action: 'add', key: added }), { added: [], skipped: [fp(added)] })
+            assert.equal(srv.events.filter(e => e.startsWith('authkeys:write')).length, 1)
+            assert.equal(await call({ action: 'add', key: 'not a key' }), undefined, 'refused with an error')
+
+            // the key this connection uses: only with force (password login is off)
+            const risky = await call<{ refused: string, check: { inUse: boolean } }>({ action: 'remove', fingerprint: fp(mine) })
+            assert.deepEqual([risky.refused, risky.check.inUse], ['risky', true])
+            assert.ok(files.authorized_keys.includes(mine))
+            // another key; the broken line by its number
+            assert.deepEqual(await call({ action: 'remove', fingerprint: fp(other) }), { removed: 1, backup: '/home/tester/.ssh/authorized_keys.dari-bak' })
+            assert.ok(!files.authorized_keys.includes(other))
+            assert.deepEqual(await call({ action: 'remove', line: 4 }), { removed: 1, backup: '/home/tester/.ssh/authorized_keys.dari-bak' })
+            assert.equal(files.authorized_keys, `# laptop\n${mine} me@laptop\n\nrestrict ${added}\n`)
+
+            // someone else writes the file between reading and writing: nothing is overwritten
+            const theirs = `${files.authorized_keys}# added by someone else\n`
+            srv.authKeys.changeBeforeWrite = theirs
+            assert.equal(await call({ action: 'remove', fingerprint: fp(added) }), undefined)
+            assert.equal(files.authorized_keys, theirs)
+            assert.ok(srv.events.includes('authkeys:write:changed'))
+            await vscode.commands.executeCommand('notifications.clearAll')
+
+            // the last key, which this connection uses, with password login off: refused even with force
+            files.authorized_keys = `${mine} me@laptop\n`
+            const last = await call<{ refused: string }>({ action: 'remove', fingerprint: fp(mine), force: true })
+            assert.equal(last.refused, 'lastKey')
+            assert.equal(files.authorized_keys, `${mine} me@laptop\n`)
+
+            // another account through sudo -n: shown, never changed; an unknown account
+            srv.authKeys.files.alice = { authorized_keys: `${other} alice@home\n` }
+            const alice = await call<Report>({ action: 'report', user: 'alice' })
+            assert.deepEqual([alice.target, alice.readOnly, alice.via, alice.files[0].lines[0].fingerprint], ['alice', true, 'sudo', fp(other)])
+            const writes = srv.events.filter(e => e.startsWith('authkeys:write')).length
+            assert.equal(await call({ action: 'remove', user: 'alice', fingerprint: fp(other) }), undefined)
+            assert.equal(srv.events.filter(e => e.startsWith('authkeys:write')).length, writes)
+            assert.equal(await call({ action: 'report', user: 'zed' }), undefined)
+            await vscode.commands.executeCommand('notifications.clearAll')
+
+            // open as text, then the list
+            await call({ action: 'open' })
+            await waitFor('file opened', () => vscode.window.activeTextEditor?.document.uri.scheme === 'dari-output' &&
+                vscode.window.activeTextEditor.document.getText() === files.authorized_keys)
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+            srv.events.length = 0
+            const shown = call({})
+            await waitFor('read for the list', () => srv.events.includes('authkeys:read:tester'))
+            await new Promise(res => setTimeout(res, 300))
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await shown
+        })
+
         await step('archive transfer: a folder downloads and uploads as one tar stream (fake tar), compared with file-by-file SFTP', async () => {
             type Summary = { files: number, symlinks: number, transferred: number, seconds: number, target: string }
             const count = 1000

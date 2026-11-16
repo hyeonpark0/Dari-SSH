@@ -527,6 +527,12 @@
         "icon": "$(person)"
       },
       {
+        "command": "dari.authorizedKeys",
+        "title": "%command.authorizedKeys.title%",
+        "category": "SSH",
+        "icon": "$(key)"
+      },
+      {
         "command": "dari.network",
         "title": "%command.network.title%",
         "category": "SSH",
@@ -1276,6 +1282,10 @@
         {
           "command": "dari.userAccounts",
           "group": "2_manage@8"
+        },
+        {
+          "command": "dari.authorizedKeys",
+          "group": "2_manage@9"
         },
         {
           "command": "dari.editCrontab",
