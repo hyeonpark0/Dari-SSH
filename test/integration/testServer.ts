@@ -15,7 +15,7 @@ import * as fs from 'fs'
 import * as net from 'net'
 import * as os from 'os'
 import * as path from 'path'
-import { timingSafeEqual } from 'crypto'
+import { createHash, timingSafeEqual } from 'crypto'
 import { Server, utils, Connection, ParsedKey, SFTPWrapper } from 'ssh2'
 import { FakeTar, handleTarExec } from './tarFake'
 
@@ -76,6 +76,85 @@ function errnoToStatus (e: NodeJS.ErrnoException): number {
         case 'EPERM': return STATUS_CODE.PERMISSION_DENIED
         default: return STATUS_CODE.FAILURE
     }
+}
+
+/** The value of `NAME='…'` (shellQuote form) in a script */
+function shellVar (script: string, name: string): string {
+    const m = new RegExp(`^${name}=((?:'[^']*'|\\\\')+)$`, 'm').exec(script)
+    return m ? m[1].replace(/'\\''/g, '\'').replace(/^'|'$/g, '') : ''
+}
+
+/**
+ * Compare across hosts: answers the folder listing script like GNU find -printf (honours the
+ * depth limit and the -name exclusions), walking the served files in Node
+ */
+function fakeHostDiffList (root: string, script: string): string {
+    const dir = toFsPath(root, shellVar(script, 'R'))
+    const out = ['@@dari-hostdiff-list 1']
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+        return [...out, fs.existsSync(dir) ? '@@notdir' : '@@nodir', '@@end', ''].join('\n')
+    }
+    const depth = Number(/-mindepth 1 -maxdepth (\d+)/.exec(script)?.[1] ?? 10)
+    const glob = (p: string) => new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`)
+    const excluded = [...script.matchAll(/-name '([^']*)'/g)].map(m => glob(m[1]))
+    const lines: string[] = []
+    let deep = false
+    const walk = (abs: string, rel: string, level: number): void => {
+        for (const name of fs.readdirSync(abs).sort()) {
+            if (excluded.some(r => r.test(name))) {
+                continue
+            }
+            const p = path.join(abs, name)
+            const r = rel ? `${rel}/${name}` : name
+            const st = fs.lstatSync(p)
+            if (st.isSymbolicLink()) {
+                lines.push(`l 0 ${Math.floor(st.mtimeMs / 1000)}.0000000000 ${r}`, `> ${fs.readlinkSync(p)}`)
+            } else if (st.isDirectory()) {
+                if (level + 1 === depth) {
+                    deep = true
+                } else {
+                    walk(p, r, level + 1)
+                }
+            } else if (st.isFile()) {
+                lines.push(`f ${st.size} ${Math.floor(st.mtimeMs / 1000)}.0000000000 ${r}`)
+            }
+        }
+    }
+    walk(dir, '', 0)
+    return [...out, '@@tools sha256sum md5sum cksum', ...deep ? ['@@deep'] : [], '@@list gnu', ...lines, '@@end', ''].join('\n')
+}
+
+/** Compare across hosts: answers the hash script like sha256sum / md5sum / cksum reading stdin */
+function fakeHostDiffHash (root: string, script: string): string {
+    const dir = toFsPath(root, shellVar(script, 'R'))
+    if (!fs.existsSync(dir)) {
+        return ['@@dari-hostdiff-hash 1', '@@nodir', '@@end', ''].join('\n')
+    }
+    const tools = (/for t in ([^;]+);/.exec(script)?.[1] ?? '').split(' ').filter(x => ['sha256sum', 'md5sum', 'cksum'].includes(x))
+    const lines = script.split('\n')
+    const from = lines.findIndex(l => /<<'[^']+'$/.test(l))
+    const eof = /<<'([^']+)'$/.exec(lines[from] ?? '')?.[1] ?? ''
+    const paths = lines.slice(from + 1, lines.indexOf(eof, from + 1))
+    const out = ['@@dari-hostdiff-hash 1', `@@tools ${tools.join(' ')}`]
+    for (const p of paths) {
+        out.push(`@@f ${p}`)
+        const abs = path.join(dir, ...p.split('/'))
+        if (!fs.existsSync(abs)) {
+            out.push('@@missing')
+            continue
+        }
+        if (fs.statSync(abs).isDirectory()) {
+            out.push('@@dir')
+            continue
+        }
+        const data = fs.readFileSync(abs)
+        out.push(`@@size ${data.length}`)
+        for (const tool of tools) {
+            const hex = createHash(tool === 'md5sum' ? 'md5' : 'sha256').update(data).digest('hex')
+            out.push(`@@h ${tool} ${tool === 'cksum' ? `${parseInt(hex.slice(0, 8), 16)} ${data.length}` : `${hex}  -`}`)
+        }
+    }
+    return [...out, '@@end', ''].join('\n')
 }
 
 function serveSftp (sftp: SFTPWrapper, root: string): void {
@@ -815,6 +894,18 @@ ${TEST_GID} 27
                                     'web.service enabled enabled', 'worker.service enabled enabled', 'spare.service disabled enabled',
                                     '@@end', '',
                                 ].join('\n'))
+                                finish(0)
+                                return
+                            }
+                            if (script.includes('@@dari-hostdiff-list')) {
+                                events.push(`hostdiff:list:${shellVar(script, 'R')}`)
+                                stream.write(fakeHostDiffList(root, script))
+                                finish(0)
+                                return
+                            }
+                            if (script.includes('@@dari-hostdiff-hash')) {
+                                events.push(`hostdiff:hash:${shellVar(script, 'R')}`)
+                                stream.write(fakeHostDiffHash(root, script))
                                 finish(0)
                                 return
                             }

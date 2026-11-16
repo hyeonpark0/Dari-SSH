@@ -186,6 +186,16 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 
 스크립트·다른 확장: `executeCommand('dari.downloadArchive', sftpUri, undefined, { to: 'C:\\work', exclude: ['node_modules'] })` (또는 `saveAs: 'C:\\work\\x.tar.gz'`), `executeCommand('dari.uploadArchive', 로컬폴더Uri, undefined, { host: 'web', remote: '/srv' })` 는 창 없이 실행하고 요약 (파일 수, 크기, 시간) 을 돌려줍니다.
 
+## 호스트 간 비교
+
+서버 사이의 설정 차이를 찾습니다 — 예: web1 과 web2 의 `/etc/nginx/nginx.conf`.
+
+- **파일**: 탐색기에서 `sftp://` 파일 우클릭 (또는 편집기 탭 메뉴) → **다른 호스트와 비교…** → 다른 호스트 선택 → 같은 경로 그대로 또는 다른 경로 고르기 → VS Code 비교 화면이 `nginx.conf (web1 ↔ web2)` 제목으로 열립니다. 명령 팔레트에서는 첫 번째 호스트, 파일, 두 번째 호스트 순서로 고릅니다.
+- **폴더**: `sftp://` 폴더에서 같은 명령 → 한쪽에만 있는 파일, 다른 파일, 같은 파일 수를 보여 줍니다. 먼저 크기와 시각을 읽고 (`find`, GNU·BusyBox), 크기와 시각이 같으면 같은 파일로 보며 (rsync 처럼), 크기만 같은 파일은 각 서버에서 구한 내용 해시로 비교합니다 (`sha256sum`, 없으면 `sha1sum`·`md5sum`·`cksum` 중 두 서버에 모두 있는 것). 내려받는 파일은 없습니다. 파일을 고르면 비교 화면 (목록은 열린 채로), **보고서를 텍스트로 열기** 로 전체 보기. `.git`·`node_modules` 는 건너뛰고 10단계보다 깊은 폴더는 들어가지 않습니다 (설정 `dari.hostDiff.exclude`, `dari.hostDiff.maxDepth`). 한쪽에 최대 20,000개 파일.
+- **여러 호스트**: 파일 우클릭 → **모든 호스트에서 비교…** → 그 그룹의 호스트가 골라져 있음 (더하거나 빼기) → 읽기 전용 보고서가 내용이 같은 호스트끼리 묶어 가장 많은 버전부터 보여 줘서 혼자 다른 서버가 눈에 띕니다. 파일이 없거나 접속하지 못한 호스트는 따로 표시합니다.
+
+계정이 읽을 수 없는 파일은 "비교하지 못함" 으로 표시합니다 (`sudo` 는 쓰지 않음). 다른 확장이나 작업에서: `executeCommand('dari.compareWithHost', { hostA: 'web1', pathA: '/etc/nginx', hostB: 'web2', pathB: '/etc/nginx', action: 'report' })` 는 차이 (파일이면 두 해시) 를, `executeCommand('dari.compareOnAllHosts', { host: 'web1', path: '/etc/nginx/nginx.conf', hosts: ['web2', 'web3'], action: 'report' })` 는 묶음을 화면 없이 돌려줍니다.
+
 ## 서버 상태
 
 호스트 우클릭 → **서버 도구** → **서버 상태** (또는 `SSH: 서버 상태`): CPU, 메모리, 스왑, 평균 부하, 가동 시간, 디스크, 많이 쓰는 프로세스를 패널이 보이는 동안 3초마다 갱신합니다 (**일시 정지** 로 멈춤). 갱신마다 짧은 명령 하나로 `/proc` 를 읽고 `df` 를 실행할 뿐이라 서버에 설치할 것이 없고, BusyBox 서버에서도 됩니다. Linux `/proc` 가 없는 서버(macOS, BSD)는 디스크만 보입니다.
@@ -359,6 +369,7 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 | 포트 포워딩 추가… / 포워딩만 연결 | 포트 포워딩 |
 | 연결 끊기 / 모든 연결 끊기 / 연결된 호스트 보기 | 상태 표시줄의 호스트 이름을 눌러도 됩니다 |
 | 서버에서 텍스트 검색… / 서버에서 파일 이름 검색… (`SFTP:`) | 서버에서 `grep` / `find` |
+| 다른 호스트와 비교… / 모든 호스트에서 비교… | 두 호스트의 파일·폴더 비교, 한 파일을 여러 호스트에서 해시로 비교 |
 | 서버 상태 | 호스트의 CPU·메모리·디스크·많이 쓰는 프로세스 |
 | 비밀번호 저장 / 저장된 비밀번호 삭제 | OS 키체인 |
 | 진단 정보 복사 | 버전, 익명 설정 요약, 최근 로그 (버그 신고용, 먼저 에디터로 열어 확인) |
