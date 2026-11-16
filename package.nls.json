@@ -38,6 +38,7 @@
   "command.followFile.title": "Follow File (tail -f)",
   "command.forgetPassword.title": "Delete Saved Password",
   "command.importTabby.title": "Import from Tabby…",
+  "command.exportSshConfig.title": "Export Hosts to SSH Config…",
   "command.linkFolder.title": "Link with Server Folder…",
   "command.manageLinks.title": "Linked Folders…",
   "command.moveToGroup.title": "Move to Group…",

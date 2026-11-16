@@ -9,6 +9,12 @@
   - 이스케이프 시퀀스만 있는 출력·확장의 안내 줄·다른 곳으로 옮긴 직후 1초 동안의 다시 그리기는 세지 않음
   - `{ terminal, enabled }` 인자로 단축키·테스트에서 사용, 결과로 그 터미널의 상태
 
+
+- **SSH config로 내보내기**: 명령 팔레트·호스트 목록 **…**·호스트/그룹/"내 호스트" 우클릭 → **호스트를 SSH config로 내보내기…** → 호스트 고르기 (그룹별, `~/.ssh/config` 호스트는 이미 있으므로 선택 안 됨) → **~/.ssh/config 갱신** / **다른 파일…** / **클립보드에 복사** / **새 문서로 열기** → 일반 `ssh`·`scp`·VS Code Remote-SSH 에서도 같은 호스트 사용
+  - 파일에는 `# >>> Dari SSH >>>` / `# <<< Dari SSH <<<` 사이에 쓰고, 다시 내보내면 이 블록만 바꿈 (나머지·줄 끝 형식·BOM 유지, `<파일>.dari-backup` 백업). 새 블록은 첫 `Host`/`Match` 위에 넣어 `Host *` 가 값을 덮어쓰지 않음. 이 블록의 호스트는 Dari 목록에 두 번 나오지 않음
+  - HostName·Port·User·IdentityFile (+IdentitiesOnly)·PreferredAuthentications·ProxyJump (점프 호스트는 내보낸 별칭, 필요한 점프 호스트도 함께)·ProxyCommand·ForwardAgent·ForwardX11·Local/Remote/DynamicForward·ServerAlive*·ConnectTimeout·알고리즘·Compression. SOCKS/HTTP 프록시·시작 폴더·로그인 스크립트 등 OpenSSH 에 없는 것은 `# Dari: …` 주석 (프록시는 `ProxyCommand nc -X …`, 시작 폴더는 `RemoteCommand` 를 주석으로만). 비밀번호는 쓰지 않음
+  - `{ hosts: [id], destination: "file" | "clipboard" | "document", file }` 로 창 없이 실행하고 별칭 목록을 돌려줌
+
 ## 0.33.1
 
 - **여러 터미널 동시 입력 단축키**: **Ctrl+Alt+Shift+B** (macOS: Cmd+Alt+Shift+B) 를 누르면 연결된 모든 SSH 터미널에서 바로 동시 입력이 켜지고 (고르기·확인 창 없이), 한 번 더 누르면 꺼짐

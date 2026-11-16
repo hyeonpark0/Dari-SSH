@@ -14,6 +14,7 @@ import * as crypto from 'crypto'
 import { ParsedKey, utils } from 'ssh2'
 import { keyPair, startTestServer, TestServer } from '../integration/testServer'
 import { makeSmallFiles, snapshot } from '../integration/sftpFolderCopy'
+import { sshConfigHostId } from '../../src/config/sshConfigImport'
 
 interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
@@ -124,7 +125,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -1113,6 +1114,42 @@ other.example ssh-ed25519 ${current.toString('base64')}
             assert.deepEqual([all.tool, all.groups.map(x => x.hosts), all.missing, all.problems], ['sha256sum', [['E2E', 'Behind bastion']], [], []])
             const none = await vscode.commands.executeCommand<Groups>('dari.compareOnAllHosts', { host: HOST_ID, path: '/hostdiff/nope.conf', hosts: [JUMP_TARGET_ID], action: 'report' })
             assert.deepEqual(none.missing, ['E2E', 'Behind bastion'])
+        })
+
+        await step('export hosts to SSH config: a managed block in a file, re-export replaces only that block, the importer skips it', async () => {
+            const file = path.join(tmp, 'ssh_config')
+            const mine = '# my own host\r\nHost other\r\n    HostName other.example\r\n'
+            fs.writeFileSync(file, mine)
+            type Result = { hosts: { id: string, alias: string, addedAsJump: boolean }[], file: string, backup?: string, replaced: boolean }
+            const first = await vscode.commands.executeCommand<Result>('dari.exportSshConfig', { hosts: [JUMP_TARGET_ID], destination: 'file', file })
+            // the jump host comes along so ProxyJump resolves
+            assert.deepEqual(first.hosts.map(h => [h.id, h.alias, h.addedAsJump]), [[JUMP_TARGET_ID, 'behind-bastion', false], [HOST_ID, 'e2e', true]])
+            assert.equal(first.replaced, false)
+            assert.equal(fs.readFileSync(first.backup!, 'utf8'), mine)
+            const text1 = fs.readFileSync(file, 'utf8')
+            assert.ok(text1.startsWith('# >>> Dari SSH >>>\r\n') && text1.endsWith(`# <<< Dari SSH <<<\r\n\r\n${mine}`), text1)
+            assert.ok(text1.includes(`Host behind-bastion\r\n    HostName 127.0.0.1\r\n    Port ${srv.port}\r\n    User key\r\n`), text1)
+            assert.ok(text1.includes('    ProxyJump e2e\r\n') && text1.includes('Host e2e\r\n'), text1)
+            assert.doesNotMatch(text1.replace(/\r\n/g, ''), /\n/, 'CRLF kept')
+
+            const second = await vscode.commands.executeCommand<Result>('dari.exportSshConfig', { hosts: [HOST_ID], destination: 'file', file })
+            assert.equal(second.replaced, true)
+            const text2 = fs.readFileSync(file, 'utf8')
+            assert.equal(text2.split('# >>> Dari SSH >>>').length, 2, 'one block')
+            assert.ok(!text2.includes('behind-bastion') && text2.includes('Host e2e\r\n'), text2)
+            assert.ok(text2.endsWith(`# <<< Dari SSH <<<\r\n\r\n${mine}`), text2)
+
+            // Read as ~/.ssh/config: only the user's own host is listed, not the exported copies
+            const cfg = vscode.workspace.getConfiguration('dari')
+            await cfg.update('sshConfigPath', file, vscode.ConfigurationTarget.Global)
+            await cfg.update('importSshConfig', true, vscode.ConfigurationTarget.Global)
+            try {
+                await waitFor('~/.ssh/config host listed', () => api!.hostTreeItem(sshConfigHostId('other')) !== undefined)
+                assert.equal(api!.hostTreeItem(sshConfigHostId('e2e')), undefined)
+            } finally {
+                await cfg.update('importSshConfig', false, vscode.ConfigurationTarget.Global)
+                await cfg.update('sshConfigPath', undefined, vscode.ConfigurationTarget.Global)
+            }
         })
 
         console.log('E2E passed')

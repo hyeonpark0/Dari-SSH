@@ -38,6 +38,7 @@
   "command.followFile.title": "로그 따라가기 (tail -f)",
   "command.forgetPassword.title": "저장된 비밀번호 삭제",
   "command.importTabby.title": "Tabby에서 가져오기…",
+  "command.exportSshConfig.title": "호스트를 SSH config로 내보내기…",
   "command.linkFolder.title": "서버 폴더와 연결…",
   "command.manageLinks.title": "연결된 폴더…",
   "command.moveToGroup.title": "그룹으로 이동…",
