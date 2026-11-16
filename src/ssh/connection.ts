@@ -469,9 +469,10 @@ export class SshConnection {
                         // Same as Tabby: a stored password that no longer works is forgotten (DATA-20)
                         void this.deps.secrets.delete(passwordKey(username, p.host, p.port))
                     }
-                    fail(new Error(t('Authentication failed (all available authentication methods were tried)')))
+                    // `level` stays on the error so callers can tell the kind apart from the translated text
+                    fail(Object.assign(new Error(t('Authentication failed (all available authentication methods were tried)')), { level: err.level }))
                 } else if (err.level === 'client-timeout') {
-                    fail(new Error(t('Connection timed out ({0} seconds)', p.readyTimeout / 1000)))
+                    fail(Object.assign(new Error(t('Connection timed out ({0} seconds)', p.readyTimeout / 1000)), { level: err.level }))
                 } else {
                     fail(err)
                 }

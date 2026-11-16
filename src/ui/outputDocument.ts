@@ -6,11 +6,14 @@ import * as vscode from 'vscode'
 
 const SCHEME = 'dari-output'
 const contents = new Map<string, string>()
+const changes = new vscode.EventEmitter<vscode.Uri>()
 let counter = 0
 
 export function registerOutputDocuments (): vscode.Disposable {
     return vscode.Disposable.from(
+        changes,
         vscode.workspace.registerTextDocumentContentProvider(SCHEME, {
+            onDidChange: changes.event,
             provideTextDocumentContent: uri => contents.get(uri.toString()) ?? '',
         }),
         vscode.workspace.onDidCloseTextDocument(doc => {
@@ -27,4 +30,10 @@ export async function showOutput (title: string, content: string, language: stri
     contents.set(uri.toString(), content)
     const doc = await vscode.languages.setTextDocumentLanguage(await vscode.workspace.openTextDocument(uri), language)
     return vscode.window.showTextDocument(doc, { preview: true })
+}
+
+/** Replaces the text of a tab opened by `showOutput` (e.g. a refreshed report) */
+export function updateOutput (uri: vscode.Uri, content: string): void {
+    contents.set(uri.toString(), content)
+    changes.fire(uri)
 }

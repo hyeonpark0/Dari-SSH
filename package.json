@@ -443,6 +443,24 @@
         "icon": "$(pulse)"
       },
       {
+        "command": "dari.fleetOverview",
+        "title": "%command.fleetOverview.title%",
+        "category": "SSH",
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "dari.fleetRefresh",
+        "title": "%command.fleetRefresh.title%",
+        "category": "SSH",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dari.fleetHostStatus",
+        "title": "%command.fleetHostStatus.title%",
+        "category": "SSH",
+        "icon": "$(pulse)"
+      },
+      {
         "command": "dari.followFile",
         "title": "%command.followFile.title%",
         "category": "SSH",
@@ -644,6 +662,11 @@
           "command": "dari.disconnectAll",
           "when": "view == dari.hosts",
           "group": "1_conn"
+        },
+        {
+          "command": "dari.fleetOverview",
+          "when": "view == dari.hosts",
+          "group": "1_conn@0"
         },
         {
           "command": "dari.showLog",
@@ -858,6 +881,11 @@
           "group": "1_conn@9"
         },
         {
+          "command": "dari.fleetOverview",
+          "when": "view == dari.hosts && viewItem =~ /^group\\./",
+          "group": "1_conn@8"
+        },
+        {
           "command": "dari.runOnHosts",
           "when": "view == dari.snippetView && viewItem == snippet",
           "group": "1_run@2"
@@ -953,6 +981,18 @@
           "command": "dari.compareWithServer",
           "when": "resourceScheme == file && !explorerResourceIsFolder && dari.hasSyncLinks",
           "group": "dari-sync@4"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "dari.fleetRefresh",
+          "when": "resourceScheme == dari-output && resourcePath in dari.fleetDocs",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dari.fleetHostStatus",
+          "when": "resourceScheme == dari-output && resourcePath in dari.fleetDocs",
+          "group": "navigation@2"
         }
       ],
       "editor/title/context": [
@@ -1071,6 +1111,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "dari.fleetRefresh",
+          "when": "resourceScheme == dari-output && resourcePath in dari.fleetDocs"
+        },
+        {
+          "command": "dari.fleetHostStatus",
+          "when": "resourceScheme == dari-output && resourcePath in dari.fleetDocs"
+        },
         {
           "command": "dari.stopForward",
           "when": "false"
@@ -2132,7 +2180,8 @@
     "test:timers": "npm run test:compile && node out/test/docker/timers.js",
     "test:accounts": "npm run test:compile && node out/test/docker/userAccounts.js",
     "test:tar": "npm run test:compile && node out/test/docker/tarTransfer.js",
-    "test:hostdiff": "npm run test:compile && node out/test/docker/hostDiff.js"
+    "test:hostdiff": "npm run test:compile && node out/test/docker/hostDiff.js",
+    "test:fleet": "npm run test:compile && node out/test/docker/fleet.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",

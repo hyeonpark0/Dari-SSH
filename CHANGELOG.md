@@ -15,6 +15,12 @@
   - HostName·Port·User·IdentityFile (+IdentitiesOnly)·PreferredAuthentications·ProxyJump (점프 호스트는 내보낸 별칭, 필요한 점프 호스트도 함께)·ProxyCommand·ForwardAgent·ForwardX11·Local/Remote/DynamicForward·ServerAlive*·ConnectTimeout·알고리즘·Compression. SOCKS/HTTP 프록시·시작 폴더·로그인 스크립트 등 OpenSSH 에 없는 것은 `# Dari: …` 주석 (프록시는 `ProxyCommand nc -X …`, 시작 폴더는 `RemoteCommand` 를 주석으로만). 비밀번호는 쓰지 않음
   - `{ hosts: [id], destination: "file" | "clipboard" | "document", file }` 로 창 없이 실행하고 별칭 목록을 돌려줌
 
+
+- **호스트 현황 한눈에 보기**: 명령 팔레트 (또는 호스트 목록 **…** 메뉴) → **호스트 현황 한눈에 보기…** → 호스트·그룹 (하위 그룹 포함)·모든 호스트 고르기, 그룹 우클릭이면 바로 → 호스트마다 한 줄인 읽기 전용 표, 나쁜 것 먼저
+  - OS, 가동 시간, CPU 수 대비 부하, 메모리·스왑, 가장 찬 파일 시스템, 실패한 systemd 유닛, 재부팅 필요 (`/var/run/reboot-required` + 패키지, `/run/reboot-needed`, 더 새 RPM 커널, Arch 의 지워진 실행 커널), 이 PC 와의 시계 차이. 경고 `!`·심각 `!!` 표시와 **자세히**
+  - 공유 연결로 최대 5개씩 동시에, 호스트마다 읽기만 하는 `sh -s` 스크립트 하나 (서버 상태 스크립트 재사용, 설치 없음, BusyBox·systemd 없는 서버도). 읽지 못한 호스트는 이유 (인증 실패·시간 초과·연결 안 됨) 와 함께 한 줄로, 진행 알림에서 취소
+  - 탭의 **새로 고침**, **호스트 서버 상태 열기…** (고른 호스트의 서버 상태 패널). `{ hosts | profileIds | group | all, show }` 로 창 없이 실행하고 줄들을 받기
+
 ## 0.33.1
 
 - **여러 터미널 동시 입력 단축키**: **Ctrl+Alt+Shift+B** (macOS: Cmd+Alt+Shift+B) 를 누르면 연결된 모든 SSH 터미널에서 바로 동시 입력이 켜지고 (고르기·확인 창 없이), 한 번 더 누르면 꺼짐
