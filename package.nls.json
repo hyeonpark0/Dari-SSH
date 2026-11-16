@@ -24,6 +24,7 @@
   "command.packageUpdates.title": "Package Updates…",
   "command.loginHistory.title": "Login History…",
   "command.userAccounts.title": "User Accounts…",
+  "command.authorizedKeys.title": "Authorized Keys…",
   "command.recentErrors.title": "Recent Errors…",
   "command.editCrontab.title": "Edit Crontab…",
   "command.timers.title": "Timers (systemd)…",

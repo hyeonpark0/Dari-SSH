@@ -366,6 +366,19 @@ Right-click a host → **Server Tools** → **User Accounts…**: who has an acc
 
 Other extensions or tasks: `executeCommand('dari.userAccounts', { host: 'web', action: 'report' })` returns the parsed accounts without showing anything.
 
+## Authorized keys
+
+Right-click a host → **Server Tools** → **Authorized Keys…**: the SSH keys that may log in as your account (`~/.ssh/authorized_keys`, and `authorized_keys2` if there is one). The top line sums it up ("3 keys · this connection: key id_ed25519 · password login off").
+
+- Every key with its type and size, comment, SHA256 fingerprint (the same as `ssh-keygen -lf`, computed on this PC) and options (`from="…"`, `command="…"`, `restrict`, `no-pty`…; commas inside quotes are fine). ★ marks the key this connection logged in with (a key file or a key from the SSH agent); keys that match a `.pub` file in your `~/.ssh` are named. Comment lines are shown, and lines that are not valid keys (cut off, unknown type, unclosed quote, unknown option) are listed with the reason instead of being dropped.
+- **Add a key…** (top): a `.pub` file from `~/.ssh`, another file, or pasted text. It is checked first (options in front are kept) and you confirm; keys that are already there are skipped.
+- **Remove…** (row button, or pick a key): asks first. Removing the key you logged in with, or the last key, comes with a strong warning unless password login is known to work (from `sshd_config` and `sshd_config.d`, or because this connection used a password). Removing the last key when that would surely lock you out (password login off, or the key in use and password login unknown) is refused: add another key first.
+- Changes are written safely: a temp file in `~/.ssh` with the old mode and group, the old file kept as `authorized_keys.dari-bak`, then renamed over it. If the file changed on the server since it was read, nothing is written (its hash is checked again right before the rename). Symbolic links and files owned by another account are left alone.
+- **Open as text** (top) shows the file in a read-only tab. **Another account…** (top) shows someone else's keys, read as root or with passwordless `sudo -n` (it never asks for a password) — only shown, never changed.
+- Only the default files are managed; if `AuthorizedKeysFile` in `sshd_config` names other files, or `PubkeyAuthentication` is off, the top line says so. Nothing is installed on the server (`sh`, `cat`, `stat`, `sha256sum` or `cksum`, `cp`, `mv`).
+
+Other extensions or tasks: `executeCommand('dari.authorizedKeys', { host: 'web', action: 'report' })` returns the parsed files and the key in use; `action: 'add'` with `key` (text) or `keyFile`, `action: 'remove'` with `fingerprint` (a risky removal needs `force: true`; one that would lock you out is always refused), `user` for another account (read-only).
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).
