@@ -17,6 +17,7 @@
   "command.disconnect.title": "Disconnect",
   "command.disconnectAll.title": "Disconnect All",
   "command.dockerContainers.title": "Docker Containers…",
+  "command.dockerCompose.title": "Docker Compose Projects…",
   "command.services.title": "Services (systemd)…",
   "command.serverPorts.title": "Listening Ports…",
   "command.diskUsage.title": "Disk Usage…",

@@ -649,6 +649,12 @@
         "title": "%command.manageLinks.title%",
         "category": "SSH",
         "icon": "$(link)"
+      },
+      {
+        "command": "dari.dockerCompose",
+        "title": "%command.dockerCompose.title%",
+        "category": "SSH",
+        "icon": "$(layers)"
       }
     ],
     "keybindings": [
@@ -1286,30 +1292,6 @@
           "group": "2_manage@3"
         },
         {
-          "command": "dari.serverPorts",
-          "group": "2_manage@4"
-        },
-        {
-          "command": "dari.diskUsage",
-          "group": "2_manage@5"
-        },
-        {
-          "command": "dari.packageUpdates",
-          "group": "2_manage@6"
-        },
-        {
-          "command": "dari.firewall",
-          "group": "2_manage@7"
-        },
-        {
-          "command": "dari.userAccounts",
-          "group": "2_manage@8"
-        },
-        {
-          "command": "dari.authorizedKeys",
-          "group": "2_manage@9"
-        },
-        {
           "command": "dari.webServer",
           "group": "2_manage@10"
         },
@@ -1320,6 +1302,34 @@
         {
           "command": "dari.timers",
           "group": "3_schedule@8"
+        },
+        {
+          "command": "dari.dockerCompose",
+          "group": "2_manage@4"
+        },
+        {
+          "command": "dari.serverPorts",
+          "group": "2_manage@5"
+        },
+        {
+          "command": "dari.diskUsage",
+          "group": "2_manage@6"
+        },
+        {
+          "command": "dari.packageUpdates",
+          "group": "2_manage@7"
+        },
+        {
+          "command": "dari.firewall",
+          "group": "2_manage@8"
+        },
+        {
+          "command": "dari.userAccounts",
+          "group": "2_manage@9"
+        },
+        {
+          "command": "dari.authorizedKeys",
+          "group": "2_manage@10"
         }
       ]
     },
