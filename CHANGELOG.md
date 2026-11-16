@@ -9,7 +9,6 @@
   - 주소·포트·사용자가 같은 호스트는 건너뛰거나 한 번 물은 뒤 갱신 (키·점프 호스트·프록시 명령만, 이름·그룹은 그대로). ansible-vault 로 암호화된 파일은 안내
   - `{ file | text, format, hosts, group, duplicates, show }` 로 창 없이 실행하고 추가·갱신·건너뛴 호스트를 돌려줌
 
-
 - **웹 서버 (nginx / Apache)**: 호스트 우클릭 → **서버 도구** → **웹 서버 (nginx / Apache)…** (또는 명령 팔레트) → 서버의 nginx·Apache 와 버전·상태 (systemd, 아니면 프로세스)·설정 시험 결과, 그 아래 사이트
   - nginx `server` 블록 (`nginx -T`, 시험이 실패하거나 root 가 없으면 설정 파일을 직접 읽고 include 를 따라감)·Apache `VirtualHost` (설정 파일 + `apachectl -S`, RHEL 은 `httpd -S`): listen·이름·root·프록시 대상·인증서·파일:줄. Debian `sites-available` 의 꺼진 사이트도 "사용 안 함" 으로
   - **설정 파일 열기** (sftp://, 그 블록 줄에서, 고쳐서 저장), **설정 시험** (`nginx -t`·`apachectl configtest`, 출력은 읽기 전용 탭), **다시 읽기** — 항상 시험부터, 실패하면 다시 읽지 않음; `systemctl reload`, systemd 가 없으면 `nginx -s reload`·`apache2ctl graceful`·`httpd -k graceful`
@@ -17,14 +16,12 @@
   - 접근·오류 로그를 터미널에서 `tail -F` (root 것이면 `sudo -n`). root 작업은 `sudo -n`, sudo 가 비밀번호를 원하면 터미널에서 실행하도록 제안. 서버에 설치하는 것 없음
   - `{ host | profileId, action: 'report' | 'test' | 'reload' | 'enable' | 'disable' | 'open' | 'logs', server?, site?, log?, reload? }` 로 창 없이 실행하고 결과를 돌려줌
 
-
 - **Docker Compose 프로젝트**: 호스트 우클릭 → **서버 도구** → **Docker Compose 프로젝트…** (또는 Docker 컨테이너 목록의 레이어 버튼) → 서버의 compose 프로젝트와 서비스, 실행 중/전체 (`3/4 실행 중`), unhealthy 수, compose 파일 경로
   - 컨테이너 라벨 (`com.docker.compose.project`·`…project.working_dir`·`…project.config_files`·`…service`) 로 찾으므로 compose 명령이 없는 서버에서도 목록이 나옴. 한 번의 `docker inspect` 로 상태·healthcheck 까지
   - 프로젝트마다 compose 파일 열기 (`sftp://` 편집기, 바로 저장), `up -d`·재시작·`pull`·`ps` (진행 알림, 출력은 읽기 전용 탭), 로그 따라가기 (`logs -f --tail 200`, Ctrl+C 로 중지), 내리기 (확인 창, 볼륨은 남김), 따로 있는 **내리고 볼륨까지 삭제** (`down -v`, 강한 경고 + 프로젝트 이름 입력), 프로젝트의 컨테이너별 동작
   - 서버의 `docker compose` (v2 플러그인), 없으면 `docker-compose` 를 프로젝트 폴더에서 `--project-directory`·파일마다 `-f`·`-p` 로 실행 (경로는 모두 따옴표, 프로젝트 이름 검사). 둘 다 없으면 읽기 전용으로 이유와 함께 (설치하지 않음)
   - 권한은 Docker 컨테이너와 같이 docker 그룹, 아니면 비밀번호 없는 `sudo -n`. sudo 규칙이 `/usr/bin/docker` 만 허용하면 `sudo -n docker-compose` 는 "a password is required" — 이때 compose 명령 이름을 넣어 안내
   - `{ host, project, action }` 으로 단축키·다른 확장에서 바로 실행 (`downVolumes` 는 항상 확인)
-
 
 - **ZModem 파일 전송 (`sz` / `rz`)** (Tabby 의 `term/features/zmodem.ts`): SSH 터미널에서 서버의 `sz 파일…` → 이 PC 에 저장할 곳을 묻고 받기, `rz` → 파일 고르기 창에서 고른 파일 보내기
   - 저장 창은 작업 영역 폴더나 다운로드 폴더에서, 여러 파일이면 폴더 하나. 이미 있는 파일은 **바꾸기 / 둘 다 유지 / 건너뛰기** (묻지 않고 덮어쓰지 않음), 서버가 보낸 이름은 정리 (폴더·`..`·Windows 에서 못 쓰는 글자 제거). 받는 동안은 임시 파일에 쓰고 끝나면 옮겨서, 저장 창을 늦게 닫아도 `sz` 가 기다리다 끊지 않음
