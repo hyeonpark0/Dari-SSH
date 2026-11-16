@@ -1,5 +1,5 @@
 /**
- * authorized_keys manager on real servers (scenario 33): starts its own containers (authkeys-*, host
+ * authorized_keys manager on real servers (scenario 34): starts its own containers (authkeys-*, host
  * ports 2370-2371), then reads and writes authorized_keys over SSH with the extension's scripts and
  * checks the result against the real sshd and ssh-keygen:
  *   - Debian 12 (sshtool-systemd): ops (password, sudo -n only for systemctl / journalctl) adds a key
@@ -180,7 +180,7 @@ async function main (): Promise<void> {
         const keyC = newKey('id_c', 'ed25519')
 
         const ops = await connect(DEBIAN.port, 'ops')
-        await check('33. authorized_keys, Debian 12, ops — 파일이 없을 때 키 추가 (비밀번호 로그인)', async () => {
+        await check('34. authorized_keys, Debian 12, ops — 파일이 없을 때 키 추가 (비밀번호 로그인)', async () => {
             const k = await read(ops)
             const f = file(k)
             const r = await write(ops, f, appendKeys('', [keyA.pub]))
@@ -200,7 +200,7 @@ async function main (): Promise<void> {
         })
 
         const byKeyA = await connect(DEBIAN.port, 'ops', { auth: 'publicKey', privateKeys: [keyA.path] })
-        await check('33. authorized_keys, Debian 12, ops — 키 로그인 (쓰는 키 표시), 옵션 있는 두 번째 키, 권한·그룹·백업 유지, 지문 = ssh-keygen -lf', async () => {
+        await check('34. authorized_keys, Debian 12, ops — 키 로그인 (쓰는 키 표시), 옵션 있는 두 번째 키, 권한·그룹·백업 유지, 지문 = ssh-keygen -lf', async () => {
             root(DEBIAN, 'chmod 640 /home/ops/.ssh/authorized_keys && chgrp devs /home/ops/.ssh/authorized_keys')
             const k = await read(byKeyA)
             const inUse = byKeyA.authInfo?.publicKey ? blobId(byKeyA.authInfo.publicKey) : undefined
@@ -229,7 +229,7 @@ async function main (): Promise<void> {
             }
         })
 
-        await check('33. authorized_keys, Debian 12, ops — 읽은 뒤 바뀐 파일은 덮어쓰지 않음, 지운 키는 로그인 안 됨', async () => {
+        await check('34. authorized_keys, Debian 12, ops — 읽은 뒤 바뀐 파일은 덮어쓰지 않음, 지운 키는 로그인 안 됨', async () => {
             const k = await read(byKeyA)
             const f = file(k)
             const keyBLine = f.lines.find(x => isKey(x) && x.fingerprint === fpOf(keyB.pub))!.line
@@ -254,7 +254,7 @@ async function main (): Promise<void> {
             }
         })
 
-        await check('33. authorized_keys, Debian 12, ops — 심볼릭 링크·root 소유·쓸 수 없는 파일은 그대로', async () => {
+        await check('34. authorized_keys, Debian 12, ops — 심볼릭 링크·root 소유·쓸 수 없는 파일은 그대로', async () => {
             root(DEBIAN, 'ln -s authorized_keys /home/ops/.ssh/authorized_keys2')
             const k1 = await read(byKeyA)
             const link = await write(byKeyA, file(k1, 'authorized_keys2'), '')
@@ -277,7 +277,7 @@ async function main (): Promise<void> {
             }
         })
 
-        await check('33. authorized_keys, Debian 12 — 다른 계정 keyed: alice (NOPASSWD: ALL) 는 sudo -n 으로, ops·subroot 는 sudo 문제', async () => {
+        await check('34. authorized_keys, Debian 12 — 다른 계정 keyed: alice (NOPASSWD: ALL) 는 sudo -n 으로, ops·subroot 는 sudo 문제', async () => {
             const alice = await connect(DEBIAN.port, 'alice')
             const k = await read(alice, 'keyed')
             const sub = await connect(DEBIAN.port, 'subroot')
@@ -311,7 +311,7 @@ async function main (): Promise<void> {
             }
         })
 
-        await check('33. authorized_keys, Debian 12 — sshd_config.d 의 PasswordAuthentication no (sshd -T 와 같음), 마지막 키 지우기 거부', async () => {
+        await check('34. authorized_keys, Debian 12 — sshd_config.d 의 PasswordAuthentication no (sshd -T 와 같음), 마지막 키 지우기 거부', async () => {
             root(DEBIAN, "printf 'PasswordAuthentication no\\nKbdInteractiveAuthentication no\\n' > /etc/ssh/sshd_config.d/10-dari.conf")
             const k = await read(byKeyA)
             const t = root(DEBIAN, 'sshd -T 2>/dev/null | grep -E "^(passwordauthentication|kbdinteractiveauthentication) "').trim().split('\n').sort()
@@ -331,7 +331,7 @@ async function main (): Promise<void> {
             }
         })
 
-        await check('33. authorized_keys, Alpine (BusyBox), subroot — 키 추가, sha256sum 없으면 cksum 으로 확인', async () => {
+        await check('34. authorized_keys, Alpine (BusyBox), subroot — 키 추가, sha256sum 없으면 cksum 으로 확인', async () => {
             const sub = await connect(ALPINE.port, 'subroot')
             const k = await read(sub)
             const f = file(k)
@@ -369,7 +369,7 @@ async function main (): Promise<void> {
         const sock = /SSH_AUTH_SOCK=([^;]+);/.exec(agentOut.stdout ?? '')?.[1]
         agentPid = /SSH_AGENT_PID=(\d+);/.exec(agentOut.stdout ?? '')?.[1]
         if (sock && agentPid) {
-            await check('33. authorized_keys, Debian 12 — SSH 에이전트의 키로 로그인하면 그 키를 쓰는 키로 표시', async () => {
+            await check('34. authorized_keys, Debian 12 — SSH 에이전트의 키로 로그인하면 그 키를 쓰는 키로 표시', async () => {
                 const winSock = process.platform === 'win32' ? spawnSync('cygpath', ['-w', sock], { encoding: 'utf8' }).stdout.trim() : sock
                 const add = spawnSync('ssh-add', [keyC.path, keyA.path], { encoding: 'utf8', env: { ...process.env, SSH_AUTH_SOCK: sock } })
                 const conn = await connect(DEBIAN.port, 'ops', { auth: 'agent' }, winSock)
