@@ -16,6 +16,7 @@ import { CommandContext } from './common'
 import { offerPortForward } from './portForwardOffer'
 import { autoLogging, logOutput, startLog, stopLog } from './terminalLogging'
 import { notifyOutput } from './terminalNotify'
+import { zmodemHook } from './zmodem'
 
 const OPEN_TERMINALS_KEY = 'dari.openTerminals'
 const LAST_CWD_KEY = 'dari.lastCwd'
@@ -117,6 +118,7 @@ export function setupTerminalSessions (ctx: CommandContext, workspaceState: vsco
             logOutput(pty, text)
             notifyOutput(pty, text)
         },
+        zmodem: zmodemHook,
     })
     disposables.push({ dispose: () => setTerminalHooks({}) })
 

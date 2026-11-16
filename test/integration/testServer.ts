@@ -19,6 +19,7 @@ import { createHash, timingSafeEqual } from 'crypto'
 import { Server, utils, Connection, ParsedKey, SFTPWrapper } from 'ssh2'
 import { FakeTar, handleTarExec } from './tarFake'
 import { FakeWeb, fakeWebServer } from './webServerFake'
+import { FakeZmodem, startFakeZmodem, zmodemCommand } from './zmodemFake'
 
 const { OPEN_MODE, STATUS_CODE } = utils.sftp
 
@@ -489,7 +490,13 @@ export async function startTestServer (): Promise<TestServer> {
                     events.push(`shell:start:${term}:${size}`)
                     stream.write(`TERM=${term} SIZE=${size}\r\n`)
                     let buffer = ''
+                    // sz / rz (zmodemFake.ts): while one runs, it gets the bytes
+                    let zmodem: FakeZmodem | undefined
                     stream.on('data', (d: Buffer) => {
+                        if (zmodem) {
+                            zmodem.feed(d)
+                            return
+                        }
                         const s = d.toString('utf8')
                         events.push(`shell:data:${s}`)
                         buffer += s
@@ -500,6 +507,11 @@ export async function startTestServer (): Promise<TestServer> {
                         if (buffer.endsWith('exit\r')) {
                             stream.exit(0)
                             stream.end()
+                        }
+                        const zcmd = zmodemCommand(buffer)
+                        if (zcmd) {
+                            buffer = ''
+                            zmodem = startFakeZmodem(zcmd, stream, path.join(root, 'home'), events, () => (zmodem = undefined))
                         }
                     })
                 })

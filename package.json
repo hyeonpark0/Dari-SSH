@@ -341,6 +341,23 @@
         "category": "SSH"
       },
       {
+        "command": "dari.zmodemSend",
+        "title": "%command.zmodemSend.title%",
+        "category": "SSH",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "dari.zmodemReceive",
+        "title": "%command.zmodemReceive.title%",
+        "category": "SSH",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "dari.zmodemCancel",
+        "title": "%command.zmodemCancel.title%",
+        "category": "SSH"
+      },
+      {
         "command": "dari.searchText",
         "title": "%command.searchText.title%",
         "category": "SFTP",
@@ -1125,6 +1142,16 @@
           "command": "dari.terminalNotifyQuietOff",
           "when": "dari.isSshTerminal && dari.activeTerminalNotifyQuiet",
           "group": "dari@8"
+        },
+        {
+          "command": "dari.zmodemSend",
+          "when": "dari.isSshTerminal && config.dari.terminal.zmodem",
+          "group": "dari-zmodem@1"
+        },
+        {
+          "command": "dari.zmodemReceive",
+          "when": "dari.isSshTerminal && config.dari.terminal.zmodem",
+          "group": "dari-zmodem@2"
         }
       ],
       "terminal/context": [
@@ -1142,6 +1169,16 @@
           "command": "dari.terminalCopyCwd",
           "when": "dari.isSshTerminal",
           "group": "dari@3"
+        },
+        {
+          "command": "dari.zmodemSend",
+          "when": "dari.isSshTerminal && config.dari.terminal.zmodem",
+          "group": "dari-zmodem@1"
+        },
+        {
+          "command": "dari.zmodemReceive",
+          "when": "dari.isSshTerminal && config.dari.terminal.zmodem",
+          "group": "dari-zmodem@2"
         }
       ],
       "commandPalette": [
@@ -1256,6 +1293,10 @@
         {
           "command": "dari.terminalNotifyStatus",
           "when": "false"
+        },
+        {
+          "command": "dari.zmodemCancel",
+          "when": "dari.isSshTerminal"
         }
       ],
       "dari.serverTools": [
@@ -2037,6 +2078,12 @@
           "maximum": 3600,
           "scope": "application",
           "markdownDescription": "%config.terminal.notifyQuietSeconds.description%"
+        },
+        "dari.terminal.zmodem": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.zmodem.description%"
         },
         "dari.terminal.saveLogs": {
           "type": "boolean",

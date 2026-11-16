@@ -125,7 +125,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig', 'zmodemSend', 'zmodemReceive', 'zmodemCancel']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -423,6 +423,81 @@ export async function run (): Promise<void> {
             assert.match(text, /echo:echo log-ok/)
             assert.ok(!text.includes('\x1b'), 'no escape codes')
             terminal.dispose()
+            await vscode.workspace.getConfiguration('dari').update('terminal.logDirectory', undefined, vscode.ConfigurationTarget.Global)
+        })
+
+        await step('ZModem: sz saves files here (recorded lrzsz stream), rz sends files, Ctrl+C cancels; transfer bytes stay out of the terminal', async () => {
+            type ZFile = { name: string, bytes: number, status: string, path?: string }
+            type ZResult = { kind: string, status: string, error?: string, files: ZFile[], bytes: number, terminal: string }
+            const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+            const logDir = path.join(tmp, 'zmodem-logs')
+            await vscode.workspace.getConfiguration('dari').update('terminal.logDirectory', logDir, vscode.ConfigurationTarget.Global)
+            srv.events.length = 0
+            const ssh = api!.openTerminal(HOST_ID)!
+            await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
+            ssh.show()
+            await waitFor('SSH terminal active', () => vscode.window.activeTerminal === ssh)
+            await vscode.commands.executeCommand('dari.terminalStartLog')
+
+            // sz lines.txt ctl.bin: the server plays what lrzsz sent; ctl.bin is already here → "keep both"
+            const down = path.join(tmp, 'zmodem-down')
+            fs.mkdirSync(down)
+            fs.writeFileSync(path.join(down, 'ctl.bin'), 'mine')
+            const got = await vscode.commands.executeCommand<ZResult>('dari.zmodemReceive', { terminal: 'E2E', paths: ['lines.txt', 'ctl.bin'], folder: down, onExists: 'rename' })
+            assert.equal(got.status, 'done', JSON.stringify(got))
+            assert.deepEqual(got.files.map(f => [f.name, f.bytes, f.status, path.basename(f.path ?? '')]), [['lines.txt', 2692, 'done', 'lines.txt'], ['ctl.bin', 14, 'done', 'ctl (1).bin']])
+            assert.equal(fs.readFileSync(path.join(down, 'lines.txt'), 'utf8'), Array.from({ length: 700 }, (_, i) => `${i + 1}\n`).join(''))
+            assert.equal(fs.readFileSync(path.join(down, 'ctl.bin'), 'utf8'), 'mine', 'not overwritten')
+            assert.ok(fs.readFileSync(path.join(down, 'ctl (1).bin')).subarray(0, 8).equals(Buffer.from('ctl:\x18\x11\x13\r', 'latin1')))
+            assert.ok(srv.events.includes(`shell:data:sz -- 'lines.txt' 'ctl.bin'\r`), 'typed sz with quoted names')
+            assert.ok(srv.events.includes('zmodem:sz:done'))
+
+            // rz: three files; exists.txt is on the server already, so rz refuses it (never overwritten)
+            const up = path.join(tmp, 'zmodem-up')
+            fs.mkdirSync(up)
+            const big = crypto.randomBytes(300000)
+            fs.writeFileSync(path.join(up, 'big.bin'), big)
+            fs.writeFileSync(path.join(up, '한글 이름.txt'), 'hello\r\n')
+            fs.writeFileSync(path.join(up, 'exists.txt'), 'new')
+            fs.writeFileSync(local('/home/exists.txt'), 'old')
+            const sent = await vscode.commands.executeCommand<ZResult>('dari.zmodemSend', { terminal: 'E2E', files: ['big.bin', '한글 이름.txt', 'exists.txt'].map(n => path.join(up, n)) })
+            assert.equal(sent.status, 'done', JSON.stringify(sent))
+            assert.deepEqual(sent.files.map(f => [f.name, f.status]), [['big.bin', 'done'], ['한글 이름.txt', 'done'], ['exists.txt', 'skipped']])
+            assert.ok(fs.readFileSync(local('/home/big.bin')).equals(big))
+            assert.equal(fs.readFileSync(local('/home/한글 이름.txt'), 'utf8'), 'hello\r\n')
+            assert.equal(fs.readFileSync(local('/home/exists.txt'), 'utf8'), 'old')
+            await waitFor('rz done', () => srv.events.some(e => e.startsWith('zmodem:rz:done:')))
+
+            // A slow sz: typing does not reach the server, Ctrl+C cancels, nothing is saved, the shell works again
+            fs.writeFileSync(local('/home/slow.bin'), crypto.randomBytes(2 * 1024 * 1024))
+            const slowDir = path.join(tmp, 'zmodem-slow')
+            fs.mkdirSync(slowDir)
+            const pending = vscode.commands.executeCommand<ZResult>('dari.zmodemReceive', { terminal: 'E2E', paths: ['slow.bin'], folder: slowDir })
+            await waitFor('slow transfer running', () => srv.events.includes('zmodem:sz:start'))
+            await sleep(500)
+            ssh.sendText('typed-during', false)
+            await sleep(200)
+            ssh.sendText('\x03', false)
+            const cancelled = await pending
+            assert.equal(cancelled.status, 'cancelled', JSON.stringify(cancelled))
+            assert.ok(cancelled.bytes > 0 && cancelled.bytes < 2 * 1024 * 1024, `${cancelled.bytes}`)
+            assert.deepEqual(fs.readdirSync(slowDir), [], 'nothing saved')
+            assert.ok(srv.events.includes('zmodem:sz:failed'), 'the server saw the abort')
+            assert.ok(!srv.events.includes('zmodem:typing-leaked'), 'typing during the transfer was not sent')
+            assert.equal(await vscode.commands.executeCommand('dari.zmodemCancel', { terminal: 'E2E' }), false, 'nothing to cancel')
+            ssh.sendText('echo after-zmodem')
+            await waitFor('shell takes input again', () => srv.events.includes('shell:data:echo after-zmodem\r') || srv.events.some(e => e.startsWith('shell:data:') && e.includes('echo after-zmodem')))
+
+            // The session log (terminal output hook) never saw the transfer
+            await sleep(300)
+            await vscode.commands.executeCommand('dari.terminalStopLog')
+            await sleep(300)
+            const [logFile] = fs.readdirSync(logDir)
+            const logged = fs.readFileSync(path.join(logDir, logFile), 'latin1')
+            assert.match(logged, /echo after-zmodem/)
+            assert.ok(!logged.includes('\x18') && !logged.includes('B0100000023') && !logged.includes('\n699\n'), 'no ZModem bytes in the output')
+            ssh.dispose()
+            await vscode.commands.executeCommand('notifications.clearAll')
             await vscode.workspace.getConfiguration('dari').update('terminal.logDirectory', undefined, vscode.ConfigurationTarget.Global)
         })
 

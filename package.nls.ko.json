@@ -193,5 +193,9 @@
   "command.terminalNotifyQuiet.title": "출력이 멈추면 알림",
   "command.terminalNotifyQuietOff.title": "출력 멈춤 알림 끄기",
   "command.terminalNotifyStatus.title": "터미널 알림 상태",
-  "config.terminal.notifyQuietSeconds.description": "**출력이 멈추면 알림** 을 켠 SSH 터미널에서, (터미널을 보고 있지 않을 때 나온) 출력이 몇 초 동안 멈추면 알릴지 정합니다."
+  "config.terminal.notifyQuietSeconds.description": "**출력이 멈추면 알림** 을 켠 SSH 터미널에서, (터미널을 보고 있지 않을 때 나온) 출력이 몇 초 동안 멈추면 알릴지 정합니다.",
+  "command.zmodemSend.title": "파일 보내기 (ZModem rz)",
+  "command.zmodemReceive.title": "파일 받기 (ZModem sz)",
+  "command.zmodemCancel.title": "ZModem 전송 취소",
+  "config.terminal.zmodem.description": "SSH 터미널의 ZModem 파일 전송: 서버에서 `sz 파일` 을 실행하면 이 PC 에 저장할지 묻고, `rz` 를 실행하면 보낼 파일을 고르게 합니다. 서버에 `lrzsz` 가 있어야 합니다 (아무것도 설치하지 않음). 끄면 ZModem 바이트를 그대로 보여 줍니다."
 }
