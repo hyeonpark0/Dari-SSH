@@ -480,6 +480,16 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         this.changeEmitter.fire([{ type: vscode.FileChangeType.Deleted, uri }])
     }
 
+    /** Created or changed by a command on the server (e.g. a tar upload): drop cached listings, tell the explorer */
+    notifyChanged (uri: vscode.Uri, created: boolean): void {
+        this.forgetBaselines(uri)
+        const parent = uri.with({ path: posixPath.dirname(uri.path) })
+        this.changeEmitter.fire([
+            { type: created ? vscode.FileChangeType.Created : vscode.FileChangeType.Changed, uri },
+            { type: vscode.FileChangeType.Changed, uri: parent },
+        ])
+    }
+
     async rename (oldUri: vscode.Uri, newUri: vscode.Uri, options: { overwrite: boolean }): Promise<void> {
         if (oldUri.authority !== newUri.authority) {
             throw vscode.FileSystemError.NoPermissions(t('Moving between different hosts is not supported'))
