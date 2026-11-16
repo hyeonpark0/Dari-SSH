@@ -37,6 +37,7 @@ import { registerCrontab } from './crontab'
 import { registerTimerCommands } from './timers'
 import { registerPackageUpdateCommands } from './packageUpdates'
 import { registerLoginHistoryCommands } from './loginHistory'
+import { registerUserAccountCommands } from './userAccounts'
 import { registerRecentErrorsCommands } from './recentErrors'
 import { registerTlsCertificateCommands } from './tlsCertificates'
 import { registerFirewallCommands } from './firewall'
@@ -323,6 +324,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerFirewallCommands(ctx, reg),
         ...registerHostKeyCommands(ctx, reg),
         ...registerNetworkCommands(ctx, reg),
+        ...registerUserAccountCommands(ctx, reg),
         registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
         ...registerEditHostCommands(ctx, reg),

@@ -839,6 +839,41 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await vscode.commands.executeCommand('notifications.clearAll')
         })
 
+        await step('user accounts: report (people, sudo rules, shadow state, keys through sudo -n), the list opens, an account opens as text', async () => {
+            srv.events.length = 0
+            type Accounts = {
+                user: string, access: string, shadowRead: boolean, sudoersRead: boolean, keysAsRoot: boolean, adminGroups: string[]
+                accounts: {
+                    name: string, person: boolean, current: boolean, directory: boolean, loginShell: boolean, groups: string[]
+                    sudo?: { known: boolean, all: boolean, nopasswd: boolean, groups: string[] }, password?: { state: string }
+                    lastLogin?: { from: string, source: string }, keys?: { count: number } | 'denied'
+                }[]
+            }
+            const r = await vscode.commands.executeCommand<Accounts>('dari.userAccounts', { profileId: HOST_ID, action: 'report' })
+            assert.deepEqual([r.user, r.access, r.shadowRead, r.sudoersRead, r.keysAsRoot, r.adminGroups], ['tester', 'sudo', true, true, true, ['sudo']])
+            const by = new Map(r.accounts.map(a => [a.name, a]))
+            assert.deepEqual(r.accounts.filter(a => a.person).map(a => a.name), ['root', 'tester', 'alice', 'locked', 'ldapuser'])
+            assert.deepEqual(r.accounts.filter(a => !a.person && a.loginShell).map(a => a.name), ['postgres'])
+            const tester = by.get('tester')!
+            assert.deepEqual([tester.current, tester.sudo?.all, tester.sudo?.nopasswd, tester.keys], [true, true, true, { count: 1, fingerprints: ['256 SHA256:QSlfm+LZeRGNFO9/JG0+78jnugrOWaqdWhV1pm3QCJM tester@pc (ED25519)'] }])
+            assert.deepEqual([by.get('alice')!.sudo?.groups, by.get('alice')!.lastLogin?.from, by.get('alice')!.lastLogin?.source], [['sudo'], '172.17.0.1', 'lastlog'])
+            assert.deepEqual([by.get('locked')!.password?.state, by.get('locked')!.sudo], ['locked', undefined])
+            assert.deepEqual([by.get('ldapuser')!.directory, by.get('ldapuser')!.groups], [true, ['users']])
+            const shown = vscode.commands.executeCommand('dari.userAccounts', { profileId: HOST_ID })
+            await waitFor('read for the list', () => srv.events.filter(e => e === 'accounts:read').length === 2)
+            await new Promise(r => setTimeout(r, 300))
+            await shown
+            // the first person (root) opens as text
+            await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem')
+            await waitFor('account opened as text', () => vscode.window.activeTextEditor?.document.uri.scheme === 'dari-output' &&
+                vscode.window.activeTextEditor.document.getText().startsWith('# root'))
+            const text = vscode.window.activeTextEditor!.document.getText()
+            assert.ok(text.includes('`root\tALL=(ALL:ALL) ALL` — /etc/sudoers'), text)
+            // root has no password here: no "lock", but a command to set one (the extension runs none of them)
+            assert.ok(text.includes("`sudo passwd 'root'`") && !text.includes('usermod -L'), text)
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

@@ -438,6 +438,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "dari.userAccounts",
+        "title": "%command.userAccounts.title%",
+        "category": "SSH",
+        "icon": "$(person)"
+      },
+      {
         "command": "dari.network",
         "title": "%command.network.title%",
         "category": "SSH",
@@ -1035,6 +1041,10 @@
         {
           "command": "dari.firewall",
           "group": "2_manage@7"
+        },
+        {
+          "command": "dari.userAccounts",
+          "group": "2_manage@8"
         },
         {
           "command": "dari.editCrontab",
@@ -1903,7 +1913,8 @@
     "test:certs": "npm run test:compile && node out/test/docker/tlsCertificates.js",
     "test:firewall": "npm run test:compile && node out/test/docker/firewall.js",
     "test:network": "npm run test:compile && node out/test/docker/network.js",
-    "test:timers": "npm run test:compile && node out/test/docker/timers.js"
+    "test:timers": "npm run test:compile && node out/test/docker/timers.js",
+    "test:accounts": "npm run test:compile && node out/test/docker/userAccounts.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",
