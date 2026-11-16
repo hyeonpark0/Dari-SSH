@@ -246,6 +246,19 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 
 목록의 줄 오른쪽 버튼으로 로그나 셸을 바로 열 수도 있습니다. 서버에 있는 `docker` 명령을 쓰고, 계정에 Docker 소켓 권한이 없으면 비밀번호 없는 `sudo -n docker` 를 시도합니다. 그것도 안 되면 권한을 주는 방법을 안내합니다. 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.dockerContainers", "args": { "host": "web", "container": "nginx", "action": "logs" } }` (action: logs, shell, start, stop, restart, inspect, copyId).
 
+## Docker Compose 프로젝트
+
+호스트 우클릭 → **서버 도구** → **Docker Compose 프로젝트…** (또는 Docker 컨테이너 목록의 레이어 버튼): 서버의 compose 프로젝트 목록. compose 가 컨테이너에 붙이는 라벨로 찾으므로 compose 명령이 없어도 목록이 나옵니다. 프로젝트마다 서비스, 실행 중인 컨테이너 수 (`3/4 실행 중`), unhealthy 컨테이너, compose 파일 경로를 보여 줍니다. 하나를 고르면:
+
+- **compose 파일 열기** — `sftp://` 편집기로 열어 바로 고치고 저장
+- **올리기** (`up -d`), **재시작**, **이미지 받기** (`pull`), **상태** (`ps`) — 진행 알림과 함께 실행하고 compose 출력은 읽기 전용 탭에
+- **로그 따라가기** — 터미널 탭에 `logs -f --tail 200` (**Ctrl+C** 로 중지, 컨테이너 로그와 같음)
+- **내리기** — 먼저 확인. 컨테이너와 네트워크를 지우고 **볼륨은 남김**
+- **내리고 볼륨까지 삭제** (`down -v`) — 따로 있는 동작, 강한 경고 뒤 프로젝트 이름을 입력해야 실행
+- 프로젝트의 컨테이너 — 각각 컨테이너 동작 (로그·셸·시작/중지 등)
+
+명령은 프로젝트 폴더에서 그 파일로 실행합니다: 서버에 `docker compose` (v2 플러그인) 가 있으면 그것, 없으면 `docker-compose`, `--project-directory`·compose 파일마다 `-f`·`-p <프로젝트>`. 둘 다 없으면 이유를 알려 주고 읽기 전용으로 보여 줍니다 (서버에 아무것도 설치하지 않음). Docker 권한은 컨테이너 목록과 같게 처리합니다 (docker 그룹, 또는 비밀번호 없는 `sudo -n`). 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.dockerCompose", "args": { "host": "web", "project": "shop", "action": "logs" } }` (action: open, up, restart, pull, ps, logs, down; `downVolumes` 는 항상 확인).
+
 ## 서비스 (systemd)
 
 호스트 우클릭 → **서버 도구** → **서비스 (systemd)…**: 서버의 서비스 목록 (실패한 것 먼저, 그다음 실행 중), 설명과 부팅 때 시작 여부. systemd 자체의 꺼진 서비스는 눈 버튼을 누르기 전까지 숨깁니다. 하나를 고르면:
