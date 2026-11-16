@@ -45,6 +45,7 @@ import { registerHostKeyCommands } from './hostKeys'
 import { registerNetworkCommands } from './network'
 import { registerOutputDocuments } from './outputDocument'
 import { registerTerminalCommands } from './terminalCommands'
+import { setupBroadcast } from './broadcast'
 
 export type { CommandContext } from './common'
 
@@ -327,6 +328,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerUserAccountCommands(ctx, reg),
         registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
+        ...setupBroadcast(reg),
         ...registerEditHostCommands(ctx, reg),
         reg('connect', t('Connect'), arg => openTerminal(ctx, arg)),
         reg('newTerminal', t('Open terminal'), arg => openTerminal(ctx, arg)),

@@ -123,7 +123,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -267,6 +267,53 @@ export async function run (): Promise<void> {
             await vscode.commands.executeCommand('dari.runSnippet', { name: 'hello' })
             await waitFor('snippet typed', () => srv.events.join('').includes('echo snippet-ok'))
             terminal.dispose()
+            await vscode.workspace.getConfiguration('dari').update('snippets', undefined, vscode.ConfigurationTarget.Global)
+        })
+
+        await step('broadcast input: typing in one SSH terminal reaches both, snippets stay local unless asked, stop and close end it', async () => {
+            await vscode.workspace.getConfiguration('dari').update('snippets', [{ name: 'bc', command: 'echo bcast-snippet' }], vscode.ConfigurationTarget.Global)
+            srv.events.length = 0
+            const count = (text: string) => srv.events.filter(e => e.startsWith('shell:data:') && e.includes(text)).length
+            const settle = () => new Promise(r => setTimeout(r, 500))
+            const one = api!.openTerminal(HOST_ID)!
+            const two = api!.openTerminal(HOST_ID)!
+            await waitFor('two shells', () => srv.events.filter(e => e.startsWith('shell:start:')).length === 2)
+            await waitFor('initial cds', () => count(` cd -- '/home'`) === 2)
+            const started = await vscode.commands.executeCommand<string[]>('dari.terminalBroadcast', { terminals: 'all', action: 'start', confirm: false })
+            assert.deepEqual(started, ['E2E', 'E2E'])
+            await waitFor('marked tab names', () => one.name.startsWith('⇉ ') && two.name.startsWith('⇉ '))
+
+            one.sendText('echo bcast-1')
+            await waitFor('typed into both shells', () => count('echo bcast-1') === 2)
+            two.sendText('\x03', false)
+            await waitFor('Ctrl+C into both shells', () => srv.events.filter(e => e === 'shell:data:\x03').length === 2)
+
+            // The extension's own input (a snippet) goes only where it was run, unless the user chooses all
+            two.show()
+            await vscode.commands.executeCommand('dari.runSnippet', { name: 'bc', broadcast: false })
+            await waitFor('snippet typed', () => count('echo bcast-snippet') === 1)
+            await settle()
+            assert.equal(count('echo bcast-snippet'), 1, 'snippet not mirrored')
+            await vscode.commands.executeCommand('dari.runSnippet', { name: 'bc', broadcast: true })
+            await waitFor('snippet in all broadcasting terminals', () => count('echo bcast-snippet') === 3)
+            await settle()
+            assert.equal(count('echo bcast-snippet'), 3, 'typed once per terminal, not mirrored again')
+
+            assert.deepEqual(await vscode.commands.executeCommand<string[]>('dari.terminalBroadcastStop'), ['E2E', 'E2E'])
+            await waitFor('tab names restored', () => one.name === 'E2E' && two.name === 'E2E')
+            one.sendText('echo bcast-2')
+            await waitFor('typed after stop', () => count('echo bcast-2') === 1)
+            await settle()
+            assert.equal(count('echo bcast-2'), 1, 'only the terminal typed in')
+
+            // Closing a terminal leaves one: broadcasting stops by itself
+            await vscode.commands.executeCommand('dari.terminalBroadcast', { terminals: ['E2E'], confirm: false })
+            two.dispose()
+            await settle()
+            assert.deepEqual(await vscode.commands.executeCommand<string[]>('dari.terminalBroadcast', { action: 'stop' }), [], 'already stopped')
+            one.sendText('echo bcast-3')
+            await waitFor('typed after close', () => count('echo bcast-3') === 1)
+            one.dispose()
             await vscode.workspace.getConfiguration('dari').update('snippets', undefined, vscode.ConfigurationTarget.Global)
         })
 

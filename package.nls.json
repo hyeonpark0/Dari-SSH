@@ -62,6 +62,8 @@
   "command.terminalLogStatus.title": "Terminal Log",
   "command.terminalOpenCwd.title": "Open Current Remote Path in Explorer",
   "command.terminalReconnect.title": "Reconnect",
+  "command.terminalBroadcast.title": "Broadcast Input…",
+  "command.terminalBroadcastStop.title": "Stop Broadcasting",
   "command.terminalSaveHost.title": "Save as Host",
   "command.terminalStartLog.title": "Start Saving Output to a File",
   "command.terminalStopLog.title": "Stop Saving Output",
