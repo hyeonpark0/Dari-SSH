@@ -543,6 +543,36 @@ ${TEST_GID} 27
                             finish(0)
                         }
                         pump()
+                    } else if (info.command.includes('@@tool docker compose')) {
+                        // a fake compose project "shop" in /home/shop: web unhealthy, db running
+                        events.push('compose:list')
+                        const labels = (service: string): Record<string, string> => ({
+                            'com.docker.compose.project': 'shop', 'com.docker.compose.service': service, 'com.docker.compose.container-number': '1', 'com.docker.compose.oneoff': 'False',
+                            'com.docker.compose.project.working_dir': '/home/shop', 'com.docker.compose.project.config_files': '/home/shop/compose.yaml',
+                        })
+                        stream.write(['@@tool docker compose', '@@containers',
+                            JSON.stringify({ id: 'c'.repeat(64), name: '/shop-web-1', image: 'nginx:1.27', state: { Status: 'running', Running: true, Health: { Status: 'unhealthy' } }, labels: labels('web') }),
+                            JSON.stringify({ id: 'd'.repeat(64), name: '/shop-db-1', image: 'postgres:16', state: { Status: 'running', Running: true }, labels: labels('db') }),
+                            ''].join('\n'))
+                        finish(0)
+                    } else if (/docker compose .* -p '\\''[a-z0-9_-]+'\\'' (up -d|down -v|down|restart|pull|ps -a|logs -f --tail \d+) 2>&1/.test(info.command)) {
+                        // inside sh -c '…' every quote of the command is written '\''
+                        const inner = info.command.replace(/'\\''/g, "'")
+                        const [, project, action] = /-p '([a-z0-9_-]+)' (up -d|down -v|down|restart|pull|ps -a|logs -f --tail \d+) 2>&1/.exec(inner)!
+                        const files = inner.includes("cd '/home/shop' && docker compose --project-directory '/home/shop' -f '/home/shop/compose.yaml'")
+                        events.push(`compose:${action.split(' ').slice(0, action.startsWith('down') ? 2 : 1).join(' ')}:${project}:${files ? 'files' : 'nofiles'}`)
+                        if (action.startsWith('logs')) {
+                            stream.write('web-1  | started\r\n')
+                            const tick = setInterval(() => stream.write('db-1  | ready\r\n'), 100)
+                            stream.resume()
+                            stream.on('close', () => {
+                                clearInterval(tick)
+                                events.push('compose:logs:closed')
+                            })
+                        } else {
+                            stream.write(action === 'ps -a' ? 'NAME         IMAGE         SERVICE   STATUS\nshop-web-1   nginx:1.27    web       Up 2 hours (unhealthy)\nshop-db-1    postgres:16   db        Up 2 hours\n' : ` Container shop-web-1  ${action}\n`)
+                            finish(0)
+                        }
                     } else if (info.command.includes('docker ps -a')) {
                         // a fake docker: web is running, db exited
                         stream.write([
