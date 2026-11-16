@@ -230,6 +230,17 @@ Right-click a host → **Server Tools** → **Edit Crontab…** → your account
 
 On BusyBox servers (Alpine) `crontab` only works for root; the error says so.
 
+## Timers (systemd)
+
+Right-click a host → **Server Tools** → **Timers (systemd)…**: the systemd timers of the server — those whose service failed last time first, then by next run — with the schedule as written in the unit file (`OnCalendar=…`, `OnBootSec=…`, `OnUnitActiveSec=…`), next run and time left, last run, whether the timer is enabled, and how the activated service's last run ended (exit code). Disabled timers that are not loaded are listed too. Pick one for:
+
+- **Service status** (`systemctl status` in a read-only tab), **Follow the service journal** (`journalctl -f -u`, same keys as Follow File) — also as buttons on each row
+- **Run now** — starts the activated service right away (`systemctl start backup.service`); a failure offers the journal and the status
+- **Start / Stop the timer**, **Enable / Disable** (start at boot or not) — stop and disable ask first
+- **Show the unit files** (`systemctl cat` of the timer and its service), **Copy the timer name**
+
+It uses the server's own `systemctl` (plain columns of `list-timers` and `systemctl show`, so older systemd without `-o json` works too). Listing works for any account; changes go through passwordless `sudo -n` for other accounts than root, or a terminal where sudo can ask for the password, like **Services**. Other extensions and tasks: `executeCommand('dari.timers', { host: 'web', action: 'report' })` returns the list without showing anything; `{ host: 'web', timer: 'backup', action: 'run' }` runs an action directly (actions: status, journal, run, start, stop, enable, disable, cat, copy).
+
 ## Package updates
 
 Right-click a host → **Server Tools** → **Package Updates…**: the packages with a newer version, current → new, security updates first (apt, dnf), whether a reboot is pending and how old the package lists are. Works with apt, dnf, yum, apk, zypper and pacman, and needs no root to look.

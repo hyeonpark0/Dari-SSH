@@ -230,6 +230,17 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 
 BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고 안내합니다.
 
+## 타이머 (systemd)
+
+호스트 우클릭 → **서버 도구** → **타이머 (systemd)…**: 서버의 systemd 타이머 — 지난번 서비스 실행이 실패한 것 먼저, 그다음 다음 실행 순 — 와 유닛 파일에 쓴 그대로의 일정 (`OnCalendar=…`, `OnBootSec=…`, `OnUnitActiveSec=…`), 다음 실행과 남은 시간, 마지막 실행, 타이머 enabled 여부, 시작하는 서비스의 마지막 실행 결과 (종료 코드). 로드되지 않은 disabled 타이머도 나옵니다. 하나를 고르면:
+
+- **서비스 상태** (`systemctl status` 를 읽기 전용 탭에), **서비스 저널 따라가기** (`journalctl -f -u`, 로그 따라가기와 같은 키) — 줄마다 버튼으로도
+- **지금 실행** — 시작하는 서비스를 바로 시작 (`systemctl start backup.service`), 실패하면 저널·상태 제안
+- **타이머 시작 / 중지**, **사용 / 사용 안 함** (부팅 때 시작 여부) — 중지·사용 안 함은 먼저 확인
+- **유닛 파일 보기** (타이머와 서비스의 `systemctl cat`), **타이머 이름 복사**
+
+서버에 있는 `systemctl` 을 씁니다 (`list-timers` 의 일반 열과 `systemctl show` 를 읽어서 `-o json` 이 없는 오래된 systemd 도 됨). 목록은 어느 계정이나 볼 수 있고, 바꾸는 것은 root 가 아니면 비밀번호 없는 `sudo -n`, 또는 sudo 가 비밀번호를 물을 수 있는 터미널로 — **서비스** 와 같습니다. 다른 확장·작업: `executeCommand('dari.timers', { host: 'web', action: 'report' })` 는 화면 없이 목록을 돌려주고, `{ host: 'web', timer: 'backup', action: 'run' }` 은 바로 실행합니다 (action: status, journal, run, start, stop, enable, disable, cat, copy).
+
 ## 패키지 업데이트
 
 호스트 우클릭 → **서버 도구** → **패키지 업데이트…**: 새 버전이 있는 패키지 (현재 → 새 버전), 보안 업데이트가 먼저 (apt, dnf), 재부팅이 필요한지, 패키지 목록이 얼마나 오래됐는지. apt, dnf, yum, apk, zypper, pacman 을 지원하고, 보는 데는 root 가 필요 없습니다.

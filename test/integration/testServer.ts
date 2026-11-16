@@ -528,14 +528,21 @@ ${TEST_GID} 27
                         finish(0)
                     } else if (/systemctl (start|stop|restart|reload|enable|disable) /.test(info.command)) {
                         // a fake systemd: web runs, worker failed; changes go through sudo -n (not root)
-                        const [, action, unit] = /(?:sudo -n )?systemctl (\w+) \W*([\w@.-]+\.service)/.exec(info.command)!
+                        const [, action, unit] = /(?:sudo -n )?systemctl (\w+) \W*([\w@.-]+\.(?:service|timer))/.exec(info.command)!
                         events.push(`systemctl:${info.command.includes('sudo -n systemctl') ? 'sudo:' : ''}${action}:${unit}`)
-                        if (unit === 'locked.service') {
+                        if (unit === 'locked.service' || unit === 'locked.timer') {
                             stream.stderr.write('sudo: a password is required\n')
+                            finish(1)
+                        } else if (unit === 'broken.service') {
+                            stream.stderr.write('Job for broken.service failed because the control process exited with error code.\n')
                             finish(1)
                         } else {
                             finish(0)
                         }
+                    } else if (info.command.includes('systemctl cat')) {
+                        events.push(`systemctl:cat:${[...info.command.matchAll(/([\w@.-]+\.(?:service|timer))/g)].map(m => m[1]).join(',')}`)
+                        stream.write('# /etc/systemd/system/backup.timer\n[Timer]\nOnCalendar=*-*-* 03:00:00\nPersistent=true\n\n# /etc/systemd/system/backup.service\n[Service]\nType=oneshot\nExecStart=/usr/local/bin/backup\n')
+                        finish(0)
                     } else if (info.command.includes('systemctl status')) {
                         stream.write('● web.service - Test web server\n     Loaded: loaded (/etc/systemd/system/web.service; enabled; preset: enabled)\n     Active: active (running) since Sun 2026-11-15 10:00:00 UTC; 2h ago\n')
                         finish(0)
@@ -733,6 +740,36 @@ ${TEST_GID} 27
                                     '@@tcp6', '@@sockets', ...listeningPorts.map((_p, i) => `${4242 + i} ${1000 + i}`),
                                     '@@procs', ...listeningPorts.map((_p, i) => `${4242 + i} node node server.js --port ${listeningPorts[i]}`),
                                     '@@users', '0 root', `${TEST_UID} tester`, '@@end', '',
+                                ].join('\n'))
+                                finish(0)
+                                return
+                            }
+                            if (script.includes('@@dari-timers')) {
+                                // like systemd 252: backup waits for 03:00, broken's last run failed, spare is disabled (not loaded)
+                                events.push(`timers:list${script.includes('sudo -n systemctl') ? ':sudo' : ''}`)
+                                stream.write([
+                                    '@@dari-timers 1', `@@uid ${TEST_UID}`, '@@list',
+                                    'NEXT                        LEFT       LAST                        PASSED   UNIT         ACTIVATES',
+                                    'Mon 2026-11-16 00:10:00 UTC 2h left    Sun 2026-11-15 22:10:00 UTC 3min ago broken.timer broken.service',
+                                    'Mon 2026-11-16 03:00:00 UTC 5h left    Sun 2026-11-15 03:00:00 UTC 19h ago  backup.timer backup.service',
+                                    'Tue 2026-11-17 00:00:00 UTC 1 day left -                           -        locked.timer locked.service',
+                                    '', '3 timers listed.', '@@list-exit 0',
+                                    '@@files', 'backup.timer enabled enabled', 'broken.timer enabled enabled', 'locked.timer enabled enabled', 'spare.timer disabled enabled',
+                                    '@@show',
+                                    'Unit=backup.service', 'TimersCalendar={ OnCalendar=*-*-* 03:00:00 ; next_elapse=Mon 2026-11-16 03:00:00 UTC }', 'Persistent=yes',
+                                    'Id=backup.timer', 'Description=Nightly backup', 'LoadState=loaded', 'ActiveState=active', 'SubState=waiting', 'UnitFileState=enabled', '',
+                                    'Unit=broken.service', 'TimersMonotonic={ OnUnitActiveUSec=2h ; next_elapse=0 }', 'TimersMonotonic={ OnBootUSec=5min ; next_elapse=0 }',
+                                    'Persistent=no', 'Id=broken.timer', 'Description=Broken job', 'LoadState=loaded', 'ActiveState=active', 'SubState=waiting', 'UnitFileState=enabled', '',
+                                    'Unit=locked.service', 'TimersCalendar={ OnCalendar=*-*-* 00:00:00 ; next_elapse=Tue 2026-11-17 00:00:00 UTC }', 'Persistent=no',
+                                    'Id=locked.timer', 'Description=Needs a sudo password', 'LoadState=loaded', 'ActiveState=active', 'SubState=waiting', 'UnitFileState=enabled', '',
+                                    'Unit=spare.service', 'TimersCalendar={ OnCalendar=Mon *-*-* 00:00:00 ; next_elapse=(null) }', 'Persistent=no',
+                                    'Id=spare.timer', 'Description=Spare', 'LoadState=loaded', 'ActiveState=inactive', 'SubState=dead', 'UnitFileState=disabled',
+                                    '@@services',
+                                    'Result=success', 'ExecMainStartTimestamp=Sun 2026-11-15 03:00:00 UTC', 'ExecMainExitTimestamp=Sun 2026-11-15 03:04:10 UTC', 'ExecMainStatus=0',
+                                    'Id=backup.service', 'Description=Backup', 'ActiveState=inactive', 'SubState=dead', '',
+                                    'Result=exit-code', 'ExecMainStartTimestamp=Sun 2026-11-15 22:10:00 UTC', 'ExecMainExitTimestamp=Sun 2026-11-15 22:10:01 UTC', 'ExecMainStatus=2',
+                                    'Id=broken.service', 'Description=Broken', 'ActiveState=failed', 'SubState=failed',
+                                    '@@end', '',
                                 ].join('\n'))
                                 finish(0)
                                 return

@@ -23,6 +23,7 @@
   "command.loginHistory.title": "로그인 기록…",
   "command.recentErrors.title": "최근 오류 로그…",
   "command.editCrontab.title": "crontab 편집…",
+  "command.timers.title": "타이머 (systemd)…",
   "command.download.title": "내 PC로 다운로드…",
   "command.downloadFromServer.title": "서버에서 다운로드",
   "command.duplicateSnippet.title": "스니펫 복제",

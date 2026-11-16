@@ -782,6 +782,63 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await shown
         })
 
+        await step('timers: report (list-timers columns, schedules, last result), run now / stop through sudo -n, unit files in a tab', async () => {
+            srv.events.length = 0
+            type Timers = {
+                systemctl: string, uid: number
+                timers: { unit: string, next?: string, left?: string, passed?: string, enabled: string, activates: string, schedules: string[], service?: { result: string, status?: number } }[]
+            }
+            const r = await vscode.commands.executeCommand<Timers>('dari.timers', { profileId: HOST_ID, action: 'report' })
+            assert.deepEqual([r.systemctl, r.uid], ['systemctl', 1000])
+            assert.deepEqual(r.timers.map(x => [x.unit, x.left, x.passed, x.enabled, x.activates, x.schedules.join(' | ')]), [
+                ['broken.timer', '2h left', '3min ago', 'enabled', 'broken.service', 'OnBootSec=5min | OnUnitActiveSec=2h'],
+                ['backup.timer', '5h left', '19h ago', 'enabled', 'backup.service', 'OnCalendar=*-*-* 03:00:00'],
+                ['locked.timer', '1 day left', undefined, 'enabled', 'locked.service', 'OnCalendar=*-*-* 00:00:00'],
+                ['spare.timer', undefined, undefined, 'disabled', 'spare.service', 'OnCalendar=Mon *-*-* 00:00:00'],
+            ])
+            assert.deepEqual([r.timers[0].service?.result, r.timers[0].service?.status], ['exit-code', 2])
+            assert.deepEqual(srv.events.filter(e => e.startsWith('timers:')), ['timers:list'], 'plain systemctl lists without sudo')
+
+            // not root on the test server: changes go through sudo -n, without a confirmation (direct call)
+            type Change = { ok: boolean, problem?: string, message?: string }
+            const ran = await vscode.commands.executeCommand<Change>('dari.timers', { profileId: HOST_ID, timer: 'backup', action: 'run' })
+            assert.deepEqual(ran, { ok: true })
+            const stopped = await vscode.commands.executeCommand<Change>('dari.timers', { profileId: HOST_ID, timer: 'backup.timer', action: 'stop' })
+            assert.deepEqual(stopped, { ok: true })
+            const failed = await vscode.commands.executeCommand<Change>('dari.timers', { profileId: HOST_ID, timer: 'broken', action: 'run' })
+            assert.deepEqual([failed.ok, failed.problem], [false, 'failed'])
+            assert.match(failed.message!, /control process exited with error code/)
+            const locked = await vscode.commands.executeCommand<Change>('dari.timers', { profileId: HOST_ID, timer: 'locked', action: 'disable' })
+            assert.deepEqual(locked, { ok: false, problem: 'password' }, 'sudo wants a password: a terminal is offered')
+            assert.deepEqual(srv.events.filter(e => e.startsWith('systemctl:')), [
+                'systemctl:sudo:start:backup.service', 'systemctl:sudo:stop:backup.timer', 'systemctl:sudo:start:broken.service', 'systemctl:sudo:disable:locked.timer',
+            ])
+
+            const text = await vscode.commands.executeCommand<string>('dari.timers', { profileId: HOST_ID, timer: 'backup', action: 'cat' })
+            assert.match(text, /OnCalendar=\*-\*-\* 03:00:00/)
+            assert.ok(srv.events.includes('systemctl:cat:backup.timer,backup.service'), 'the timer and its service')
+            const editor = vscode.window.activeTextEditor
+            assert.equal(editor?.document.uri.scheme, 'dari-output')
+            assert.equal(editor?.document.languageId, 'ini')
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+
+            await vscode.commands.executeCommand('dari.timers', { profileId: HOST_ID, timer: 'backup', action: 'journal' })
+            const journal = () => vscode.window.terminals.find(term => term.name === 'journal backup (E2E)')
+            await waitFor('journal terminal', () => !!journal())
+            await waitFor('journalctl on the server', () => srv.events.includes('journal:backup.service'))
+            journal()!.sendText('\x03', false)
+            await waitFor('journalctl stopped', () => srv.events.includes('journal:closed'))
+            journal()!.dispose()
+            assert.ok(!srv.events.some(e => e.includes('spare')), 'other timers were not touched')
+
+            const shown = vscode.commands.executeCommand('dari.timers', { profileId: HOST_ID })
+            await waitFor('listed for the picker', () => srv.events.filter(e => e === 'timers:list').length === 8)
+            await new Promise(res => setTimeout(res, 300))
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await shown
+            await vscode.commands.executeCommand('notifications.clearAll')
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

@@ -23,6 +23,7 @@
   "command.loginHistory.title": "Login History…",
   "command.recentErrors.title": "Recent Errors…",
   "command.editCrontab.title": "Edit Crontab…",
+  "command.timers.title": "Timers (systemd)…",
   "command.download.title": "Download to Local Machine…",
   "command.downloadFromServer.title": "Download from Server",
   "command.duplicateSnippet.title": "Duplicate Snippet",
