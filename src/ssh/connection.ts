@@ -10,7 +10,7 @@ import * as fs from 'fs'
 import * as fsp from 'fs/promises'
 import * as path from 'path'
 import { Duplex } from 'stream'
-import { Client, ClientChannel, SFTPWrapper, TcpConnectionDetails, utils as sshUtils } from 'ssh2'
+import { BaseAgent, Client, ClientChannel, createAgent, ParsedKey, SFTPWrapper, TcpConnectionDetails, utils as sshUtils } from 'ssh2'
 import { Emitter, Event } from '../core/event'
 import { Logger, stripAnsi } from '../core/log'
 import { t } from '../core/l10n'
@@ -122,6 +122,15 @@ export interface ExecResult {
 
 export type ConnectionState = 'idle' | 'connecting' | 'connected' | 'disconnected'
 
+/** How the connection logged in (the last method of a successful login) */
+export interface AuthInfo {
+    method: 'none' | 'publickey' | 'agent' | 'password' | 'keyboard-interactive'
+    /** publickey / agent: the public key blob (SSH wire format) the server accepted, when known */
+    publicKey?: Buffer
+    /** publickey: the private key file */
+    keyPath?: string
+}
+
 type AuthMethod =
     | { type: 'none' }
     | { type: 'agent', agent: string }
@@ -129,6 +138,23 @@ type AuthMethod =
     | { type: 'saved-password', password: string }
     | { type: 'keyboard-interactive', savedPassword?: string }
     | { type: 'prompt-password', retry?: PasswordRetry }
+
+/** What an auth request tells about the login if it succeeds */
+function authInfoOf (auth: Ssh2Auth, method: AuthMethod): AuthInfo {
+    switch (auth.type) {
+        case 'publickey': {
+            const parsed = sshUtils.parseKey(auth.key, auth.passphrase)
+            const key = Array.isArray(parsed) ? parsed[0] : parsed
+            return {
+                method: 'publickey',
+                publicKey: key && !(key instanceof Error) ? key.getPublicSSH() : undefined,
+                keyPath: method.type === 'publickey' ? method.path : undefined,
+            }
+        }
+        case 'agent': return { method: 'agent' }
+        default: return { method: auth.type }
+    }
+}
 
 function sshAuthType (m: AuthMethod): string {
     switch (m.type) {
@@ -146,7 +172,7 @@ type Ssh2Auth =
     | { type: 'none', username: string }
     | { type: 'password', username: string, password: string }
     | { type: 'publickey', username: string, key: Buffer, passphrase?: string }
-    | { type: 'agent', username: string, agent: string }
+    | { type: 'agent', username: string, agent: string | BaseAgent }
     | { type: 'keyboard-interactive', username: string, prompt: (name: string, instructions: string, lang: string, prompts: KeyboardInteractivePrompt[], finish: (answers: string[]) => void) => void }
 
 const WARN = '\x1b[30;43m ! \x1b[0m'
@@ -210,6 +236,11 @@ export class SshConnection {
     private triedSavedPassword = false
     private hostKeyRejected?: string
     private authError?: Error
+    /** What the last auth request sent; becomes authInfo on success */
+    private attemptAuth?: AuthInfo
+    /** The agent key the last signature was made with: only keys the server accepted get signed */
+    private agentSigned?: Buffer
+    private _authInfo?: AuthInfo
 
     private proxyProcess?: ProxyProcess
     private readonly tcpConnectionEmitter = new Emitter<TcpConnectionEvent>()
@@ -244,6 +275,11 @@ export class SshConnection {
 
     get references (): number {
         return this.refCount
+    }
+
+    /** How this connection logged in; undefined before the first login */
+    get authInfo (): AuthInfo | undefined {
+        return this._authInfo
     }
 
     private setState (s: ConnectionState): void {
@@ -450,6 +486,8 @@ export class SshConnection {
 
             client.on('ready', () => {
                 settled = true
+                const a = this.attemptAuth
+                this._authInfo = a?.method === 'agent' ? { ...a, publicKey: this.agentSigned } : a
                 this.message(t('Authenticated ({0})', username))
                 void this.settlePendingSecrets()
                 resolve()
@@ -774,6 +812,7 @@ export class SshConnection {
             this.remainingMethods = this.remainingMethods.filter(m => m !== method)
             const auth = await this.buildAuth(username, method)
             if (auth) {
+                this.attemptAuth = authInfoOf(auth, method)
                 return auth
             }
         }
@@ -786,9 +825,19 @@ export class SshConnection {
             case 'none':
                 return { type: 'none', username }
 
-            case 'agent':
+            case 'agent': {
                 this.message(t('Trying the SSH agent'))
-                return { type: 'agent', username, agent: method.agent }
+                this.agentSigned = undefined
+                // ssh2 only asks the agent to sign once the server accepted that key: remember which one it was
+                const agent = createAgent(method.agent)
+                const sign = agent.sign.bind(agent) as (...args: unknown[]) => void
+                ;(agent as unknown as { sign: (...args: unknown[]) => void }).sign = (pubKey: unknown, ...rest: unknown[]) => {
+                    const key = pubKey as ParsedKey | Buffer
+                    this.agentSigned = Buffer.isBuffer(key) ? key : typeof key?.getPublicSSH === 'function' ? key.getPublicSSH() : undefined
+                    sign(pubKey, ...rest)
+                }
+                return { type: 'agent', username, agent }
+            }
 
             case 'publickey':
                 return this.buildPublicKeyAuth(username, method.path)
