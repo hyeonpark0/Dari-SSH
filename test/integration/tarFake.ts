@@ -126,6 +126,8 @@ export function handleTarExec (command: string, stream: ServerChannel, toFsPath:
                 return
             }
             failed = true
+            // close the file the extractor was writing, like the real download path does
+            void extractor.abort()
             stream.unpipe()
             stream.resume()
             finish(2, /No space/.test(e.message) ? 'tar: proj/file: Cannot write: No space left on device\ntar: Exiting with failure status due to previous errors\n' : `tar: ${e.message}\n`)

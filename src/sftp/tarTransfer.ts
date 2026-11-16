@@ -313,7 +313,8 @@ export async function uploadArchive (
         throw new CancelledError()
     }
     const stats = newPackStats()
-    const source = Readable.from(packFolder(folder, { exclude: opts.exclude, stats }), { objectMode: false })
+    const packer = packFolder(folder, { exclude: opts.exclude, stats })
+    const source = Readable.from(packer, { objectMode: false })
     const channel = await open(uploadCommand(remoteDir, opts))
     const ended = watchChannel(channel)
     channel.resume() // tar prints nothing on stdout, but the channel must not stall on it
@@ -339,6 +340,10 @@ export async function uploadArchive (
         channel.close()
     } finally {
         opts.signal?.removeEventListener('abort', onAbort)
+        // When the upload stops early (server disk full, cancel), end the packer explicitly so its
+        // `finally` closes the file it was reading; otherwise the handle waits for the garbage collector
+        source.destroy()
+        await packer.return(undefined).catch(() => undefined)
     }
     if (opts.signal?.aborted) {
         throw new CancelledError()
