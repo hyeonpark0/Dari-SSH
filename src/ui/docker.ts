@@ -40,17 +40,20 @@ function problemMessage (profile: HostProfile, problem: DockerProblem, stderr: s
     }
 }
 
-/** Lists the containers; finds out on the first call whether docker needs sudo on this host */
-async function listContainers (ctx: CommandContext, profile: HostProfile): Promise<{ docker: DockerCommand, containers: Container[] }> {
+/**
+ * Runs a docker script (under `sh -c`) built for plain docker or sudo; finds out on the first
+ * call whether docker needs sudo on this host. Also used by the compose projects.
+ */
+export async function runDocker (ctx: CommandContext, profile: HostProfile, script: (docker: DockerCommand) => string): Promise<{ docker: DockerCommand, stdout: string }> {
     return withConnection(ctx, profile, async conn => {
         const known = dockerCommands.get(profile.id)
         const tries: DockerCommand[] = known ? [known] : ['docker', 'sudo -n docker']
         let first: { problem: DockerProblem, stderr: string } | undefined
         for (const docker of tries) {
-            const r = await conn.exec(sh(listCommand(docker)), { maxBytes: 8 * 1024 * 1024 })
+            const r = await conn.exec(sh(script(docker)), { maxBytes: 8 * 1024 * 1024 })
             if (r.code === 0) {
                 dockerCommands.set(profile.id, docker)
-                return { docker, containers: parseContainers(r.stdout.toString('utf8')) }
+                return { docker, stdout: r.stdout.toString('utf8') }
             }
             first ??= { problem: classifyDockerError(r.code, r.stderr), stderr: r.stderr }
             // sudo only helps when the socket is the problem
@@ -61,6 +64,11 @@ async function listContainers (ctx: CommandContext, profile: HostProfile): Promi
         dockerCommands.delete(profile.id)
         throw new Error(problemMessage(profile, first!.problem, first!.stderr))
     })
+}
+
+async function listContainers (ctx: CommandContext, profile: HostProfile): Promise<{ docker: DockerCommand, containers: Container[] }> {
+    const { docker, stdout } = await runDocker(ctx, profile, listCommand)
+    return { docker, containers: parseContainers(stdout) }
 }
 
 function actionLabel (action: Action): string {
@@ -141,7 +149,8 @@ interface ActionPick extends vscode.QuickPickItem {
     action: Action
 }
 
-async function pickAction (ctx: CommandContext, profile: HostProfile, docker: DockerCommand, c: Container): Promise<void> {
+/** The actions of one container (also from a compose project) */
+export async function pickAction (ctx: CommandContext, profile: HostProfile, docker: DockerCommand, c: Container): Promise<void> {
     const items: ActionPick[] = ACTIONS.filter(a => available(c, a)).map(a => ({ label: actionLabel(a), action: a }))
     const pick = await vscode.window.showQuickPick(items, { title: `${c.name} · ${c.image}`, placeHolder: c.status })
     if (pick) {
@@ -163,7 +172,8 @@ async function showContainers (ctx: CommandContext, profile: HostProfile): Promi
     qp.matchOnDescription = true
     qp.matchOnDetail = true
     const refresh: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('refresh'), tooltip: t('Refresh') }
-    qp.buttons = [refresh]
+    const compose: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('layers'), tooltip: t('Docker Compose projects') }
+    qp.buttons = [compose, refresh]
     let docker: DockerCommand = 'docker'
     const logs = logsButton()
     const shell = shellButton()
@@ -194,7 +204,14 @@ async function showContainers (ctx: CommandContext, profile: HostProfile): Promi
         const job = action ? runAction(ctx, profile, docker, c, action, true) : pickAction(ctx, profile, docker, c)
         job.catch(e => void vscode.window.showErrorMessage(errorMessage(e)))
     }
-    qp.onDidTriggerButton(b => b === refresh && void load())
+    qp.onDidTriggerButton(b => {
+        if (b === refresh) {
+            void load()
+        } else if (b === compose) {
+            qp.hide()
+            void vscode.commands.executeCommand('dari.dockerCompose', { profileId: profile.id })
+        }
+    })
     qp.onDidTriggerItemButton(e => run(e.item.container, e.button === logs ? 'logs' : 'shell'))
     qp.onDidAccept(() => {
         const pick = qp.selectedItems[0]
