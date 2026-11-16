@@ -17,6 +17,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { timingSafeEqual } from 'crypto'
 import { Server, utils, Connection, ParsedKey, SFTPWrapper } from 'ssh2'
+import { FakeTar, handleTarExec } from './tarFake'
 
 const { OPEN_MODE, STATUS_CODE } = utils.sftp
 
@@ -39,6 +40,8 @@ export interface TestServer {
      * /etc/letsencrypt/live are root's and read through sudo -n) and nginx server_name values
      */
     certs: { files: Record<string, string>, serverNames: string[] }
+    /** The fake tar for archive transfers (see tarFake.ts); a test may take it away or limit the disk */
+    tar: FakeTar
     close(): Promise<void>
 }
 
@@ -246,6 +249,7 @@ export async function startTestServer (): Promise<TestServer> {
     const listeningPorts: number[] = []
     const crontab: { text?: string } = {}
     const certs: TestServer['certs'] = { files: {}, serverNames: [] }
+    const tar: FakeTar = { available: true, gzip: true, diskLimit: 0 }
     const connections = new Set<Connection>()
 
     const server = new Server({ hostKeys: [hostKey.private] }, client => {
@@ -834,6 +838,8 @@ ${TEST_GID} 27
                             ].join('\n'))
                             finish(0)
                         })
+                    } else if (handleTarExec(info.command, stream, p => toFsPath(root, p), tar, events)) {
+                        // archive transfers: handled by the fake tar
                     } else if (cmd === 'test:hang') {
                         for (const ev of ['close', 'end', 'eof', 'finish']) {
                             stream.on(ev, () => events.push(`exec:hang:${ev}`))
@@ -889,6 +895,7 @@ ${TEST_GID} 27
         listeningPorts,
         crontab,
         certs,
+        tar,
         close: async () => {
             for (const c of connections) {
                 c.end()

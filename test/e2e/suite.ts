@@ -13,6 +13,7 @@ import { makeCert } from '../integration/testCert'
 import * as crypto from 'crypto'
 import { ParsedKey, utils } from 'ssh2'
 import { keyPair, startTestServer, TestServer } from '../integration/testServer'
+import { makeSmallFiles, snapshot } from '../integration/sftpFolderCopy'
 
 interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
@@ -919,6 +920,40 @@ other.example ssh-ed25519 ${current.toString('base64')}
             // root has no password here: no "lock", but a command to set one (the extension runs none of them)
             assert.ok(text.includes("`sudo passwd 'root'`") && !text.includes('usermod -L'), text)
             await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+        })
+
+        await step('archive transfer: a folder downloads and uploads as one tar stream (fake tar), compared with file-by-file SFTP', async () => {
+            type Summary = { files: number, symlinks: number, transferred: number, seconds: number, target: string }
+            const count = 1000
+            makeSmallFiles(local('/home/tarproj'), count)
+            fs.mkdirSync(local('/home/tarproj/node_modules/dep'), { recursive: true })
+            fs.writeFileSync(local('/home/tarproj/node_modules/dep/index.js'), 'x')
+            const downTo = path.join(tmp, 'tar-down')
+            fs.mkdirSync(downTo)
+            srv.events.length = 0
+            const down = await vscode.commands.executeCommand<Summary>('dari.downloadArchive', uri('/home/tarproj'), undefined, { to: downTo, exclude: ['node_modules'] })
+            assert.ok(srv.events.includes('tar:create:/home:tarproj:gz:node_modules'), srv.events.join(' '))
+            assert.equal(down.files, count)
+            const expected = snapshot(local('/home/tarproj'))
+            expected.delete('node_modules')
+            expected.delete('node_modules/dep')
+            expected.delete('node_modules/dep/index.js')
+            assert.deepEqual(snapshot(path.join(downTo, 'tarproj')), expected)
+            let t0 = Date.now()
+            await vscode.workspace.fs.copy(uri('/home/tarproj'), vscode.Uri.file(path.join(tmp, 'sftp-down', 'tarproj')))
+            const sftpDown = Date.now() - t0
+
+            const upFrom = path.join(downTo, 'tarproj')
+            const up = await vscode.commands.executeCommand<Summary>('dari.uploadArchive', vscode.Uri.file(upFrom), undefined, { host: HOST_ID, remote: '/home/uploaded', exclude: [] })
+            assert.equal(up.files, count)
+            assert.equal(up.target, '/home/uploaded/tarproj')
+            assert.deepEqual(snapshot(local('/home/uploaded/tarproj')), expected)
+            // the explorer sees the new folder right away (cached listing dropped)
+            assert.ok((await vscode.workspace.fs.readDirectory(uri('/home/uploaded'))).some(([n]) => n === 'tarproj'))
+            t0 = Date.now()
+            await vscode.workspace.fs.copy(vscode.Uri.file(upFrom), uri('/home/sftp-uploaded'))
+            const sftpUp = Date.now() - t0
+            console.log(`    (${count} files: archive download ${Math.round(down.seconds * 1000)} ms vs SFTP ${sftpDown} ms; archive upload ${Math.round(up.seconds * 1000)} ms vs SFTP ${sftpUp} ms)`)
         })
 
         console.log('E2E passed')

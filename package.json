@@ -246,6 +246,18 @@
         "icon": "$(cloud-upload)"
       },
       {
+        "command": "dari.downloadArchive",
+        "title": "%command.downloadArchive.title%",
+        "category": "SSH",
+        "icon": "$(file-zip)"
+      },
+      {
+        "command": "dari.uploadArchive",
+        "title": "%command.uploadArchive.title%",
+        "category": "SSH",
+        "icon": "$(file-zip)"
+      },
+      {
         "command": "dari.chmod",
         "title": "%command.chmod.title%",
         "category": "SSH",
@@ -802,6 +814,11 @@
           "group": "dari@2"
         },
         {
+          "command": "dari.downloadArchive",
+          "when": "resourceScheme == sftp && explorerResourceIsFolder",
+          "group": "dari@2"
+        },
+        {
           "command": "dari.upload",
           "when": "resourceScheme == sftp && explorerResourceIsFolder",
           "group": "dari@3"
@@ -845,6 +862,11 @@
           "command": "dari.downloadFromServer",
           "when": "resourceScheme == file && dari.hasSyncLinks",
           "group": "dari-sync@3"
+        },
+        {
+          "command": "dari.uploadArchive",
+          "when": "resourceScheme == file && explorerResourceIsFolder",
+          "group": "dari-sync@5"
         },
         {
           "command": "dari.compareWithServer",
@@ -1944,7 +1966,8 @@
     "test:firewall": "npm run test:compile && node out/test/docker/firewall.js",
     "test:network": "npm run test:compile && node out/test/docker/network.js",
     "test:timers": "npm run test:compile && node out/test/docker/timers.js",
-    "test:accounts": "npm run test:compile && node out/test/docker/userAccounts.js"
+    "test:accounts": "npm run test:compile && node out/test/docker/userAccounts.js",
+    "test:tar": "npm run test:compile && node out/test/docker/tarTransfer.js"
   },
   "dependencies": {
     "js-yaml": "^4.3.2",

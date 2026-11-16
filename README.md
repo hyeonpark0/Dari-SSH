@@ -173,6 +173,19 @@ Work on a local copy and keep a server folder up to date:
 
 Linked folders stand out in the Explorer: blue name, badge **⇅** (upload on save) or **↑** (manual), and the host and server folder in the tooltip. Change the color with `workbench.colorCustomizations` → `"dari.linkedFolderForeground"`.
 
+## Folder transfer as an archive (tar)
+
+Folders with many small files (`node_modules`, logs, a source tree) are slow over SFTP, which fetches them one request at a time. These commands send the whole folder as one tar stream over the SSH connection instead, using the server's own `tar` (GNU, BusyBox or bsdtar — nothing is installed) and gzip when the server has it:
+
+- **Download as Archive…**: Explorer → right-click a remote folder. **Extract into a local folder…** (like Download) or **Save as .tar.gz…**.
+- **Upload to Server as Archive…**: Explorer → right-click a local folder → pick the host and the server folder it goes into. **Upload Folder…** on a remote folder also offers it when the chosen folder has 200 or more files and folders.
+- Optionally leave out `.git`, `node_modules`, `.vscode`, `.DS_Store`. Symlinks stay links, permissions and modification times are kept (from Windows, files go up as 644 and folders as 755). An existing folder is merged only after you confirm.
+- The notification shows bytes and items so far; **Cancel** closes the channel (what was already written stays).
+- Extracting on this computer refuses unsafe archives (absolute paths, `..`, writing through a symlink). On Windows, symlinks need Developer Mode or administrator rights; the ones that could not be created are listed.
+- No `tar` on the server, or tar fails: the error offers the file-by-file SFTP transfer. A full disk (on the server or here) and permission problems are named as such.
+
+Scripts and other extensions: `executeCommand('dari.downloadArchive', sftpUri, undefined, { to: 'C:\\work', exclude: ['node_modules'] })` (or `saveAs: 'C:\\work\\x.tar.gz'`) and `executeCommand('dari.uploadArchive', localFolderUri, undefined, { host: 'web', remote: '/srv' })` run without dialogs and return a summary (files, bytes, time).
+
 ## Server status
 
 Right-click a host → **Server Tools** → **Server Status** (or `SSH: Server Status`): CPU, memory, swap, load average, uptime, disks and the busiest processes, refreshed every 3 seconds while the panel is visible (**Pause** stops it). One short command per refresh reads `/proc` and runs `df` — nothing is installed, and it works on BusyBox servers too. Servers without Linux `/proc` (macOS, BSD) show their disks only.

@@ -7,6 +7,7 @@ import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { openSshTerminal } from '../terminal/sshPty'
+import { DownloadArchiveArgs, downloadFolderArchive, offerArchiveUpload, UploadArchiveArgs, uploadFolderArchive } from './archiveTransfer'
 import { CommandContext } from './common'
 import type { Register } from './commands'
 
@@ -86,7 +87,7 @@ async function download (clicked: unknown, selected: unknown): Promise<void> {
     }
 }
 
-async function upload (clicked: unknown, selected: unknown, folders: boolean): Promise<void> {
+async function upload (ctx: CommandContext, clicked: unknown, selected: unknown, folders: boolean): Promise<void> {
     const [target] = targets(clicked, selected)
     const dir = await isDirectory(target) ? target : target.with({ path: posixPath.dirname(target.path) })
     const files = await vscode.window.showOpenDialog({
@@ -97,6 +98,9 @@ async function upload (clicked: unknown, selected: unknown, folders: boolean): P
         openLabel: t('Upload'),
     })
     if (!files?.length) {
+        return
+    }
+    if (folders && await offerArchiveUpload(ctx, files, dir)) {
         return
     }
     const pairs = files.map(from => ({ from, to: vscode.Uri.joinPath(dir, posixPath.basename(from.path)) }))
@@ -137,8 +141,10 @@ async function openTerminalHere (ctx: CommandContext, clicked: unknown, selected
 export function registerSftpCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {
     return [
         reg('download', t('Download'), (clicked, selected) => download(clicked, selected)),
-        reg('upload', t('Upload'), (clicked, selected) => upload(clicked, selected, false)),
-        reg('uploadFolder', t('Upload folder'), (clicked, selected) => upload(clicked, selected, true)),
+        reg('upload', t('Upload'), (clicked, selected) => upload(ctx, clicked, selected, false)),
+        reg('uploadFolder', t('Upload folder'), (clicked, selected) => upload(ctx, clicked, selected, true)),
+        reg('downloadArchive', t('Download as archive'), (clicked, _selected, args) => downloadFolderArchive(ctx, clicked, args as DownloadArchiveArgs | undefined)),
+        reg('uploadArchive', t('Upload as archive'), (clicked, _selected, args) => uploadFolderArchive(ctx, clicked, args as UploadArchiveArgs | undefined)),
         reg('chmod', t('Change permissions'), (clicked, selected) => chmod(ctx, clicked, selected)),
         reg('copyRemotePath', t('Copy remote path'), async (clicked, selected) => {
             const paths = targets(clicked, selected).map(u => u.path)
