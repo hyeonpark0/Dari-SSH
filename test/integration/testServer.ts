@@ -18,6 +18,7 @@ import * as path from 'path'
 import { createHash, timingSafeEqual } from 'crypto'
 import { Server, utils, Connection, ParsedKey, SFTPWrapper } from 'ssh2'
 import { FakeTar, handleTarExec } from './tarFake'
+import { FakeWeb, fakeWebServer } from './webServerFake'
 
 const { OPEN_MODE, STATUS_CODE } = utils.sftp
 
@@ -48,6 +49,8 @@ export interface TestServer {
      * `changeBeforeWrite`: what "someone else" writes to the file right before the next write (then cleared).
      */
     authKeys: { files: Record<string, Record<string, string>>, sshd: string[], changeBeforeWrite?: string }
+    /** The fake web servers (see webServerFake.ts): a broken config, sudo wanting a password */
+    web: FakeWeb
     close(): Promise<void>
 }
 
@@ -336,6 +339,7 @@ export async function startTestServer (): Promise<TestServer> {
     const certs: TestServer['certs'] = { files: {}, serverNames: [] }
     const tar: FakeTar = { available: true, gzip: true, diskLimit: 0 }
     const authKeys: TestServer['authKeys'] = { files: { tester: {} }, sshd: ['PasswordAuthentication no', 'KbdInteractiveAuthentication no'] }
+    const web: FakeWeb = { broken: false, password: false }
     const connections = new Set<Connection>()
 
     const server = new Server({ hostKeys: [hostKey.private] }, client => {
@@ -646,7 +650,7 @@ ${TEST_GID} 27
                             events.push('journal:closed')
                         })
                     } else if (info.command.includes('tail -n') && info.command.includes('-F')) {
-                        events.push('tail:start')
+                        events.push(info.command.includes('sudo -n tail') ? 'tail:start:sudo' : 'tail:start')
                         stream.write('line 1\r\nERROR boom\r\nline 3\r\n')
                         let n = 0
                         const tick = setInterval(() => stream.write(`tick ${++n}\r\n`), 100)
@@ -667,6 +671,12 @@ ${TEST_GID} 27
                             script += d.toString('utf8')
                         })
                         stream.on('end', () => {
+                            const webAnswer = fakeWebServer(script, web, events, TEST_UID)
+                            if (webAnswer !== undefined) {
+                                stream.write(webAnswer)
+                                finish(0)
+                                return
+                            }
                             if (script.includes('@@dari-updates')) {
                                 // like apt on Debian: one security update, a pending reboot, lists from 2 days ago
                                 events.push('updates:check')
@@ -1067,6 +1077,7 @@ ${TEST_GID} 27
         certs,
         tar,
         authKeys,
+        web,
         close: async () => {
             for (const c of connections) {
                 c.end()

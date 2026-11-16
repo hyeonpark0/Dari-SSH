@@ -108,8 +108,8 @@ function available (s: Service, action: Action): boolean {
     }
 }
 
-/** Types `sudo systemctl …` into a new SSH terminal: sudo asks for the password there */
-function runInTerminal (ctx: CommandContext, profile: HostProfile, command: string): void {
+/** Types a `sudo …` command into a new SSH terminal: sudo asks for the password there */
+export function runInTerminal (ctx: CommandContext, profile: HostProfile, command: string): void {
     const options = sshTerminalOptions(profile, ctx.manager, ctx.logger)
     const terminal = vscode.window.createTerminal({ ...options, iconPath: new vscode.ThemeIcon('server-process') })
     terminal.show()

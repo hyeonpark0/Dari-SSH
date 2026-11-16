@@ -539,6 +539,12 @@
         "icon": "$(key)"
       },
       {
+        "command": "dari.webServer",
+        "title": "%command.webServer.title%",
+        "category": "SSH",
+        "icon": "$(globe)"
+      },
+      {
         "command": "dari.network",
         "title": "%command.network.title%",
         "category": "SSH",
@@ -1302,6 +1308,10 @@
         {
           "command": "dari.authorizedKeys",
           "group": "2_manage@9"
+        },
+        {
+          "command": "dari.webServer",
+          "group": "2_manage@10"
         },
         {
           "command": "dari.editCrontab",

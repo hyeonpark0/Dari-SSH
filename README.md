@@ -393,6 +393,19 @@ Right-click a host → **Server Tools** → **Authorized Keys…**: the SSH keys
 
 Other extensions or tasks: `executeCommand('dari.authorizedKeys', { host: 'web', action: 'report' })` returns the parsed files and the key in use; `action: 'add'` with `key` (text) or `keyFile`, `action: 'remove'` with `fingerprint` (a risky removal needs `force: true`; one that would lock you out is always refused), `user` for another account (read-only).
 
+## Web server (nginx / Apache)
+
+Right-click a host → **Server Tools** → **Web Server (nginx / Apache)…**: the nginx and Apache of the server with their version, state (systemd's, or whether the process runs) and config test, and every site below them.
+
+- **Sites**: nginx `server` blocks and Apache `<VirtualHost>` blocks with `listen` / addresses, `server_name` / `ServerName` + `ServerAlias`, `root` / `DocumentRoot`, proxy targets (`proxy_pass`, `ProxyPass`), the certificate (`ssl_certificate`, `SSLCertificateFile`) and the file and line. nginx's are read from `nginx -T` when the config test passes (includes followed), else from the config files themselves; Apache's from the config files, `apachectl -S` (`httpd -S` on RHEL) telling which ones are loaded. Debian's `sites-available` sites that are not enabled are listed too, marked "disabled". Without any VirtualHost, Apache's main server is shown with its `Listen` ports.
+- **Open the config file** (row button): opens it at that block as an `sftp://` file you can edit and save.
+- **Test the config** (`nginx -t`, `apachectl configtest`): the output opens in a read-only tab. **Reload** always tests first and refuses to reload when the test fails; then `systemctl reload` when systemd runs the server, else `nginx -s reload`, `apache2ctl graceful` (Debian) or `httpd -k graceful` (RHEL).
+- **Enable / disable a site** (Debian layout): asks first, then the `sites-enabled` link for nginx or `a2ensite` / `a2dissite` for Apache, then a config test — and offers **Reload** when it passes, **Undo** when it fails (nothing is reloaded).
+- **Follow the access / error log**: `tail -F` in a terminal (Ctrl+C stops it), through `sudo -n` when the log is root's.
+- These need root, so other accounts use passwordless `sudo -n`; when sudo wants a password, the command (`sudo nginx -t && sudo systemctl reload nginx`) is offered in a terminal where sudo can ask. Without root, nginx cannot even run its test (it opens its pid file), so the list says "config test needs root" and reads the sites from the files. Nothing is installed on the server.
+
+Other extensions or tasks: `executeCommand('dari.webServer', { host: 'web', action: 'report' })` returns the parsed servers and sites; `action: 'test' | 'reload'`, `'enable' | 'disable'` with `site` (a reload only with `reload: true`), `'open'` with `site` (or `file`, `line`), `'logs'` with `log` or `site`. `server: 'nginx' | 'apache'` picks the server when a host has both.
+
 ## Search on the server
 
 In the Explorer, right-click a remote folder → **Search Text on Server…** / **Search File Names on Server…** (also in the Command Palette under `SFTP:`).

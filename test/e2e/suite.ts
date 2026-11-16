@@ -1089,6 +1089,103 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await shown
         })
 
+        await step('web server: report (nginx -T sites, Apache vhosts), test, reload only after a passing test, site enable / disable, config file, logs through sudo', async () => {
+            srv.events.length = 0
+            type Site = { file: string, line: number, names: string[], listen: string[], loaded: boolean, site?: string, proxyPass: string[], sslCertificate?: string }
+            type Report = { uid: number, systemd: boolean, servers: { kind: string, version: string, state: string, test: string, source: string, sites: Site[], available: { name: string, enabled: boolean }[] }[] }
+            type Result = { ok: boolean, problem?: string, message?: string, reloaded: boolean, steps: { name: string, code: number, output: string }[] }
+            const call = <T>(args: object) => vscode.commands.executeCommand<T>('dari.webServer', { profileId: HOST_ID, ...args })
+
+            const r = await call<Report>({ action: 'report' })
+            assert.deepEqual([r.uid, r.systemd, r.servers.map(s => [s.kind, s.version, s.state, s.test, s.source])], [1000, true, [
+                ['nginx', 'nginx/1.22.1', 'active', 'ok', 'dump'], ['apache', 'Apache/2.4.71 (Debian)', 'active', 'ok', 'dump'],
+            ]])
+            const nginx = r.servers[0]
+            assert.deepEqual(nginx.sites.map(s => [s.loaded, s.names[0], `${s.file}:${s.line}`]), [
+                [true, 'localhost', '/etc/nginx/conf.d/status.conf:1'],
+                [true, 'app.example.test', '/etc/nginx/sites-enabled/app.example.test:2'],
+                [true, 'app.example.test', '/etc/nginx/sites-enabled/app.example.test:14'],
+                [true, '_', '/etc/nginx/sites-enabled/default:21'],
+                [false, 'static.example.test', '/etc/nginx/sites-available/static.example.test:1'],
+            ])
+            assert.deepEqual([nginx.sites[2].proxyPass, nginx.sites[2].sslCertificate], [['http://127.0.0.1:4000/'], '/etc/ssl/certs/ssl-cert-snakeoil.pem'])
+            assert.deepEqual(r.servers[1].available.map(a => [a.name, a.enabled]), [['000-default.conf', true], ['blog.conf', true], ['default-ssl.conf', false]])
+
+            // both servers: a call without a site has to say which
+            assert.equal(await call({ action: 'test' }), undefined, 'both nginx and Apache: the error is shown, nothing runs')
+            assert.ok(!srv.events.some(e => e.startsWith('web:test')))
+            const tested = await call<Result>({ action: 'test', server: 'nginx' })
+            assert.deepEqual([tested.ok, tested.steps.map(s => s.name)], [true, ['test']])
+            await waitFor('test output tab', () => vscode.window.activeTextEditor?.document.uri.scheme === 'dari-output'
+                && /test is successful/.test(vscode.window.activeTextEditor.document.getText()))
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+
+            srv.events.length = 0
+            const reloaded = await call<Result>({ action: 'reload', server: 'nginx' })
+            assert.deepEqual([reloaded.ok, reloaded.reloaded], [true, true])
+            assert.deepEqual(srv.events.filter(e => e.startsWith('web:') && e !== 'web:report'), ['web:test:/usr/sbin/nginx -t', 'web:reload:systemctl reload nginx'])
+
+            // a broken config: the test fails, nothing is reloaded, the output is in a tab
+            srv.web.broken = true
+            srv.events.length = 0
+            const refused = await call<Result>({ action: 'reload', server: 'apache' })
+            assert.deepEqual([refused.ok, refused.problem, refused.reloaded], [false, 'test', false])
+            assert.match(refused.message!, /Invalid command 'SSLEngine'/)
+            assert.deepEqual(srv.events.filter(e => e.startsWith('web:') && e !== 'web:report'), ['web:test:/usr/sbin/apache2ctl configtest'])
+            await waitFor('failed test tab', () => /SSLEngine/.test(vscode.window.activeTextEditor?.document.getText() ?? ''))
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+            srv.web.broken = false
+
+            // Debian sites: the link, then a test; a reload only when asked
+            srv.events.length = 0
+            const enabled = await call<Result>({ action: 'enable', site: 'static.example.test' })
+            assert.deepEqual([enabled.ok, enabled.reloaded, enabled.steps.map(s => s.name)], [true, false, ['enable', 'test']])
+            const disabled = await call<Result>({ action: 'disable', site: 'blog', reload: true })
+            assert.deepEqual([disabled.ok, disabled.reloaded, disabled.steps.map(s => s.name)], [true, true, ['disable', 'test', 'test', 'reload']])
+            assert.deepEqual(srv.events.filter(e => e.startsWith('web:') && e !== 'web:report'), [
+                'web:enable:ln -s /etc/nginx/sites-available/static.example.test /etc/nginx/sites-enabled/static.example.test', 'web:test:/usr/sbin/nginx -t',
+                'web:disable:a2dissite -q blog', 'web:test:/usr/sbin/apache2ctl configtest', 'web:test:/usr/sbin/apache2ctl configtest', 'web:reload:systemctl reload apache2',
+            ])
+            assert.equal(await call({ action: 'enable', site: 'app.example.test', server: 'apache' }), undefined, 'no such Apache site')
+            await vscode.commands.executeCommand('notifications.clearAll')
+
+            // sudo wants a password: nothing changes, a terminal is offered
+            srv.web.password = true
+            const locked = await call<Result>({ action: 'reload', server: 'nginx' })
+            assert.deepEqual([locked.ok, locked.problem, locked.reloaded], [false, 'password', false])
+            srv.web.password = false
+            await vscode.commands.executeCommand('notifications.clearAll')
+
+            // the config file opens at the server block (sftp://, editable)
+            const conf = path.join(srv.root, 'etc', 'nginx', 'sites-enabled')
+            fs.mkdirSync(conf, { recursive: true })
+            fs.writeFileSync(path.join(conf, 'app.example.test'), '# app\nserver {\n    listen 80;\n}\n\nserver {\n    listen 443 ssl;\n}\n')
+            const uri = await call<string>({ action: 'open', site: 'app.example.test' })
+            assert.equal(uri, `sftp://${HOST_ID}/etc/nginx/sites-enabled/app.example.test`)
+            await waitFor('config file', () => vscode.window.activeTextEditor?.document.uri.toString() === uri)
+            assert.deepEqual([vscode.window.activeTextEditor!.selection.active.line, vscode.window.activeTextEditor!.document.isUntitled], [1, false])
+            await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+
+            // a root-only log: tail -F through sudo -n in a terminal
+            srv.events.length = 0
+            const log = await call<{ path: string, how: string }>({ action: 'logs', site: 'blog.conf' })
+            assert.deepEqual(log, { path: '/var/log/apache2/blog-access.log', how: 'sudo' })
+            const term = () => vscode.window.terminals.find(x => x.name === 'tail blog-access.log (E2E)')
+            await waitFor('log terminal', () => !!term())
+            await waitFor('tail through sudo', () => srv.events.includes('tail:start:sudo'))
+            term()!.sendText('\x03', false)
+            await waitFor('tail stopped', () => srv.events.includes('tail:closed'))
+            term()!.dispose()
+            const missing = await call<{ how: string }>({ action: 'logs', server: 'nginx', log: '/var/log/nginx/nope.log' })
+            assert.equal(missing.how, 'missing')
+
+            const shown = call({})
+            await waitFor('read for the list', () => srv.events.filter(e => e === 'web:report').length === 3)
+            await new Promise(res => setTimeout(res, 300))
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await shown
+        })
+
         await step('archive transfer: a folder downloads and uploads as one tar stream (fake tar), compared with file-by-file SFTP', async () => {
             type Summary = { files: number, symlinks: number, transferred: number, seconds: number, target: string }
             const count = 1000

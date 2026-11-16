@@ -393,6 +393,19 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 
 다른 확장·작업: `executeCommand('dari.authorizedKeys', { host: 'web', action: 'report' })` 는 읽은 파일과 로그인한 키를 돌려줍니다. `action: 'add'` 와 `key` (텍스트) 또는 `keyFile`, `action: 'remove'` 와 `fingerprint` (위험한 지우기는 `force: true` 가 필요, 못 들어가게 되는 것은 항상 거부), 다른 계정은 `user` (보기 전용).
 
+## 웹 서버 (nginx / Apache)
+
+호스트 우클릭 → **서버 도구** → **웹 서버 (nginx / Apache)…**: 서버의 nginx·Apache 와 버전, 상태 (systemd 의 상태, 아니면 프로세스가 도는지), 설정 시험 결과, 그 아래 사이트 전부.
+
+- **사이트**: nginx `server` 블록과 Apache `<VirtualHost>` 블록마다 `listen`·주소, `server_name`·`ServerName` + `ServerAlias`, `root`·`DocumentRoot`, 프록시 대상 (`proxy_pass`, `ProxyPass`), 인증서 (`ssl_certificate`, `SSLCertificateFile`), 파일과 줄 번호. nginx 는 설정 시험이 통과하면 `nginx -T` 에서 (include 따라감), 아니면 설정 파일을 직접 읽어서; Apache 는 설정 파일에서 읽고 `apachectl -S` (RHEL 은 `httpd -S`) 로 실제로 읽힌 것을 표시. Debian `sites-available` 에서 사용하지 않는 사이트도 "사용 안 함" 으로 보여 줍니다. VirtualHost 가 없으면 Apache 메인 서버를 `Listen` 포트와 함께.
+- **설정 파일 열기** (줄 버튼): 그 블록 위치에서 `sftp://` 파일로 열려 바로 고치고 저장할 수 있습니다.
+- **설정 시험** (`nginx -t`, `apachectl configtest`): 출력은 읽기 전용 탭에. **다시 읽기** 는 항상 먼저 시험하고, 실패하면 다시 읽지 않습니다. 통과하면 systemd 가 돌리는 서버는 `systemctl reload`, 아니면 `nginx -s reload`, `apache2ctl graceful` (Debian), `httpd -k graceful` (RHEL).
+- **사이트 사용 / 사용 안 함** (Debian 구조): 먼저 묻고, nginx 는 `sites-enabled` 링크, Apache 는 `a2ensite`·`a2dissite`, 그다음 설정 시험 — 통과하면 **다시 읽기**, 실패하면 **되돌리기** 를 제안 (다시 읽지 않음).
+- **접근·오류 로그 따라가기**: 터미널에서 `tail -F` (Ctrl+C 로 멈춤), 로그가 root 것이면 `sudo -n` 으로.
+- root 가 필요한 일이라 다른 계정은 비밀번호 없는 `sudo -n` 을 씁니다. sudo 가 비밀번호를 원하면 그 명령 (`sudo nginx -t && sudo systemctl reload nginx`) 을 sudo 가 물을 수 있는 터미널에서 실행하도록 제안합니다. root 가 아니면 nginx 는 시험조차 못 하므로 (pid 파일을 엶) 목록에 "설정 시험에 root 필요" 로 표시하고 사이트는 파일에서 읽습니다. 서버에 설치하는 것은 없습니다.
+
+다른 확장·작업: `executeCommand('dari.webServer', { host: 'web', action: 'report' })` 는 읽은 서버와 사이트를 돌려줍니다. `action: 'test' | 'reload'`, `site` 와 `'enable' | 'disable'` (`reload: true` 일 때만 다시 읽기), `site` (또는 `file`, `line`) 와 `'open'`, `log` 나 `site` 와 `'logs'`. 두 서버가 다 있으면 `server: 'nginx' | 'apache'` 로 고릅니다.
+
 ## 서버에서 검색
 
 탐색기에서 원격 폴더 우클릭 → **서버에서 텍스트 검색…** / **서버에서 파일 이름 검색…** (명령 팔레트 `SFTP:` 에도 있음).
