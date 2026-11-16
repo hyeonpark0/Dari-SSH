@@ -8,7 +8,7 @@ import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { describeProfile } from '../config/profile'
 import { BroadcastEvent, BroadcastMember, inputBroadcast, MIN_MEMBERS } from '../terminal/broadcast'
-import { SshPseudoterminal, sshPtyFor } from '../terminal/sshPty'
+import { plainTerminalName, SshPseudoterminal, sshPtyFor } from '../terminal/sshPty'
 import type { Register } from './commands'
 
 export const BROADCAST_CONTEXT_KEY = 'dari.broadcasting'
@@ -31,9 +31,9 @@ interface OpenSsh {
     pty: SshPseudoterminal
 }
 
-/** Tab name without our marker */
+/** Tab name without our markers (also the notification bell) */
 function plainName (terminal: vscode.Terminal): string {
-    return terminal.name.startsWith(MARKER) ? terminal.name.slice(MARKER.length) : terminal.name
+    return plainTerminalName(terminal.name)
 }
 
 function parseArgs (arg: unknown): BroadcastArgs {

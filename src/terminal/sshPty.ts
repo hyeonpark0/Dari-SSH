@@ -74,8 +74,8 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     readonly ports = new PortDetector()
     /** Bumped on every input and output, so a stale offer can tell the terminal moved on */
     private activity = 0
-    /** Marker shown before the tab name (broadcast input) and the dynamic title it goes with */
-    private namePrefix = ''
+    /** Markers shown before the tab name, by owner (broadcast input, notifications), and the dynamic title they go with */
+    private readonly namePrefixes = new Map<string, string>()
     private title?: string
 
     constructor (
@@ -224,7 +224,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         }
         if (ev.title !== undefined && this.profile.dynamicTitle) {
             this.title = ev.title || this.profile.name
-            this.nameEmitter.fire(this.namePrefix + this.title)
+            this.nameEmitter.fire(this.namePrefix() + this.title)
         }
         if (this.loginScripts && !this.loginScripts.done) {
             for (const s of this.loginScripts.feed(text)) {
@@ -393,10 +393,23 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         this.line(text)
     }
 
-    /** Puts `prefix` before the tab name; `name` is the name shown now (used until the shell sets a title) */
-    setNamePrefix (prefix: string, name: string): void {
-        this.namePrefix = prefix
-        this.nameEmitter.fire(prefix + (this.title ?? name))
+    /**
+     * Puts `prefix` before the tab name ('' removes it); `name` is the name without markers (used until
+     * the shell sets a title). Each `owner` has its own marker, so broadcast input and notifications
+     * can mark the same tab.
+     */
+    setNamePrefix (prefix: string, name: string, owner = 'broadcast'): void {
+        if (prefix) {
+            this.namePrefixes.set(owner, prefix)
+            nameMarkers.add(prefix)
+        } else {
+            this.namePrefixes.delete(owner)
+        }
+        this.nameEmitter.fire(this.namePrefix() + (this.title ?? name))
+    }
+
+    private namePrefix (): string {
+        return [...this.namePrefixes.keys()].sort().map(k => this.namePrefixes.get(k)).join('')
     }
 
     setDimensions (dimensions: vscode.TerminalDimensions): void {
@@ -414,6 +427,23 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         ch?.close()
         this.releaseConnection()
     }
+}
+
+/** Every marker ever put before a tab name (to strip them again) */
+const nameMarkers = new Set<string>()
+
+/** A tab name without the markers the extension put before it */
+export function plainTerminalName (name: string): string {
+    for (let found = true; found;) {
+        found = false
+        for (const marker of nameMarkers) {
+            if (name.startsWith(marker)) {
+                name = name.slice(marker.length)
+                found = true
+            }
+        }
+    }
+    return name
 }
 
 /** The SSH pty behind a VS Code terminal, if it is one of ours. */

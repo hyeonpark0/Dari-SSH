@@ -179,5 +179,11 @@
   "command.manageHostKeys.title": "Manage Host Keys…",
   "command.forgetHostKey.title": "Forget Host Key",
   "command.network.title": "Network…",
-  "command.terminalBroadcastToggle.title": "Toggle Broadcast Input (All SSH Terminals)"
+  "command.terminalBroadcastToggle.title": "Toggle Broadcast Input (All SSH Terminals)",
+  "command.terminalNotifyActivity.title": "Notify on Activity",
+  "command.terminalNotifyActivityOff.title": "Stop Notifying on Activity",
+  "command.terminalNotifyQuiet.title": "Notify When Quiet",
+  "command.terminalNotifyQuietOff.title": "Stop Notifying When Quiet",
+  "command.terminalNotifyStatus.title": "Terminal Notification Status",
+  "config.terminal.notifyQuietSeconds.description": "For SSH terminals with **Notify When Quiet** on: how many seconds the output must stop (after output that arrived while you were not looking at the terminal) before the notification appears."
 }

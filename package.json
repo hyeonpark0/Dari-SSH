@@ -312,6 +312,35 @@
         "icon": "$(broadcast)"
       },
       {
+        "command": "dari.terminalNotifyActivity",
+        "title": "%command.terminalNotifyActivity.title%",
+        "category": "SSH",
+        "icon": "$(bell)"
+      },
+      {
+        "command": "dari.terminalNotifyActivityOff",
+        "title": "%command.terminalNotifyActivityOff.title%",
+        "category": "SSH",
+        "icon": "$(bell-slash)"
+      },
+      {
+        "command": "dari.terminalNotifyQuiet",
+        "title": "%command.terminalNotifyQuiet.title%",
+        "category": "SSH",
+        "icon": "$(bell)"
+      },
+      {
+        "command": "dari.terminalNotifyQuietOff",
+        "title": "%command.terminalNotifyQuietOff.title%",
+        "category": "SSH",
+        "icon": "$(bell-slash)"
+      },
+      {
+        "command": "dari.terminalNotifyStatus",
+        "title": "%command.terminalNotifyStatus.title%",
+        "category": "SSH"
+      },
+      {
         "command": "dari.searchText",
         "title": "%command.searchText.title%",
         "category": "SFTP",
@@ -986,6 +1015,26 @@
           "command": "dari.terminalBroadcastStop",
           "when": "dari.isSshTerminal && dari.broadcasting",
           "group": "dari@6"
+        },
+        {
+          "command": "dari.terminalNotifyActivity",
+          "when": "dari.isSshTerminal && !dari.activeTerminalNotifyActivity",
+          "group": "dari@7"
+        },
+        {
+          "command": "dari.terminalNotifyActivityOff",
+          "when": "dari.isSshTerminal && dari.activeTerminalNotifyActivity",
+          "group": "dari@7"
+        },
+        {
+          "command": "dari.terminalNotifyQuiet",
+          "when": "dari.isSshTerminal && !dari.activeTerminalNotifyQuiet",
+          "group": "dari@8"
+        },
+        {
+          "command": "dari.terminalNotifyQuietOff",
+          "when": "dari.isSshTerminal && dari.activeTerminalNotifyQuiet",
+          "group": "dari@8"
         }
       ],
       "terminal/context": [
@@ -1089,6 +1138,26 @@
         {
           "command": "dari.terminalBroadcastStop",
           "when": "dari.broadcasting"
+        },
+        {
+          "command": "dari.terminalNotifyActivity",
+          "when": "dari.isSshTerminal && !dari.activeTerminalNotifyActivity"
+        },
+        {
+          "command": "dari.terminalNotifyActivityOff",
+          "when": "dari.isSshTerminal && dari.activeTerminalNotifyActivity"
+        },
+        {
+          "command": "dari.terminalNotifyQuiet",
+          "when": "dari.isSshTerminal && !dari.activeTerminalNotifyQuiet"
+        },
+        {
+          "command": "dari.terminalNotifyQuietOff",
+          "when": "dari.isSshTerminal && dari.activeTerminalNotifyQuiet"
+        },
+        {
+          "command": "dari.terminalNotifyStatus",
+          "when": "false"
         }
       ],
       "dari.serverTools": [
@@ -1850,6 +1919,14 @@
             "%config.terminal.detectPorts.enumDescriptions.off%"
           ],
           "markdownDescription": "%config.terminal.detectPorts.description%"
+        },
+        "dari.terminal.notifyQuietSeconds": {
+          "type": "number",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 3600,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.notifyQuietSeconds.description%"
         },
         "dari.terminal.saveLogs": {
           "type": "boolean",

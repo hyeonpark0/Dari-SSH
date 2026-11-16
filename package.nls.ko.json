@@ -179,5 +179,11 @@
   "command.manageHostKeys.title": "호스트 키 관리…",
   "command.forgetHostKey.title": "호스트 키 삭제",
   "command.network.title": "네트워크…",
-  "command.terminalBroadcastToggle.title": "여러 터미널 동시 입력 켜기/끄기 (모든 SSH 터미널)"
+  "command.terminalBroadcastToggle.title": "여러 터미널 동시 입력 켜기/끄기 (모든 SSH 터미널)",
+  "command.terminalNotifyActivity.title": "새 출력 알림",
+  "command.terminalNotifyActivityOff.title": "새 출력 알림 끄기",
+  "command.terminalNotifyQuiet.title": "출력이 멈추면 알림",
+  "command.terminalNotifyQuietOff.title": "출력 멈춤 알림 끄기",
+  "command.terminalNotifyStatus.title": "터미널 알림 상태",
+  "config.terminal.notifyQuietSeconds.description": "**출력이 멈추면 알림** 을 켠 SSH 터미널에서, (터미널을 보고 있지 않을 때 나온) 출력이 몇 초 동안 멈추면 알릴지 정합니다."
 }

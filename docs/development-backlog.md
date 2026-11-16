@@ -450,7 +450,7 @@
 |---|---|---|
 | ZModem 파일 전송 (`rz`/`sz`) | `term/features/zmodem.ts` | SFTP로 대체 가능. 필요하면 Pseudoterminal 입출력에 끼워 넣는 방식으로 가능 |
 | 스트림 처리 (hex 출력, readline 입력 모드, 줄바꿈 변환) | `term/middleware/streamProcessing.ts` | 주로 시리얼용 |
-| 활동 / 완료 알림 | core tabContextMenu | 필요 시 출력 감지로 구현 가능 |
+| ~~활동 / 완료 알림~~ | core tabContextMenu | 완료 — 부록 "보고 있지 않은 터미널 알림" |
 | 디버그 상태 저장·불러오기 | `term/features/debug.ts` | 개발용 |
 
 ## 12. 검증 필요 항목 (개발 초기에 확인)
@@ -855,3 +855,15 @@
 **설계:** 터미널에 포커스가 있으면 VS Code 는 `terminal.integrated.commandsToSkipShell` 에 없는 명령의 단축키를 셸로 보냄 → `configurationDefaults` 로 이 명령을 그 목록 기본값에 넣음 (VS Code 의 내장 목록은 따로 있어 그대로, 사용자가 이 설정을 직접 바꿨다면 사용자 값이 이김 — README 에 안내). 고르기 화면이 있는 기존 명령과 확인 창은 그대로
 
 **확인:** E2E 동시 입력 단계에 추가 — 명령 한 번으로 두 터미널 모두 ⇉ 표시·양쪽에 입력, 한 번 더 → 꺼짐·한쪽에만 입력, `commandsToSkipShell` 기본값에 명령이 있음, VS Code 기본 단축키 목록(`vscode://defaultsettings/keybindings.json`)에서 `ctrl+shift+alt+b` 를 쓰는 명령이 이 명령 하나뿐 (충돌 없음). 실제 키보드로 누르는 것은 자동 테스트로 못 함
+
+## 부록: 보고 있지 않은 터미널 알림 (활동·완료) — 2026-11-16
+
+**추가 기능 (11장 보류 목록에서 완료로):** Tabby 탭 메뉴의 "활동 알림"·"프로세스 완료 알림". 명령 **새 출력 알림** (`dari.terminalNotifyActivity`) / **출력이 멈추면 알림** (`dari.terminalNotifyQuiet`), 켜져 있으면 같은 자리에 **…끄기** (`…Off`, 컨텍스트 키 `dari.activeTerminalNotifyActivity`·`dari.activeTerminalNotifyQuiet`). SSH 터미널 탭 메뉴 `dari@7`·`dari@8`, 명령 팔레트 (지금 SSH 터미널). 설정 `dari.terminal.notifyQuietSeconds` (기본 5, 1~3600).
+
+**설계:**
+- 시간 논리는 `src/terminal/activity.ts` (vscode 없음): 터미널마다 `TerminalActivityWatch`. "보고 있음" (지금 터미널이고 창에 포커스) 은 UI 가 알려 줌. 새 출력 알림은 보지 않을 때 보이는 출력이 처음 나오면 한 번, 출력 멈춤 알림은 보지 않을 때 나온 출력 뒤로 정한 시간 동안 출력이 없으면 한 번 (출력이 올 때마다 타이머 다시 시작, 시간은 매번 설정에서 읽음). 둘 다 사용자가 터미널을 보면 다시 준비 (보는 동안의 출력은 대기 중인 멈춤 알림을 취소). 무엇을 세지 않나: 이스케이프 시퀀스·공백·벨만 있는 조각 (`hasVisibleOutput`: CSI, OSC — 조각 끝에서 잘린 것도, DCS/SOS/PM/APC, 2바이트 이스케이프를 빼고 제어 문자·공백·폭 없는 문자를 뺀 뒤 남는 것이 있는지), 보지 않게 된 뒤 1초 (`graceMs`) — xterm 이 스스로 보내는 포커스 아웃 보고 (`ESC[O`) 로 vim 같은 전체 화면 프로그램이 다시 그리는 출력. 확장의 안내 줄 (`notice`·연결/재연결 줄) 은 출력 훅을 거치지 않아 원래 해당 없음. 입력은 보지 않으므로 xterm 의 응답이 입력으로 가는 것도 상관없음.
+- `sshPty.ts` 변경은 출력 훅 없이 이름 표시만: 기존 `hooks.output` (세션 로그용) 을 `ui/terminalSession.ts` 가 로그와 알림 둘에 나눠 줌. `setNamePrefix(prefix, name, owner = 'broadcast')` 로 표시가 주인별 (동시 입력 `⇉ `, 알림 `🔔 `, 주인 이름 순으로 `⇉ 🔔 이름`) 이라 한쪽을 꺼도 다른 쪽이 남음. `plainTerminalName` 이 붙였던 표시를 모두 떼어 이름을 비교 (동시 입력의 터미널 고르기도 이것으로).
+- UI (`src/ui/terminalNotify.ts`): 켜진 터미널마다 watch 하나, `onDidChangeActiveTerminal`·`onDidChangeWindowState` 에서 보고 있는지 갱신, 닫힌 터미널은 정리. 알림은 `showInformationMessage` + **보기** (`terminal.show()`), 켜고 끌 때 상태 표시줄에 4초 안내. 인자 `{ terminal?: 탭 이름, enabled?: boolean }` (없으면 지금 터미널·켜고 끄기 번갈아), 결과 `{ terminal, activity, quiet, notified }`. 테스트용 숨은 명령 `dari.terminalNotifyStatus` (`{ terminal }` 은 그 터미널, 인자 없으면 켜진 터미널 모두).
+- 한계: VS Code API 로는 터미널 패널이 숨겨졌는지 알 수 없어서, 패널을 닫아도 지금 터미널이고 창에 포커스가 있으면 "보고 있음" 으로 침.
+
+**확인:** 단위 11개 (`test/unit/activity.test.ts`, `mock.timers` 로 가짜 시간: 보이는 출력 판정, 켜지 않으면 아무것도 안 함, 새 출력 한 번·본 뒤 다시, 1초 유예·보이지 않는 출력 무시, 보지 않는 중에 켜면 유예 없음, 멈춤 타이머 다시 시작·한 번만·본 뒤 다시, 멈추기 전에 보면 없음·보는 동안 출력은 시작 안 함, 시간을 매번 읽음·끄면 대기 취소, 둘 다 켜기, 처음부터 보지 않는 watch, dispose). E2E 1단계 (SSH 터미널에서 두 알림 켜기 → 탭 이름 `🔔 E2E` → 다른 터미널을 앞으로 → `sendText` 출력에 새 출력 알림, 1초 뒤 멈춤 알림 → 더 출력해도 그대로 → 끄면 🔔 사라짐). `npm test`·`npm run lint`·`npm run test:e2e` 통과. 실제 알림 창·**보기** 버튼·창 포커스·vim 다시 그리기는 수동 체크리스트에.
