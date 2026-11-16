@@ -1,0 +1,16 @@
+# Debian 12 + systemd (sshtool-systemd) with nginx and Apache for the web server scenario (37,
+# test/docker/webServer.ts). Not part of the extension package. Debian layout: sites-available /
+# sites-enabled for both; nginx on 80, Apache on 8080 with mod_proxy (not mod_ssl, so enabling
+# Debian's default-ssl site makes the config test fail).
+#   ops     : passwordless sudo for the web server tools, systemctl, tail and the site links only
+#   subroot : sudo needs a password (from sshtool-systemd)
+FROM sshtool-systemd:latest
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nginx apache2 ssl-cert openssl \
+ && rm -rf /var/lib/apt/lists/* \
+ && sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
+ && sed -i 's/<VirtualHost \*:80>/<VirtualHost *:8080>/' /etc/apache2/sites-available/000-default.conf \
+ && a2enmod -q proxy proxy_http \
+ && echo 'ops ALL=(root) NOPASSWD: /usr/bin/systemctl, /usr/bin/journalctl, /usr/sbin/nginx, /usr/sbin/apache2ctl, /usr/sbin/a2ensite, /usr/sbin/a2dissite, /usr/bin/tail, /usr/bin/cat, /usr/bin/ln, /usr/bin/rm' > /etc/sudoers.d/ops \
+ && chmod 440 /etc/sudoers.d/ops \
+ && systemctl enable nginx apache2
