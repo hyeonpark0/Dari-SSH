@@ -627,6 +627,24 @@
         "icon": "$(edit)"
       },
       {
+        "command": "dari.terminalToggleTriggers",
+        "title": "%command.terminalToggleTriggers.title%",
+        "category": "SSH",
+        "icon": "$(zap)"
+      },
+      {
+        "command": "dari.toggleTriggers",
+        "title": "%command.toggleTriggers.title%",
+        "category": "SSH",
+        "icon": "$(zap)"
+      },
+      {
+        "command": "dari.editTriggerRules",
+        "title": "%command.editTriggerRules.title%",
+        "category": "SSH",
+        "icon": "$(edit)"
+      },
+      {
         "command": "dari.openLogFolder",
         "title": "%command.openLogFolder.title%",
         "category": "SSH",
@@ -1183,6 +1201,16 @@
           "group": "dari@9"
         },
         {
+          "command": "dari.terminalToggleTriggers",
+          "when": "dari.isSshTerminal",
+          "group": "dari@9"
+        },
+        {
+          "command": "dari.editTriggerRules",
+          "when": "dari.isSshTerminal",
+          "group": "dari@9"
+        },
+        {
           "command": "dari.zmodemSend",
           "when": "dari.isSshTerminal && config.dari.terminal.zmodem",
           "group": "dari-zmodem@1"
@@ -1320,6 +1348,10 @@
         {
           "command": "dari.terminalNotifyActivity",
           "when": "dari.isSshTerminal && !dari.activeTerminalNotifyActivity"
+        },
+        {
+          "command": "dari.terminalToggleTriggers",
+          "when": "dari.isSshTerminal"
         },
         {
           "command": "dari.terminalNotifyActivityOff",
@@ -2254,6 +2286,82 @@
                 "type": "boolean",
                 "default": false,
                 "markdownDescription": "%config.terminal.highlight.rules.items.underline.description%"
+              }
+            }
+          }
+        },
+        "dari.terminal.triggers.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.triggers.enabled.description%"
+        },
+        "dari.terminal.triggers": {
+          "type": "array",
+          "default": [],
+          "scope": "application",
+          "markdownDescription": "%config.terminal.triggers.description%",
+          "items": {
+            "type": "object",
+            "required": [
+              "pattern",
+              "action"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "markdownDescription": "%config.terminal.triggers.items.pattern.description%"
+              },
+              "regex": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "%config.terminal.triggers.items.regex.description%"
+              },
+              "caseSensitive": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "%config.terminal.triggers.items.caseSensitive.description%"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "notify",
+                  "send"
+                ],
+                "markdownEnumDescriptions": [
+                  "%config.terminal.triggers.items.action.notify%",
+                  "%config.terminal.triggers.items.action.send%"
+                ],
+                "markdownDescription": "%config.terminal.triggers.items.action.description%"
+              },
+              "text": {
+                "type": "string",
+                "markdownDescription": "%config.terminal.triggers.items.text.description%"
+              },
+              "enter": {
+                "type": "boolean",
+                "default": true,
+                "markdownDescription": "%config.terminal.triggers.items.enter.description%"
+              },
+              "hosts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "markdownDescription": "%config.terminal.triggers.items.hosts.description%"
+              },
+              "cooldownSeconds": {
+                "type": "number",
+                "minimum": 0,
+                "default": 1,
+                "markdownDescription": "%config.terminal.triggers.items.cooldownSeconds.description%"
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true,
+                "markdownDescription": "%config.terminal.triggers.items.enabled.description%"
               }
             }
           }

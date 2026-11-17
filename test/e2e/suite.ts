@@ -592,6 +592,79 @@ export async function run (): Promise<void> {
             await config.update('terminal.logDirectory', undefined, vscode.ConfigurationTarget.Global)
         })
 
+        await step('output triggers: a send rule answers a prompt, a notify rule fires, other hosts and bad rules are left out, a loop is stopped (TERM-28)', async () => {
+            type TriggerState = { enabled: boolean, rules: number, problems: string[], terminal?: string, terminalEnabled?: boolean, fired?: { rule: number, action: string, text: string }[] }
+            const commands = await vscode.commands.getCommands(true)
+            for (const id of ['terminalToggleTriggers', 'toggleTriggers', 'editTriggerRules']) {
+                assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
+            }
+            const config = vscode.workspace.getConfiguration('dari')
+            await config.update('terminal.triggers', [
+                { pattern: 'Deploy to production? [y/N]', action: 'send', text: 'y' },
+                { pattern: 'deploy finished', action: 'notify', text: 'Deploy done' },
+                { pattern: '[y/N]', action: 'notify', hosts: ['other-*'] },
+                { pattern: 'x', action: 'beep' },
+            ], vscode.ConfigurationTarget.Global)
+            const global = await vscode.commands.executeCommand<TriggerState>('dari.toggleTriggers', { enabled: true })
+            assert.equal(global.rules, 3)
+            assert.match(global.problems.join(), /rule 4: unknown action "beep"/)
+
+            srv.events.length = 0
+            const ssh = api!.openTerminal(HOST_ID)!
+            await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
+            await waitFor('the trigger terminal is active', () => vscode.window.activeTerminal === ssh)
+            // The active terminal: { enabled } sets it, { status: true } only reads it
+            const set = (enabled: boolean) => vscode.commands.executeCommand<TriggerState>('dari.terminalToggleTriggers', { enabled })
+            const status = () => vscode.commands.executeCommand<TriggerState>('dari.terminalToggleTriggers', { status: true })
+            const until = async (what: string, check: (s: TriggerState) => boolean): Promise<TriggerState> => {
+                const start = Date.now()
+                for (let s = await status(); ; s = await status()) {
+                    if (check(s)) {
+                        return s
+                    }
+                    if (Date.now() - start > 10000) {
+                        throw new Error(`timed out waiting for ${what}: ${JSON.stringify(s)}`)
+                    }
+                    await new Promise(r => setTimeout(r, 50))
+                }
+            }
+
+            // The prompt has no line break and is split by escape sequences; the trigger answers it once
+            ssh.sendText('trigger-ask', true)
+            await waitFor('the trigger answers the prompt', () => srv.events.includes('shell:answer:y'))
+            const fired = await until('the notify rule', s => (s.fired?.length ?? 0) >= 2)
+            assert.equal(fired.terminalEnabled, true)
+            assert.deepEqual(fired.fired, [
+                { rule: 1, action: 'send', text: 'Deploy to production? [y/N]' },
+                { rule: 2, action: 'notify', text: 'deploy finished' },
+            ])
+            assert.equal(srv.events.filter(e => e === 'shell:data:y\r').length, 1, 'answered once')
+
+            // Off in this terminal: the prompt stays unanswered
+            assert.equal((await set(false)).terminalEnabled, false)
+            srv.events.length = 0
+            ssh.sendText('trigger-ask', true)
+            await waitFor('prompt', () => srv.events.includes('shell:data:trigger-ask\r'))
+            await new Promise(r => setTimeout(r, 1500))
+            assert.ok(!srv.events.includes('shell:data:y\r'), 'not answered while off')
+            ssh.sendText('n', true)
+            await waitFor('answered by hand', () => srv.events.includes('shell:answer:n'))
+
+            // A send rule whose own echo matches again: stopped at the cap, triggers off in the terminal
+            await config.update('terminal.triggers', [{ pattern: 'loop-me', action: 'send', text: 'echo loop-me', cooldownSeconds: 0 }], vscode.ConfigurationTarget.Global)
+            assert.equal((await set(true)).terminalEnabled, true)
+            srv.events.length = 0
+            const loops = () => srv.events.filter(e => e.startsWith('shell:data:')).map(e => e.slice(11)).join('').split('echo loop-me\r').length - 1
+            ssh.sendText('echo loop-me', true)
+            await until('the loop guard', s => s.terminalEnabled === false)
+            await new Promise(r => setTimeout(r, 1000))
+            assert.equal(loops(), 6, 'typed once by hand and 5 times by the trigger')
+
+            ssh.dispose()
+            await vscode.commands.executeCommand('notifications.clearAll')
+            await config.update('terminal.triggers', undefined, vscode.ConfigurationTarget.Global)
+        })
+
         await step('ZModem: sz saves files here (recorded lrzsz stream), rz sends files, Ctrl+C cancels; transfer bytes stay out of the terminal', async () => {
             type ZFile = { name: string, bytes: number, status: string, path?: string }
             type ZResult = { kind: string, status: string, error?: string, files: ZFile[], bytes: number, terminal: string }

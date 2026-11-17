@@ -212,5 +212,21 @@
   "config.terminal.highlight.rules.items.background.description": "Background color: a terminal color name or `#rrggbb`.",
   "config.terminal.highlight.rules.items.bold.description": "Bold.",
   "config.terminal.highlight.rules.items.italic.description": "Italic.",
-  "config.terminal.highlight.rules.items.underline.description": "Underline."
+  "config.terminal.highlight.rules.items.underline.description": "Underline.",
+  "command.terminalToggleTriggers.title": "Turn Output Triggers On/Off in This Terminal",
+  "command.toggleTriggers.title": "Turn Output Triggers On/Off (All Terminals)",
+  "command.editTriggerRules.title": "Edit Output Trigger Rules",
+  "config.terminal.triggers.enabled.description": "Act on the output of SSH terminals by the rules in `#dari.terminal.triggers#`. Each terminal can also be switched off on its own (terminal tab menu).",
+  "config.terminal.triggers.description": "Output trigger rules for SSH terminals: when the output matches `pattern`, `notify` shows a notification and `send` types `text` into that terminal (like answering `[y/N]`). Matching ignores colors and full-screen programs (vim, less, top) and also works on a prompt without a line break; the same text fires once. A rule fires at most once per `cooldownSeconds` in a terminal, and if triggers type text more than 5 times in 10 seconds they stop in that terminal (a loop). **`text` is stored in plain text in the settings: never put a password in it** (for sudo, the saved login password is offered without a trigger).",
+  "config.terminal.triggers.items.pattern.description": "What to find in the output: text, or a regular expression (JavaScript syntax) when `regex` is on, e.g. `Overwrite .*\\?`.",
+  "config.terminal.triggers.items.regex.description": "`pattern` is a regular expression.",
+  "config.terminal.triggers.items.caseSensitive.description": "Match upper and lower case exactly (default: any case).",
+  "config.terminal.triggers.items.action.description": "What to do when the pattern appears.",
+  "config.terminal.triggers.items.action.notify": "Show a notification (with `text` as the message, or the matched text).",
+  "config.terminal.triggers.items.action.send": "Type `text` into the terminal.",
+  "config.terminal.triggers.items.text.description": "`send`: what to type; `\\r` (Enter), `\\n`, `\\t` and `\\e` (Esc) written as text work too. `notify`: the message. Stored in plain text: no passwords.",
+  "config.terminal.triggers.items.enter.description": "`send`: press Enter after `text` (default), unless it already ends with a line break.",
+  "config.terminal.triggers.items.hosts.description": "Only in terminals of these hosts: host names, host ids or addresses, `*` and `?` work (e.g. `web-*`). Default: every host.",
+  "config.terminal.triggers.items.cooldownSeconds.description": "Seconds before this rule fires again in the same terminal (default 1).",
+  "config.terminal.triggers.items.enabled.description": "Turn this rule off without deleting it."
 }

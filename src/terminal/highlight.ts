@@ -155,18 +155,28 @@ export class OutputHighlighter {
     /** Non-default text attributes now on (SGR), by kind */
     private readonly styled = new Set<string>()
     private altScreen = false
+    /** Where plain text goes during feed() */
+    private plain?: (text: string) => void
 
-    /** The text to show; unchanged when `rules` is empty */
-    feed (text: string, rules: CompiledRule[] | undefined): string {
+    /**
+     * The text to show; unchanged when `rules` is empty. `plain` gets the text without escape
+     * sequences, except what is written on the alternate screen; a switch of screens comes as a
+     * line break (output triggers, TERM-28).
+     */
+    feed (text: string, rules: CompiledRule[] | undefined, plain?: (text: string) => void): string {
         const on = !!rules?.length
         let out = ''
         let run = ''
         const flush = (): void => {
             if (run) {
+                if (plain && !this.altScreen) {
+                    plain(run)
+                }
                 out += on && !this.altScreen && !this.styled.size ? highlightText(run, rules!) : run
                 run = ''
             }
         }
+        this.plain = plain
         for (let i = 0; i < text.length; i++) {
             const c = text[i]
             switch (this.state) {
@@ -235,12 +245,20 @@ export class OutputHighlighter {
             out += c
         }
         flush()
+        this.plain = undefined
         return out
     }
 
     private reset (): void {
         this.styled.clear()
-        this.altScreen = false
+        this.setAltScreen(false)
+    }
+
+    private setAltScreen (on: boolean): void {
+        if (on !== this.altScreen) {
+            this.altScreen = on
+            this.plain?.('\n')
+        }
     }
 
     private onCsi (params: string, final: string): void {
@@ -248,7 +266,7 @@ export class OutputHighlighter {
             this.onSgr(params)
         } else if ((final === 'h' || final === 'l') && params.startsWith('?')) {
             if (params.slice(1).split(';').some(p => ALT_SCREEN_MODES.has(p))) {
-                this.altScreen = final === 'h'
+                this.setAltScreen(final === 'h')
             }
         }
     }

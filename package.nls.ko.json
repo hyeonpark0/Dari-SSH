@@ -212,5 +212,21 @@
   "config.terminal.highlight.rules.items.background.description": "배경 색: 터미널 색 이름 또는 `#rrggbb`.",
   "config.terminal.highlight.rules.items.bold.description": "굵게.",
   "config.terminal.highlight.rules.items.italic.description": "기울임.",
-  "config.terminal.highlight.rules.items.underline.description": "밑줄."
+  "config.terminal.highlight.rules.items.underline.description": "밑줄.",
+  "command.terminalToggleTriggers.title": "이 터미널의 출력 트리거 켜기/끄기",
+  "command.toggleTriggers.title": "출력 트리거 켜기/끄기 (모든 터미널)",
+  "command.editTriggerRules.title": "출력 트리거 규칙 편집",
+  "config.terminal.triggers.enabled.description": "SSH 터미널의 출력에 `#dari.terminal.triggers#` 규칙대로 반응합니다. 터미널마다 따로 끌 수도 있습니다 (터미널 탭 메뉴).",
+  "config.terminal.triggers.description": "SSH 터미널의 출력 트리거 규칙: 출력이 `pattern` 과 맞으면 `notify` 는 알림을 띄우고 `send` 는 그 터미널에 `text` 를 입력합니다 (`[y/N]` 에 답하기 등). 색과 전체 화면 프로그램 (vim, less, top) 은 무시하고, 줄바꿈 없는 프롬프트에도 맞으며, 같은 글자로는 한 번만 실행됩니다. 규칙은 한 터미널에서 `cooldownSeconds` 에 한 번까지만 실행되고, 트리거가 10초에 5번 넘게 입력하면 반복으로 보고 그 터미널의 트리거를 끕니다. **`text` 는 설정에 평문으로 저장되니 비밀번호를 넣지 마세요** (sudo 비밀번호는 트리거 없이 저장된 로그인 비밀번호를 제안합니다).",
+  "config.terminal.triggers.items.pattern.description": "출력에서 찾을 것: 글자, `regex` 를 켜면 정규식 (JavaScript 문법). 예: `Overwrite .*\\?`.",
+  "config.terminal.triggers.items.regex.description": "`pattern` 이 정규식입니다.",
+  "config.terminal.triggers.items.caseSensitive.description": "대소문자를 구분합니다 (기본: 구분 안 함).",
+  "config.terminal.triggers.items.action.description": "패턴이 나타나면 할 일.",
+  "config.terminal.triggers.items.action.notify": "알림을 띄웁니다 (메시지는 `text`, 없으면 맞은 글자).",
+  "config.terminal.triggers.items.action.send": "터미널에 `text` 를 입력합니다.",
+  "config.terminal.triggers.items.text.description": "`send`: 입력할 글자. 글자로 쓴 `\\r` (Enter), `\\n`, `\\t`, `\\e` (Esc) 도 됩니다. `notify`: 알림 메시지. 평문으로 저장되니 비밀번호는 넣지 마세요.",
+  "config.terminal.triggers.items.enter.description": "`send`: `text` 뒤에 Enter 를 누릅니다 (기본). `text` 가 이미 줄바꿈으로 끝나면 누르지 않습니다.",
+  "config.terminal.triggers.items.hosts.description": "이 호스트의 터미널에서만: 호스트 이름, 호스트 id, 주소. `*`, `?` 사용 가능 (예: `web-*`). 기본: 모든 호스트.",
+  "config.terminal.triggers.items.cooldownSeconds.description": "같은 터미널에서 이 규칙이 다시 실행되기까지의 초 (기본 1).",
+  "config.terminal.triggers.items.enabled.description": "규칙을 지우지 않고 끕니다."
 }
