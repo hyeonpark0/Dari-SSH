@@ -9,7 +9,7 @@ import { utils as sshUtils } from 'ssh2'
 import { PROFILE_DEFAULTS, HostProfile } from '../../src/config/profile'
 import { passphraseKey } from '../../src/config/secrets'
 import {
-    canChangePassphrase, changeKeyPassphrase, defaultKeyName, freeKeyName, generateKeyPair, hostKeyUsers, importKeyFile, inspectKey, keyFormat,
+    authProfileKeyUsers, canChangePassphrase, changeKeyPassphrase, defaultKeyName, freeKeyName, generateKeyPair, hostKeyUsers, importKeyFile, inspectKey, keyFormat,
     keyNameProblem, keyUsers, listKeys, replaceKeyFile, samePath, scanKeyDir, sshDirectory, SSH_DIR_ENV, WrongPassphraseError, writeKeyPair,
 } from '../../src/ssh/keyManager'
 
@@ -242,6 +242,20 @@ describe('user key manager: which hosts use a key', () => {
         assert.ok(!samePath('/a/B', '/a/b', 'linux'))
         assert.deepEqual(keyUsers(path.join(sshDir, 'ID_WORK'), users, home, 'win32').map(u => u.id), ['tilde', 'absolute'])
         assert.deepEqual(keyUsers(path.join(sshDir, 'ID_WORK'), users, home, 'linux'), [])
+    })
+
+    it('counts authentication profiles that list the key (DATA-28)', () => {
+        const auth = authProfileKeyUsers([
+            { id: 'ops', name: 'ops', privateKeys: ['~/.ssh/id_work', '~/.ssh/%r_%h'] },
+            { id: 'nokeys', name: 'no keys', user: 'admin' },
+        ], home)
+        assert.deepEqual(auth.map(u => [u.kind, u.id, u.keys, u.defaultKeys]), [
+            ['authProfile', 'ops', [path.join(sshDir, 'id_work')], false],
+            ['authProfile', 'nokeys', [], false],
+        ], 'a path that needs the host is left to the hosts')
+        assert.deepEqual(keyUsers(path.join(sshDir, 'id_work'), [...users, ...auth], home).map(u => [u.kind, u.id]),
+            [['host', 'tilde'], ['host', 'absolute'], ['authProfile', 'ops']])
+        assert.deepEqual(keyUsers(path.join(sshDir, 'id_ed25519'), auth, home), [], 'a profile without keys is not a default-key user')
     })
 })
 

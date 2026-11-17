@@ -26,7 +26,7 @@ import { t } from '../core/l10n'
 import { HostProfile } from '../config/profile'
 import { passphraseKey } from '../config/secrets'
 import {
-    canChangePassphrase, changeKeyPassphrase, defaultKeyName, generateKeyPair, hostKeyUsers, importKeyFile, KeyFileInfo, KeyUser, keyNameProblem, KeyUse,
+    authProfileKeyUsers, canChangePassphrase, changeKeyPassphrase, defaultKeyName, generateKeyPair, hostKeyUsers, importKeyFile, KeyFileInfo, KeyUser, keyNameProblem, KeyUse,
     listKeys, loadKeyFile, replaceKeyFile, samePath, sshDirectory, WrongPassphraseError, writeKeyPair,
 } from '../ssh/keyManager'
 import { NewKeyType, publicKeyLine } from '../ssh/keySetup'
@@ -85,11 +85,15 @@ function tildify (p: string): string {
 }
 
 /**
- * Everything that logs in with key files, for the "used by" column. SEC-13 counts hosts
- * (`dari.hosts` and ~/.ssh/config); other kinds go here too.
+ * Everything that logs in with key files, for the "used by" column: hosts (`dari.hosts` and
+ * ~/.ssh/config) and authentication profiles (DATA-28).
  */
 function keyUsersOf (ctx: CommandContext): KeyUser[] {
-    return hostKeyUsers(ctx.store.all(), home())
+    return [...hostKeyUsers(ctx.store.all(), home()), ...authProfileKeyUsers(ctx.store.authProfiles(), home())]
+}
+
+function userName (u: KeyUse): string {
+    return u.kind === 'authProfile' ? t('{0} (authentication profile)', u.name) : u.name
 }
 
 function load (ctx: CommandContext): KeyFileInfo[] {
@@ -286,7 +290,7 @@ function usersLabel (users: KeyUse[]): string {
     if (!users.length) {
         return t('Not used by a host')
     }
-    return t('Used by: {0}', users.map(u => (u.implicit ? t('{0} (default key)', u.name) : u.name)).join(', '))
+    return t('Used by: {0}', users.map(u => (u.implicit ? t('{0} (default key)', u.name) : userName(u))).join(', '))
 }
 
 function describeKey (k: KeyFileInfo, saved: boolean): { description: string, detail: string } {
@@ -492,7 +496,7 @@ async function deleteInteractive (ctx: CommandContext, k: KeyFileInfo): Promise<
     const del = t('Move to Trash')
     const lines = [files.map(tildify).join('\n')]
     if (k.users.length) {
-        lines.push(t('Still used by: {0}. Logging in to them with this key will stop working.', k.users.map(u => u.name).join(', ')))
+        lines.push(t('Still used by: {0}. Logging in to them with this key will stop working.', k.users.map(userName).join(', ')))
     }
     lines.push(t('The files are moved to the trash; a saved passphrase is deleted. Servers that have this public key in authorized_keys keep it.'))
     const pick = await vscode.window.showWarningMessage(t('Delete the key {0}?', k.name), { modal: true, detail: lines.join('\n\n') }, del)
