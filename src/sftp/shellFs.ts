@@ -8,12 +8,14 @@
 import { posix as posixPath } from 'path'
 import { randomId, shellQuote } from '../core/util'
 import { t } from '../core/l10n'
+import type { ExecResult } from '../ssh/connection'
 import type { RemoteEntry, RemoteFs, RemoteHost } from './remoteFs'
 import { kindFromMode, RemoteStat, SFTP_STATUS } from './sftpOps'
 
 /** raw mode (hex), size, mtime, uid, gid — GNU coreutils and BusyBox both support `stat -c` */
 const FMT = '%f %s %Y %u %g'
-const MARKER = 'DARI-SHELL-OK'
+export const SHELL_OK_MARKER = 'DARI-SHELL-OK'
+const MARKER = SHELL_OK_MARKER
 /** Largest file read in one go (the editor holds the whole file in memory anyway) */
 const MAX_READ_BYTES = 1024 * 1024 * 1024
 
@@ -120,9 +122,9 @@ export const scripts = {
 }
 
 export class ShellRemoteFs implements RemoteFs {
-    readonly kind = 'shell'
+    readonly kind: RemoteFs['kind'] = 'shell'
 
-    constructor (private readonly host: RemoteHost) { }
+    constructor (protected readonly host: RemoteHost) { }
 
     /** True when the server runs our commands (a shell is allowed and stat -c works) */
     static async probe (host: RemoteHost): Promise<boolean> {
@@ -134,8 +136,13 @@ export class ShellRemoteFs implements RemoteFs {
         }
     }
 
-    private async run (script: string, what: string, opts: { stdin?: Uint8Array, maxBytes?: number } = {}): Promise<Buffer> {
-        const r = await this.host.exec(sh(script), { maxBytes: opts.maxBytes ?? 64 * 1024 * 1024, stdin: opts.stdin })
+    /** Runs a script on the server (overridden to run it through sudo) */
+    protected exec (script: string, opts: { stdin?: Uint8Array, maxBytes: number }): Promise<ExecResult> {
+        return this.host.exec(sh(script), opts)
+    }
+
+    protected async run (script: string, what: string, opts: { stdin?: Uint8Array, maxBytes?: number } = {}): Promise<Buffer> {
+        const r = await this.exec(script, { maxBytes: opts.maxBytes ?? 64 * 1024 * 1024, stdin: opts.stdin })
         if (r.code !== 0) {
             throw shellError(r.stderr, what)
         }
@@ -170,7 +177,7 @@ export class ShellRemoteFs implements RemoteFs {
     }
 
     async exists (p: string): Promise<boolean> {
-        const r = await this.host.exec(sh(scripts.exists(p)), { maxBytes: 1024 })
+        const r = await this.exec(scripts.exists(p), { maxBytes: 1024 })
         return r.code === 0
     }
 

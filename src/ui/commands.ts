@@ -17,6 +17,7 @@ import { addRemoteFolder, askRemotePath, authLabels, CommandContext, ensurePersi
 import { registerEditHostCommands } from './editHost'
 import { registerForwardCommands } from './forwardCommands'
 import { registerSftpCommands } from './sftpCommands'
+import { registerSudoCommands } from './sudoFiles'
 import { registerSearchCommands } from './searchCommands'
 import { registerStatusCommands } from './statusBar'
 import { registerImportCommands } from './importTabby'
@@ -309,6 +310,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
     return [
         ...registerForwardCommands(ctx, reg),
         ...registerSftpCommands(ctx, reg),
+        ...registerSudoCommands(ctx, reg),
         ...registerSearchCommands(ctx, reg),
         ...registerStatusCommands(ctx, reg),
         ...registerImportCommands(ctx, reg),

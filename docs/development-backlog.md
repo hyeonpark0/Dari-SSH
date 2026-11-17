@@ -227,6 +227,7 @@
 | SFTP-33 | 원격 텍스트 검색 명령: 서버의 `grep -rn` 실행 → 결과 QuickPick → 파일 열기 | P2 | VS Code 검색(Ctrl+Shift+F)은 원격 파일마다 SFTP로 받아야 해서 느림. 검색 API(TextSearchProvider)는 공개되지 않은 API |
 | SFTP-34 | 파일 이름 검색 명령: 서버의 `find` 실행 | P2 | |
 | SFTP-35 | SFTP 하위 시스템이 없는 서버 대체 경로 (`cat` / `base64` 명령으로 읽기·쓰기) | P3 | Dropbear 등 임베디드 장비 |
+| SFTP-36 | root 권한이 필요한 파일을 서버의 sudo 로 읽고 저장 (호스트별로 켜기, 셸 명령 경로를 `sudo sh -c` 로) | P2 | 0.37.0 |
 
 ## 5. 포트 포워딩 (FWD)
 
@@ -960,3 +961,19 @@
 - git 기록에는 idevel 이 없음 (커밋 작성자·메시지 확인) → 기록 다시 쓰기 없음
 
 **확인:** 단위·lint·E2E (확장 id 로 확장을 찾는 E2E 포함). 확인 못 함: 이전 `idevel.dari-ssh` 가 설치된 VS Code 에서 0.36.0 설치 → 제거 안내 (수동 체크리스트)
+
+## 부록: 0.37.0 — root 권한이 필요한 파일 (sudo) — 2026-11-17
+
+**사용자 의견 반영:** "readonly 인 파일 수정은 어떻게 해야 해" → "sudo 활성화 기능도 있으면 좋겠어" (SFTP-36)
+
+**설계:**
+- `src/sftp/sudoFs.ts` (vscode 없음): SFTP 가 없는 서버용 셸 명령 경로 (SFTP-35, `ShellRemoteFs`) 를 그대로 `sudo … sh -c …` 로 실행하는 `SudoRemoteFs`. `ShellRemoteFs` 는 `exec` 를 덮어쓸 수 있게만 바꿈. 서버에 설치하는 것 없음
+- 비밀번호 없는 sudo 는 `sudo -n`. 비밀번호가 필요하면 `sudo -k -S -p ` + 표준 입력 첫 줄에 비밀번호 (명령줄·로그에 없음). exec 채널마다 새 세션이라 자격 증명 캐시는 원래 없지만, `timestamp_type=global` 같은 설정에서 sudo 가 비밀번호 줄을 읽지 않으면 그 줄이 명령으로 넘어가므로 `-k` 로 항상 읽게 함
+- 쓰기는 비밀번호 줄 → 머리 줄 (`DARI-SUDO-INPUT`) → 내용. 스크립트는 파일을 건드리기 전에 머리 줄을 확인 (`IFS= read -r` 는 파이프에서 한 바이트씩 읽음) → sudo 가 비밀번호 줄을 읽지 않은 경우 머리 줄 대신 비밀번호를 보고 멈춤: 비밀번호가 파일에 들어가는 일 없음
+- 기존 파일은 같은 폴더의 임시 파일에 내용을 다 받은 뒤 `cat "$T" > "$P"` 로 제자리 덮어쓰기 → 소유자·그룹·권한·ACL·SELinux 레이블·하드 링크 유지 (sudoedit 와 같음, 이름 바꾸기로 바꾸면 root 소유가 되거나 레이블이 바뀜). 새 파일은 root 644
+- 오류 분류 (`classifySudoFailure`): password / wrong-password / denied / missing / tty (requiretty) / no-shell. sudo 자신이 거부한 경우만 `SudoError` (명령의 오류는 그대로 SFTP 상태 코드)
+- 파일 시스템 (`sftpFileSystem.ts`): 호스트별 sudo 상태 (메모리). 작업은 항상 로그인 계정의 SFTP 로 먼저 하고, 권한 오류 (PERMISSION_DENIED / NoPermissions) 일 때만 같은 작업을 sudo 로 다시 → 쓸 수 있는 파일은 지금처럼 빠르고 내 소유 그대로, sudo 호출 (과 인증 로그) 은 꼭 필요한 것만. sudo 를 켜면 읽기 전용 표시 안 함. 켜고 끌 때 캐시를 비우고 열린 편집기에 Changed 를 보내서 VS Code 가 stat 을 다시 읽음 (내용이 같아도 읽기 전용 상태는 갱신됨). 비밀번호가 바뀌었거나 sudo 권한이 없어지면 끔. 명시적 연결 끊기도 끔 (연결이 끊긴 것은 유지). 변경 감지 polling 은 sudo 를 쓰지 않음 (5초마다 sudo 인증이 로그에 쌓이지 않게)
+- UI (`src/ui/sudoFiles.ts`): **이 호스트의 파일에 sudo 사용…** — 읽기 전용 원격 편집기 제목 줄 버튼 (`activeEditorIsReadonly`), 탐색기 우클릭, 서버 도구 메뉴, 명령 팔레트. 진행 알림 → `sudo -n` → 저장된 SSH 비밀번호 → 입력 (3번까지). 상태 표시줄 **sudo: 호스트** (경고 색, 누르면 끔), 저장이 권한 때문에 실패하면 **sudo 로 저장** 제안 → 켜고 다시 저장. `{ host, password }` 로 창 없이 켜고 결과를 돌려줌
+
+**확인:** 단위 4개 (`test/unit/sudoFs.test.ts`: 명령·표준 입력·쓰기 스크립트 순서·오류 분류), 통합 6개 (`test/integration/sudoFs.test.ts`: 로컬 sh 앞에 가짜 sudo — 비밀번호 확인, 두 방식으로 읽기·목록·쓰기 (0~255 바이트), 제자리 덮어쓰기와 하드 링크, sudo 가 비밀번호 줄을 읽지 않으면 쓰기를 멈추고 비밀번호가 어느 파일에도 없음, 거부 오류), E2E 1단계 (테스트 서버가 쓰기를 거부하는 폴더의 444 파일: 읽기 전용 편집기에 입력 안 됨 → 틀린 비밀번호 거부 → 맞는 비밀번호로 켜면 편집기가 편집 가능 → 저장은 SFTP 거부 뒤 sudo, 권한 그대로 → 일반 파일은 SFTP → 끄면 다시 읽기 전용). Docker 시나리오 38 (`npm run test:sudofiles`, 실제 sudo: Debian 12·Alpine) 은 test/docker/README.md
+

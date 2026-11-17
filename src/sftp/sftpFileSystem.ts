@@ -15,6 +15,7 @@ import { SshConnection } from '../ssh/connection'
 import * as ops from './sftpOps'
 import { openRemoteFs, RemoteEntry, RemoteFs } from './remoteFs'
 import { StatCache } from './statCache'
+import { probeSudo, SudoAuth, SudoError, SudoProblem, SudoRemoteFs } from './sudoFs'
 import { diffListing, isBelow, Listing, listingOf, TrackedFolders, WatchExcludes } from './watchTracking'
 import { ID_COMMAND, isWritable, parseIdOutput, RemoteIdentity } from './writable'
 
@@ -179,7 +180,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     private async runUnlimited<T> (uri: vscode.Uri, op: (rfs: RemoteFs) => Promise<T>): Promise<T> {
         let rfs = await this.remote(uri)
         try {
-            return await op(rfs)
+            return await this.withSudo(uri, rfs, op)
         } catch (e) {
             const code = ops.sftpErrorCode(e)
             const lost = code === ops.SFTP_STATUS.NO_CONNECTION || code === ops.SFTP_STATUS.CONNECTION_LOST ||
@@ -190,9 +191,93 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
             this.logger.warn(`SFTP connection lost, retrying ${uri.toString()}`)
             rfs = await this.remote(uri)
             try {
-                return await op(rfs)
+                return await this.withSudo(uri, rfs, op)
             } catch (e2) {
                 throw this.mapError(e2, uri)
+            }
+        }
+    }
+
+    // SFTP-36: sudo for files that need root, per host, until turned off or the window closes
+
+    private readonly sudo = new Map<string, SudoAuth>()
+    private readonly sudoEmitter = new vscode.EventEmitter<string>()
+    /** sudo was turned on or off for a host (id) */
+    readonly onDidChangeSudo = this.sudoEmitter.event
+    private readonly deniedEmitter = new vscode.EventEmitter<vscode.Uri>()
+    /** Saving a file failed for lack of permission on a host without sudo */
+    readonly onDidDenyWrite = this.deniedEmitter.event
+
+    sudoEnabled (hostId: string): boolean {
+        return this.sudo.has(hostId)
+    }
+
+    sudoHosts (): string[] {
+        return [...this.sudo.keys()]
+    }
+
+    /** Connects if needed and checks whether sudo works for files (passwordless, else with `password`) */
+    async probeSudo (hostId: string, password?: string): Promise<{ ok: true, auth: SudoAuth } | { ok: false, problem: SudoProblem }> {
+        await this.remote(sftpUri(hostId, '/'))
+        const conn = this.holds.get(hostId)
+        if (!conn || conn.state !== 'connected') {
+            throw vscode.FileSystemError.Unavailable(hostId)
+        }
+        return probeSudo(conn, password)
+    }
+
+    /** The login user of the host's connection (whose password sudo asks for) */
+    loginUser (hostId: string): string | undefined {
+        return this.holds.get(hostId)?.username
+    }
+
+    enableSudo (hostId: string, auth: SudoAuth): void {
+        this.sudo.set(hostId, auth)
+        this.sudoChanged(hostId)
+    }
+
+    disableSudo (hostId: string): void {
+        if (this.sudo.delete(hostId)) {
+            this.sudoChanged(hostId)
+        }
+    }
+
+    /** Open editors of the host read their stat again: VS Code updates their read-only state */
+    private sudoChanged (hostId: string): void {
+        this.caches.get(hostId)?.clear()
+        this.sudoEmitter.fire(hostId)
+        const open = vscode.workspace.textDocuments
+            .filter(d => d.uri.scheme === SFTP_SCHEME && d.uri.authority === hostId && !d.isDirty)
+            .map(d => ({ type: vscode.FileChangeType.Changed, uri: d.uri }))
+        if (open.length) {
+            this.changeEmitter.fire(open)
+        }
+    }
+
+    private static deniedCode (e: unknown): boolean {
+        return ops.sftpErrorCode(e) === ops.SFTP_STATUS.PERMISSION_DENIED ||
+            (e instanceof vscode.FileSystemError && e.code === 'NoPermissions')
+    }
+
+    /** Runs `op` as the login user; when that is refused and sudo is on for the host, again through sudo */
+    private async withSudo<T> (uri: vscode.Uri, rfs: RemoteFs, op: (rfs: RemoteFs) => Promise<T>): Promise<T> {
+        try {
+            return await op(rfs)
+        } catch (e) {
+            const auth = this.sudo.get(uri.authority)
+            const conn = this.holds.get(uri.authority)
+            if (!auth || !conn || !SftpFileSystemProvider.deniedCode(e) || e instanceof SudoError) {
+                throw e
+            }
+            try {
+                return await op(new SudoRemoteFs(conn, auth))
+            } catch (e2) {
+                if (e2 instanceof SudoError && (e2.problem === 'wrong-password' || e2.problem === 'password' || e2.problem === 'denied')) {
+                    // The password changed or sudo was taken away: stop using it for this host
+                    this.logger.warn(`${uri.authority}: ${e2.message}, sudo for files turned off`)
+                    this.disableSudo(uri.authority)
+                }
+                throw e2
             }
         }
     }
@@ -200,6 +285,9 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     private mapError (e: unknown, uri: vscode.Uri): Error {
         if (e instanceof vscode.FileSystemError) {
             return e
+        }
+        if (e instanceof SudoError) {
+            return vscode.FileSystemError.NoPermissions(`${remotePathOf(uri)}: ${e.message}`)
         }
         switch (ops.sftpErrorCode(e)) {
             case ops.SFTP_STATUS.NO_SUCH_FILE: return vscode.FileSystemError.FileNotFound(uri)
@@ -473,7 +561,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     private async toFileStat (uri: vscode.Uri, s: ops.RemoteStat): Promise<vscode.FileStat> {
         const type = toFileType(s)
         const stat: vscode.FileStat = { type, size: s.size, mtime: s.mtimeMs, ctime: s.mtimeMs }
-        if (!(type & vscode.FileType.Directory) && !isWritable(s, await this.identity(uri.authority))) {
+        if (!(type & vscode.FileType.Directory) && !this.sudo.has(uri.authority) && !isWritable(s, await this.identity(uri.authority))) {
             stat.permissions = vscode.FilePermission.Readonly
         }
         return stat
@@ -540,6 +628,17 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     }
 
     async writeFile (uri: vscode.Uri, content: Uint8Array, options: { create: boolean, overwrite: boolean }): Promise<void> {
+        try {
+            await this.write(uri, content, options)
+        } catch (e) {
+            if (e instanceof vscode.FileSystemError && e.code === 'NoPermissions' && !this.sudo.has(uri.authority)) {
+                this.deniedEmitter.fire(uri)
+            }
+            throw e
+        }
+    }
+
+    private async write (uri: vscode.Uri, content: Uint8Array, options: { create: boolean, overwrite: boolean }): Promise<void> {
         const p = remotePathOf(uri)
         await this.run(uri, async rfs => {
             const exists = await rfs.exists(p)
@@ -553,7 +652,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
                 throw vscode.FileSystemError.FileIsADirectory(uri)
             }
             const how = await rfs.writeFile(p, content)
-            if (how === 'in-place') {
+            if (how === 'in-place' && rfs.kind !== 'sudo') {
                 this.logger.info(`${uri.authority}:${p} — no write permission on the folder, saved directly into the file`)
             }
             this.forgetBaselines(uri)
@@ -630,6 +729,8 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
 
     /** Drops the file system's hold on a host (explicit disconnect). */
     release (hostId: string): void {
+        // An explicit disconnect also ends sudo for its files (a lost connection does not)
+        this.disableSudo(hostId)
         this.caches.get(hostId)?.clear()
         const conn = this.holds.get(hostId)
         if (conn) {
@@ -651,5 +752,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         this.releaseAll()
         this.changeEmitter.dispose()
         this.lostEmitter.dispose()
+        this.sudoEmitter.dispose()
+        this.deniedEmitter.dispose()
     }
 }

@@ -13,6 +13,7 @@ import { makeCert } from '../integration/testCert'
 import * as crypto from 'crypto'
 import { ParsedKey, utils } from 'ssh2'
 import { keyPair, startTestServer, TestServer } from '../integration/testServer'
+import { SUDO_PASSWORD } from '../integration/sudoFake'
 import { makeSmallFiles, snapshot } from '../integration/sftpFolderCopy'
 import { sshConfigHostId } from '../../src/config/sshConfigImport'
 
@@ -212,6 +213,72 @@ export async function run (): Promise<void> {
                 assert.equal(normal.permissions, undefined)
             } finally {
                 fs.chmodSync(local('/home/locked.txt'), 0o644)
+            }
+        })
+
+        await step('sudo for files: a read-only file becomes editable and saves through sudo, then read-only again (SFTP-36)', async () => {
+            // a folder the test user may not change (the test server refuses writes there, like root's /etc)
+            fs.mkdirSync(local('/srv/root-owned'), { recursive: true })
+            fs.writeFileSync(local('/srv/root-owned/site.conf'), 'listen 80;\n')
+            fs.chmodSync(local('/srv/root-owned/site.conf'), 0o444)
+            const file = uri('/srv/root-owned/site.conf')
+            const doc = await vscode.workspace.openTextDocument(file)
+            await vscode.window.showTextDocument(doc)
+            // typing is what a read-only editor refuses (a WorkspaceEdit is applied anyway)
+            const canType = async (): Promise<boolean> => {
+                await vscode.window.showTextDocument(doc)
+                const before = doc.getText()
+                await vscode.commands.executeCommand('type', { text: '#' })
+                const changed = doc.getText() !== before
+                if (changed) {
+                    await vscode.commands.executeCommand('undo')
+                }
+                return changed
+            }
+            const until = async (what: string, check: () => Promise<boolean>): Promise<void> => {
+                for (let i = 0; i < 50; i++) {
+                    if (await check()) {
+                        return
+                    }
+                    await new Promise(r => setTimeout(r, 200))
+                }
+                throw new Error(`timed out: ${what}`)
+            }
+            try {
+                assert.equal((await vscode.workspace.fs.stat(file)).permissions, vscode.FilePermission.Readonly)
+                assert.equal(await canType(), false, 'read-only before sudo')
+
+                // sudo wants a password (sudo -n refuses); a wrong one is refused, nothing turns on
+                const wrong = await vscode.commands.executeCommand<{ ok: boolean, problem?: string }>('dari.useSudo', { profileId: HOST_ID, password: 'nope' })
+                assert.deepEqual(wrong, { ok: false, problem: 'wrong-password' })
+                assert.ok(srv.events.includes('sudo:refused') && srv.events.includes('sudo:wrong-password'), srv.events.filter(e => e.startsWith('sudo:')).join(' | '))
+                const on = await vscode.commands.executeCommand<{ ok: boolean, mode?: string }>('dari.useSudo', { profileId: HOST_ID, password: SUDO_PASSWORD })
+                assert.deepEqual(on, { ok: true, mode: 'password' })
+                assert.equal((await vscode.workspace.fs.stat(file)).permissions, undefined, 'not read-only while sudo is on')
+                await until('the open editor becomes editable', canType)
+                await vscode.commands.executeCommand('type', { text: '# ' })
+                assert.equal(doc.getText(), '# listen 80;\n')
+
+                // saving: SFTP as the test user is refused, then the same write goes through sudo
+                srv.events.length = 0
+                assert.ok(await doc.save(), 'saved')
+                assert.equal(fs.readFileSync(local('/srv/root-owned/site.conf'), 'utf8'), '# listen 80;\n')
+                assert.equal(fs.statSync(local('/srv/root-owned/site.conf')).mode & 0o222, 0, 'still read-only for the test user (mode kept)')
+                assert.ok(srv.events.includes('sudo:write:/srv/root-owned/site.conf'), srv.events.join(' | '))
+                assert.ok(!srv.events.some(e => e.includes(SUDO_PASSWORD)), 'the password is never on a command line')
+                // files the user can read and write still go through SFTP
+                srv.events.length = 0
+                await vscode.workspace.fs.writeFile(uri('/home/plain-under-sudo.txt'), Buffer.from('plain'))
+                assert.ok(!srv.events.some(e => e.startsWith('sudo:')), srv.events.join(' | '))
+
+                await vscode.commands.executeCommand('dari.stopSudo', { profileId: HOST_ID })
+                assert.equal((await vscode.workspace.fs.stat(file)).permissions, vscode.FilePermission.Readonly, 'read-only again after stop')
+                await until('the open editor is read-only again', async () => !(await canType()))
+                assert.equal(doc.isDirty, false)
+                await assert.rejects(Promise.resolve(vscode.workspace.fs.writeFile(file, Buffer.from('x'))), (e: vscode.FileSystemError) => e.code === 'NoPermissions')
+            } finally {
+                await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+                fs.chmodSync(local('/srv/root-owned/site.conf'), 0o644)
             }
         })
 

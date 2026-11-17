@@ -5,6 +5,8 @@
   "command.addHost.title": "호스트 추가",
   "command.addSnippet.title": "스니펫 추가…",
   "command.chmod.title": "권한 변경 (chmod)…",
+  "command.useSudo.title": "이 호스트의 파일에 sudo 사용…",
+  "command.stopSudo.title": "파일에 sudo 사용 중지",
   "command.compareWithServer.title": "서버 버전과 비교",
   "command.compareWithHost.title": "다른 호스트와 비교…",
   "command.compareOnAllHosts.title": "모든 호스트에서 비교…",
