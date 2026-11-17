@@ -95,6 +95,7 @@
 | DATA-25 | 명령 `Import from Tabby`: Tabby `config.yaml`의 `type: ssh` 프로필과 그룹 변환. 암호화된 설정(`encrypted: true`)이면 안내 | P2 | 경로: Windows `%APPDATA%\tabby`, macOS `~/Library/Application Support/tabby`, Linux `~/.config/tabby` |
 | DATA-27 | 명령 `Import Hosts from Ansible Inventory / CSV`: Ansible INI·YAML 인벤토리와 CSV 에서 호스트 여러 개를 그룹 구조째 가져오기 (비밀 값은 저장 안 함) | P2 | 목록 밖 추가 기능 (Tabby 에 없음), 부록 참고 |
 | DATA-26 | 명령 `Export Hosts to SSH Config`: 내 호스트를 OpenSSH `Host` 블록으로 (클립보드·새 문서·`~/.ssh/config` 의 관리 블록) | P2 | 목록 밖 추가 기능 (Tabby 에 없음), 부록 참고 |
+| DATA-28 | 인증 프로필: 사용자·인증 방식·개인 키·에이전트 포워딩·저장된 비밀번호를 이름 붙여 여러 호스트가 함께 사용 (`dari.authProfiles`, 호스트의 `authProfile`) | P2 | Xshell 사용자 인증 프로필. 부록 참고 |
 
 ## 2. SSH 연결 코어 (CONN)
 
@@ -1018,3 +1019,19 @@
 - UI (`src/ui/pacedSend.ts`): **텍스트 파일을 터미널로 보내기…** (파일 선택 → `workspace.fs.readFile` 이라 `sftp://` 파일도 가능, NUL 바이트가 있으면 바이너리로 보고 거절), **천천히 붙여넣기** (클립보드 / 편집기 선택 영역, 둘 다 있고 다르면 선택), **텍스트 보내기 중지**. 대상은 지정한 터미널 → 활성 SSH 터미널 → 연결된 것이 하나면 그것 → 고르기. 터미널마다 한 번에 하나. 진행 알림 (`n / 전체 줄`, 취소), `warnSizeKb` (기본 256) 보다 크면 예상 시간과 함께 확인. 설정 5개 `dari.terminal.send.*`. SSH 터미널 우클릭 메뉴와 SSH 터미널이 활성일 때 명령 팔레트, 보내는 중일 때만 중지 명령 (`dari.pacedSending` 컨텍스트 키)
 
 **확인:** 단위 9개 (`test/unit/pacedSend.test.ts`: 줄 나누기·줄 끝·BOM·탭, 예상 시간·프롬프트 설정, 줄 지연 시각, 글자 지연 (한글 한 글자 단위), 프롬프트 대기 (echo 는 프롬프트 아님, 이스케이프 무시, 이전 출력은 안 셈), 시간 초과, 쉬는 중·프롬프트 대기 중·글자 사이 취소와 타이머 정리, 닫힘·끊김, 한 번만 실행), E2E 1단계 (가짜 서버가 받은 입력으로 확인: BOM·CRLF·빈 줄이 섞인 파일이 줄마다 한 번씩 `\r` 로 순서대로, 100 ms 지연 → 300 ms 이상, 프롬프트 대기와 시간 초과, 중지 명령 뒤 더 오는 입력 없음, 터미널을 닫으면 `closed`). 실제 느린 장비·시리얼 콘솔·REPL 에서의 동작은 수동 체크리스트로
+## 부록: 인증 프로필 — 2026-11-17
+
+**사용자 의견 반영:** Xshell 기능 목록에서 적용할 만한 것 → "User authentication profiles" (DATA-28)
+
+**설계:**
+- 설정 `dari.authProfiles` (scope `application`, `dari.hosts` 처럼 사용자 설정에서만 읽음): `{ id, name, user?, auth?, privateKeys?, agentForward? }` 목록. 호스트는 `authProfile: <id>` 로 가리킴. `privateKeys` 는 호스트와 같은 경로 목록 (키 관리자 SEC-13 과 무관하게 동작)
+- 합치기는 vscode 없는 `src/config/authProfiles.ts`: `loadHostEntry` = 기본값 ← `dari.hostDefaults` ← 인증 프로필 ← 호스트 (`applyAuthProfile` 로 호스트가 비운 `user`·`auth`·`privateKeys`·`agentForward` 만 채운 뒤 `applyHostDefaults` → `normalizeProfile`). `ProfileStore` 는 이것만 부르므로 연결·인증 선택 (`authSelection.ts`)·내보내기·서버 상태 등은 합쳐진 `HostProfile` 만 봄
+- `HostProfile` 에 `authProfile` (id), `authProfileName` (찾았을 때만), `authProfilePassword` (호스트에 자기 `user` 가 없거나 프로필과 같을 때 true) 추가
+- 비밀번호: SecretStorage 키 `dari:password:authProfile:<id>` (`authProfilePasswordKey`). `hostPasswordKey(profile, user)` 가 `authProfilePassword` 면 이 키, 아니면 기존 `user@host:port` 키. 연결 (저장된 비밀번호 사용, 실패 시 삭제 DATA-20, 입력한 비밀번호 저장 제안), 비밀번호 저장/삭제 명령, sudo·터미널 sudo 제안, 키 로그인 설정이 모두 이 함수를 씀. 키 로그인 설정은 공유 비밀번호 삭제를 제안하지 않음, 호스트 삭제 (DATA-21) 도 프로필 비밀번호는 지우지 않음
+- 없는 id: 호스트는 목록에 남고 (편집할 수 있게), 로그 + 경고 (같은 목록이면 다시 띄우지 않음). 연결은 아무것도 보내기 전에 "인증 프로필 … 을(를) 찾을 수 없습니다" 오류. 다른 로그인 정보로 넘어가지 않음
+- 검증: 목록이 아님·id 없음·id 중복·잘못된 auth 는 그 항목 제외 + 경고, 이름 중복 (대소문자 무관) 은 남기고 경고. 편집기는 이름 중복·빈 이름을 막음. 호스트 편집기 저장은 없는 id 를 막음
+- UI (`src/ui/authProfiles.ts`): 명령 **인증 프로필 관리…** (`dari.manageAuthProfiles`, 팔레트·호스트 목록 … `2_misc@1`) — 목록 (설명: 사용자·방식·키 수, 사용하는 호스트 수) → 추가 (이름·사용자·방식 3단계) / 항목 메뉴 (이름 바꾸기, 사용자, 방식, 키 파일, 에이전트 포워딩, 비밀번호 저장·삭제, 사용하는 호스트 → 호스트 편집기, 삭제). 삭제할 때 쓰는 호스트가 있으면 이름을 보여 주는 모달: **호스트에 복사하고 삭제** (프로필 값과 비밀번호를 호스트로 옮김, `detachAuthProfile`) 또는 **삭제** (참조만 뺌). 인자 `{ action: 'add' | 'update' | 'setPassword' | 'forgetPassword' | 'delete', … }` 면 묻지 않고 실행 (테스트·키 바인딩), 프로필 id 를 돌려줌
+- 호스트 편집기 (Webview) 일반 탭에 **인증 프로필** 선택 (없는 id 는 "(없음)" 으로 보임) + **관리…** 버튼, 빠른 편집 (Quick Pick) 에 같은 항목. `hostForm` 에 `authProfile` 필드
+- 내보내기 (DATA-26): 합쳐진 사용자·키·방식이 그대로 나가고, `# Dari: login details from the authentication profile "…"` 주석. 없는 프로필이면 그 주석
+
+**확인:** 단위 15개 (`test/unit/authProfiles.test.ts`: 목록 검증·이름 검사·패치, 합치는 순서·사용자 없는 프로필·호스트 자기 사용자·없는 프로필·배열 복사, 비밀번호 키, 사용하는 호스트·떼어내기 (복사 포함), 호스트 폼, 내보내기), 통합 4개 (`test/integration/connection.test.ts`: 프로필 비밀번호로 묻지 않고 로그인, 실패한 프로필 비밀번호만 삭제, 입력한 비밀번호를 프로필에 저장, 없는 프로필은 아무것도 보내기 전에 거절), E2E 1단계 (명령으로 프로필 + 비밀번호 추가 → 사용자·비밀번호 없는 호스트가 그 값으로 로그인 (가짜 서버가 `pw`/password 확인), 설정에 비밀번호 없음 → 없는 id 는 id 가 든 오류, 서버에 인증 시도 없음 → 복사하고 삭제 후 호스트에 사용자·방식이 남고 비밀번호도 옮겨져 다시 로그인). 편집기 화면 조작은 수동 체크리스트로

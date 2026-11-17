@@ -12,6 +12,7 @@ import { describeForward, forwardToSetting } from '../forward/spec'
 import { authLabels, CommandContext, pickHost , resolveHost } from './common'
 import type { Register } from './commands'
 import { openHostEditor } from './hostEditor'
+import { describeAuthProfile } from './authProfiles'
 
 type Field = vscode.QuickPickItem & { key: string }
 
@@ -54,6 +55,24 @@ async function editField (ctx: CommandContext, p: HostProfile, key: string): Pro
             const labels = authLabels()
             const pick = await vscode.window.showQuickPick(AUTH_MODES.map(m => ({ ...labels[m], mode: m, picked: m === p.auth })), { title, placeHolder: t('Authentication method') })
             return pick ? { auth: pick.mode === 'auto' ? undefined : pick.mode } : undefined
+        }
+        case 'authProfile': {
+            // DATA-28: shared login details; fields set on the host still win
+            const none = { label: t('$(close) No authentication profile'), id: '' }
+            const manage = { label: t('$(gear) Manage authentication profiles…'), id: '?' }
+            const profiles = ctx.store.authProfiles().map(a => ({ label: `$(account) ${a.name}`, description: describeAuthProfile(a), id: a.id, picked: a.id === p.authProfile }))
+            const pick = await vscode.window.showQuickPick([none, ...profiles, manage], {
+                title,
+                placeHolder: t('Fields set on this host (user, method, keys) win over the profile'),
+            })
+            if (!pick) {
+                return undefined
+            }
+            if (pick.id === '?') {
+                await vscode.commands.executeCommand('dari.manageAuthProfiles')
+                return {}
+            }
+            return { authProfile: pick.id || undefined }
         }
         case 'privateKeys': {
             const files = await vscode.window.showOpenDialog({
@@ -198,6 +217,10 @@ async function editHostProfile (ctx: CommandContext, start: HostProfile): Promis
             { key: 'group', label: t('Group'), description: show(p.group) },
             { key: 'host', label: t('Address'), description: p.host },
             { key: 'port', label: t('Port'), description: String(p.port) },
+            {
+                key: 'authProfile', label: t('Authentication profile'),
+                description: p.authProfile ? p.authProfileName ?? t('{0} (not found)', p.authProfile) : t('(none)'),
+            },
             { key: 'user', label: t('User'), description: show(p.user) },
             { key: 'auth', label: t('Authentication method'), description: authLabels()[p.auth].label.replace(/\$\([^)]+\)\s*/, '') },
             { key: 'privateKeys', label: t('Private keys'), description: show(p.privateKeys) },

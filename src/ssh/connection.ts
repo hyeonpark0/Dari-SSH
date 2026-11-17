@@ -16,7 +16,7 @@ import { Logger, stripAnsi } from '../core/log'
 import { t } from '../core/l10n'
 import { CancelledError, errorMessage, isCancelled, TimeoutError, withTimeout } from '../core/util'
 import { describeProfile, expandPath, HostProfile, resolveUsername } from '../config/profile'
-import { passphraseKey, passwordKey, SecretStore } from '../config/secrets'
+import { hostPasswordKey, passphraseKey, SecretStore } from '../config/secrets'
 import { selectNextAuthMethod, updateAuthPlanAfterFailure } from './authSelection'
 import { describeHostKey, HostKeyInfo } from './hostKey'
 import { HostKeyStatus, KnownHostsStore } from './knownHosts'
@@ -361,6 +361,10 @@ export class SshConnection {
         const p = this.profile
         this.setState('connecting')
         try {
+            if (p.authProfile && p.authProfileName === undefined) {
+                // DATA-28: never fall back to other login details when the profile is gone
+                throw new Error(t('Authentication profile "{0}" not found. Pick another one for this host, or add it with "Manage Authentication Profiles".', p.authProfile))
+            }
             for (const u of p.unsupported) {
                 this.message(`${WARN} ${t('Setting "{0}" is not supported yet and is ignored', u)}`)
             }
@@ -505,7 +509,7 @@ export class SshConnection {
                 } else if (err.level === 'client-authentication') {
                     if (this.triedSavedPassword) {
                         // Same as Tabby: a stored password that no longer works is forgotten (DATA-20)
-                        void this.deps.secrets.delete(passwordKey(username, p.host, p.port))
+                        void this.deps.secrets.delete(hostPasswordKey(p, username))
                     }
                     // `level` stays on the error so callers can tell the kind apart from the translated text
                     fail(Object.assign(new Error(t('Authentication failed (all available authentication methods were tried)')), { level: err.level }))
@@ -754,7 +758,7 @@ export class SshConnection {
             }
         }
 
-        const stored = await this.deps.secrets.get(passwordKey(username, p.host, p.port))
+        const stored = await this.deps.secrets.get(hostPasswordKey(p, username))
         if ((auth === 'auto' || auth === 'password') && stored !== undefined) {
             methods.push({ type: 'saved-password', password: stored })
         }
@@ -855,7 +859,9 @@ export class SshConnection {
                     return null
                 }
                 const typed = {
-                    offer: { kind: 'password' as const, secretKey: passwordKey(username, p.host, p.port), label: describeProfile({ ...p, user: username }) },
+                    offer: { kind: 'password' as const, secretKey: hostPasswordKey(p, username), label: p.authProfilePassword && p.authProfileName
+                        ? t('{0} (authentication profile {1})', describeProfile({ ...p, user: username }), p.authProfileName)
+                        : describeProfile({ ...p, user: username }) },
                     value: answer.value,
                     remember: answer.remember,
                 }

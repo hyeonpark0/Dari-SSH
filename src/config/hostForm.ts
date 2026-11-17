@@ -43,6 +43,8 @@ export interface HostForm {
     port: string
     user: string
     auth: string
+    /** DATA-28: authentication profile id; empty = none */
+    authProfile: string
     privateKeys: string
     remotePath: string
     jumpHost: string
@@ -90,6 +92,7 @@ export function hostToForm (raw: Record<string, unknown>): HostForm {
         port: str(raw.port),
         user: str(raw.user),
         auth: str(raw.auth) || 'auto',
+        authProfile: str(raw.authProfile),
         privateKeys: lines(raw.privateKeys),
         remotePath: str(raw.remotePath),
         jumpHost: Array.isArray(raw.jumpHost) ? raw.jumpHost.filter(x => typeof x === 'string').join(', ') : str(raw.jumpHost),
@@ -125,9 +128,10 @@ export function hostToForm (raw: Record<string, unknown>): HostForm {
 
 /**
  * Builds the settings patch for a host from the form. Returns errors instead when the form is
- * invalid; nothing should be saved then.
+ * invalid; nothing should be saved then. `authProfileIds`, when given, are the authentication
+ * profiles that exist (DATA-28).
  */
-export function formToPatch (form: HostForm, raw: Record<string, unknown>): { patch: Record<string, unknown>, errors: FieldError[] } {
+export function formToPatch (form: HostForm, raw: Record<string, unknown>, authProfileIds?: readonly string[]): { patch: Record<string, unknown>, errors: FieldError[] } {
     const errors: FieldError[] = []
     const patch: Record<string, unknown> = {}
     const text = (key: keyof HostForm & string): string | undefined => {
@@ -165,6 +169,10 @@ export function formToPatch (form: HostForm, raw: Record<string, unknown>): { pa
     patch.port = int('port', 1, 65535, PROFILE_DEFAULTS.port)
     patch.user = text('user')
     patch.auth = choice('auth', AUTH_MODES, PROFILE_DEFAULTS.auth)
+    patch.authProfile = text('authProfile')
+    if (patch.authProfile && authProfileIds && !authProfileIds.includes(patch.authProfile as string)) {
+        errors.push({ field: 'authProfile', message: t('Authentication profile not found: {0}', patch.authProfile as string) })
+    }
     const keys = form.privateKeys.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
     patch.privateKeys = keys.length ? keys : undefined
     patch.remotePath = text('remotePath')

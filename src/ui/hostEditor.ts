@@ -11,6 +11,7 @@ import { errorMessage } from '../core/util'
 import { formToPatch, HostForm, hostToForm } from '../config/hostForm'
 import { AUTH_MODES, BACKSPACE_MODES, HostProfile, PROFILE_DEFAULTS, SESSION_END_MODES } from '../config/profile'
 import { authLabels, CommandContext } from './common'
+import { AuthProfile } from '../config/authProfiles'
 
 type FieldKind = 'text' | 'number' | 'select' | 'checkbox' | 'lines' | 'forwards' | 'loginScripts'
 
@@ -31,9 +32,15 @@ interface TabLayout {
     fields: FieldLayout[]
 }
 
-export function layout (): TabLayout[] {
+export function layout (authProfiles: readonly AuthProfile[] = [], currentAuthProfile = ''): TabLayout[] {
     const auth = authLabels()
     const option = (value: string, label = value) => ({ value, label })
+    // DATA-28: a profile id that no longer exists stays visible, so the user sees why the host can't connect
+    const authProfileOptions = [
+        option('', t('(none)')),
+        ...authProfiles.map(p => option(p.id, p.name)),
+        ...(currentAuthProfile && !authProfiles.some(p => p.id === currentAuthProfile) ? [option(currentAuthProfile, t('{0} (not found)', currentAuthProfile))] : []),
+    ]
     return [
         {
             id: 'general',
@@ -44,6 +51,11 @@ export function layout (): TabLayout[] {
                 { key: 'host', kind: 'text', label: t('Address'), placeholder: 'example.com' },
                 { key: 'port', kind: 'number', label: t('Port'), placeholder: String(PROFILE_DEFAULTS.port) },
                 { key: 'user', kind: 'text', label: t('User'), help: t('Empty: asked when connecting. Environment variables such as $USER work') },
+                {
+                    key: 'authProfile', kind: 'select', label: t('Authentication profile'), options: authProfileOptions,
+                    help: t('Shared login details (user, method, keys, saved password). Fields set on this host win over the profile'),
+                    action: { type: 'manageAuthProfiles', label: t('Manage…') },
+                },
                 {
                     key: 'auth', kind: 'select', label: t('Authentication method'),
                     options: AUTH_MODES.map(m => option(m, auth[m].label.replace(/\$\([^)]+\)\s*/, ''))),
@@ -175,7 +187,7 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
             return
         }
         void send({
-            type: 'init', fresh, form: hostToForm(raw), layout: layout(), strings: pageStrings(), title: ctx.store.get(hostId)?.name ?? hostId,
+            type: 'init', fresh, form: hostToForm(raw), layout: layout(ctx.store.authProfiles(), hostToForm(raw).authProfile), strings: pageStrings(), title: ctx.store.get(hostId)?.name ?? hostId,
             actions: [
                 { type: 'setPassword', label: t('Save password…') },
                 { type: 'forgetPassword', label: t('Delete saved password') },
@@ -198,7 +210,7 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
                     if (!raw || !msg.form) {
                         throw new Error(t('Host not found in settings (edit ~/.ssh/config hosts in that file)'))
                     }
-                    const { patch, errors } = formToPatch(msg.form, raw)
+                    const { patch, errors } = formToPatch(msg.form, raw, ctx.store.authProfiles().map(p => p.id))
                     if (errors.length) {
                         void send({ type: 'errors', errors })
                         return
@@ -229,6 +241,9 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
                     return
                 case 'openJson':
                     await vscode.commands.executeCommand('dari.editHostJson', { profileId: hostId })
+                    return
+                case 'manageAuthProfiles':
+                    await vscode.commands.executeCommand('dari.manageAuthProfiles')
                     return
             }
         } catch (e) {

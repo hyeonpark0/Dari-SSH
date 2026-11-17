@@ -1893,6 +1893,51 @@ other.example ssh-ed25519 ${current.toString('base64')}
             }
         })
 
+        await step('authentication profiles: a host with no user or password logs in with the profile\'s, a missing profile is refused, deleting copies it into the host (DATA-28)', async () => {
+            const hosts = vscode.workspace.getConfiguration('dari').get<object[]>('hosts') ?? []
+            const within = <T>(what: string, p: Thenable<T>): Promise<T> => Promise.race([
+                Promise.resolve(p),
+                new Promise<T>((_resolve, reject) => setTimeout(() => reject(new Error(`${what}: no answer (a prompt is waiting?)`)), 15000)),
+            ])
+            const id = await vscode.commands.executeCommand<string>('dari.manageAuthProfiles', { action: 'add', name: 'E2E login', user: 'pw', auth: 'password', password: 'secret' })
+            assert.ok(id, 'profile added')
+            await config.update('hosts', [...hosts, {
+                id: 'e2e-auth', name: 'Auth profile host', host: '127.0.0.1', port: srv.port, authProfile: id,
+            }, {
+                id: 'e2e-auth-missing', name: 'Missing profile host', host: '127.0.0.1', port: srv.port, user: 'pw', authProfile: 'e2e-no-such-profile',
+            }], vscode.ConfigurationTarget.Global)
+            await waitFor('the hosts in the list', () => !!api!.hostTreeItem('e2e-auth') && !!api!.hostTreeItem('e2e-auth-missing'))
+            try {
+                const saved = vscode.workspace.getConfiguration('dari').get<Record<string, unknown>[]>('authProfiles') ?? []
+                assert.deepEqual(saved, [{ id, name: 'E2E login', user: 'pw', auth: 'password' }], 'no password in settings')
+
+                srv.events.length = 0
+                const listing = await within('login with the profile', vscode.workspace.fs.readDirectory(vscode.Uri.from({ scheme: 'sftp', authority: 'e2e-auth', path: '/home' })))
+                assert.ok(listing.length > 0)
+                assert.ok(srv.events.includes('auth:pw:password'), srv.events.filter(e => e.startsWith('auth:')).join(' | '))
+
+                // An id that points nowhere: refused with the id in the message, nothing sent to the server
+                srv.events.length = 0
+                await assert.rejects(within('missing profile', vscode.workspace.fs.readDirectory(vscode.Uri.from({ scheme: 'sftp', authority: 'e2e-auth-missing', path: '/home' }))),
+                    (e: Error) => e.message.includes('e2e-no-such-profile'))
+                assert.ok(!srv.events.some(e => e.startsWith('auth:')), srv.events.join(' | '))
+
+                // Deleting the profile with "copy into the hosts": the host keeps its login, password included
+                await vscode.commands.executeCommand('dari.disconnect', { profileId: 'e2e-auth' })
+                await vscode.commands.executeCommand('dari.manageAuthProfiles', { action: 'delete', id, copyToHosts: true })
+                await waitFor('profile deleted', () => (vscode.workspace.getConfiguration('dari').get<unknown[]>('authProfiles') ?? []).length === 0)
+                const host = (vscode.workspace.getConfiguration('dari').get<Record<string, unknown>[]>('hosts') ?? []).find(h => h.id === 'e2e-auth')!
+                assert.deepEqual([host.user, host.auth, host.authProfile], ['pw', 'password', undefined])
+                srv.events.length = 0
+                await within('login after copying', vscode.workspace.fs.readDirectory(vscode.Uri.from({ scheme: 'sftp', authority: 'e2e-auth', path: '/home' })))
+                assert.ok(srv.events.includes('auth:pw:password'))
+            } finally {
+                await vscode.commands.executeCommand('dari.disconnect', { profileId: 'e2e-auth' })
+                await config.update('hosts', hosts, vscode.ConfigurationTarget.Global)
+                await config.update('authProfiles', undefined, vscode.ConfigurationTarget.Global)
+            }
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

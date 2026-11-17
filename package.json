@@ -732,6 +732,12 @@
         "title": "%command.dockerCompose.title%",
         "category": "SSH",
         "icon": "$(layers)"
+      },
+      {
+        "command": "dari.manageAuthProfiles",
+        "title": "%command.manageAuthProfiles.title%",
+        "category": "SSH",
+        "icon": "$(account)"
       }
     ],
     "keybindings": [
@@ -818,6 +824,11 @@
           "command": "dari.manageLinks",
           "when": "view == dari.hosts",
           "group": "2_misc@0"
+        },
+        {
+          "command": "dari.manageAuthProfiles",
+          "when": "view == dari.hosts",
+          "group": "2_misc@1"
         }
       ],
       "view/item/context": [
@@ -1857,6 +1868,10 @@
                   "%config.hosts.items.onSessionEnd.enumDescriptions.reconnect%"
                 ],
                 "description": "%config.hosts.items.onSessionEnd.description%"
+              },
+              "authProfile": {
+                "type": "string",
+                "markdownDescription": "%config.hosts.items.authProfile.description%"
               }
             }
           }
@@ -2050,6 +2065,62 @@
             "color": {
               "type": "string",
               "description": "%config.hosts.items.color.description%"
+            }
+          }
+        },
+        "dari.authProfiles": {
+          "type": "array",
+          "scope": "application",
+          "default": [],
+          "markdownDescription": "%config.authProfiles.description%",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "%config.authProfiles.items.id.description%"
+              },
+              "name": {
+                "type": "string",
+                "description": "%config.authProfiles.items.name.description%"
+              },
+              "user": {
+                "type": "string",
+                "description": "%config.hosts.items.user.description%"
+              },
+              "auth": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "password",
+                  "publicKey",
+                  "agent",
+                  "keyboardInteractive"
+                ],
+                "enumDescriptions": [
+                  "%config.hosts.items.auth.enumDescriptions.auto%",
+                  "%config.hosts.items.auth.enumDescriptions.password%",
+                  "%config.hosts.items.auth.enumDescriptions.publicKey%",
+                  "%config.hosts.items.auth.enumDescriptions.agent%",
+                  "%config.hosts.items.auth.enumDescriptions.keyboardInteractive%"
+                ]
+              },
+              "privateKeys": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "%config.hosts.items.privateKeys.description%"
+              },
+              "agentForward": {
+                "type": "boolean",
+                "markdownDescription": "%config.hosts.items.agentForward.description%"
+              }
             }
           }
         },
