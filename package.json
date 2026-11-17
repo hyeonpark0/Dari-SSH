@@ -604,6 +604,12 @@
         "icon": "$(key)"
       },
       {
+        "command": "dari.manageKeys",
+        "title": "%command.manageKeys.title%",
+        "category": "SSH",
+        "icon": "$(key)"
+      },
+      {
         "command": "dari.forgetHostKey",
         "title": "%command.forgetHostKey.title%",
         "category": "SSH"
@@ -809,6 +815,11 @@
           "command": "dari.manageHostKeys",
           "when": "view == dari.hosts",
           "group": "2_misc@4"
+        },
+        {
+          "command": "dari.manageKeys",
+          "when": "view == dari.hosts",
+          "group": "2_misc@5"
         },
         {
           "command": "dari.addSnippet",
@@ -2716,6 +2727,7 @@
     "test:zmodem": "npm run test:compile && node out/test/docker/zmodem.js"
   },
   "dependencies": {
+    "bcrypt-pbkdf": "^1.0.2",
     "js-yaml": "^4.3.2",
     "shell-quote": "^1.12.0",
     "ssh-config": "^5.3.0",

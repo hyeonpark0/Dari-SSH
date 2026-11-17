@@ -34,6 +34,15 @@ Unlike Remote-SSH, no VS Code Server is installed on the server. All the server 
 
 Right-click a host → **Set Up Key Login…**: pick a key from `~/.ssh` or create a new ed25519 key (with an optional passphrase). The key is added to `~/.ssh/authorized_keys` on the server over your current login (like `ssh-copy-id`, nothing installed), then a test login with only the key must succeed before the host is switched to it. Afterwards you can delete the saved password.
 
+### User keys
+
+`SSH: Manage User Keys…` (also in the `...` menu of the host list) shows the SSH key pairs on this computer, all handled locally:
+
+- Listed: the private keys in `~/.ssh` (files with a `.pub`, or files that start like a private key) and every key file a host points to (`privateKeys` in `dari.hosts`, `IdentityFile` in `~/.ssh/config`), even outside `~/.ssh` or missing. Each shows type and size (ED25519 256, RSA 4096…), SHA256 fingerprint (as `ssh-keygen -l` prints it), comment, whether it is encrypted and has a saved passphrase, and which hosts use it — hosts without keys of their own count as users of `~/.ssh/id_ed25519`, `id_ecdsa` and `id_rsa` ("default key"). Encrypted keys are read without asking for the passphrase. Type to filter.
+- **Generate a new key…**: ED25519 (recommended), RSA 4096 or ECDSA 256, file name, comment and an optional passphrase; written owner-only (0600) with its `.pub`, never over an existing file. **Import a key file…** copies a private key (OpenSSH, PEM or PuTTY `.ppk`; encrypted is fine) into `~/.ssh` after checking it, with its `.pub`.
+- Per key: **Copy public key**, **Export public key…**, **Use in a host…** (adds it to the host's `privateKeys`), **Set up key login on a server…** (the "Set Up Key Login…" flow with this key) or **Add to a server's authorized_keys…**, **Set / Change / Remove passphrase…** (ED25519, RSA and ECDSA keys; done in the extension like `ssh-keygen -p`, no local `ssh-keygen` needed; an old PEM key is rewritten in the OpenSSH format after asking; a saved passphrase follows the change), **Forget saved passphrase**, **Reveal in file explorer** and **Delete…** (moves the key and its `.pub` to the trash after a confirmation that names the hosts still using it).
+- For scripts: `executeCommand('dari.manageKeys', { action: 'list' | 'generate' | 'import' | 'copyPublicKey' | 'exportPublicKey' | 'changePassphrase' | 'forgetPassphrase' | 'useInHost' | 'delete', … })` returns the result without showing anything.
+
 ### Saving passwords
 
 - Below the password box you will see `☐ Save password`. Click the **○ button at the top right** of the box to switch it to `☑ Save password`; after a successful login the password is stored in the OS keychain and you are not asked again.
@@ -485,6 +494,7 @@ In the Explorer, right-click a remote folder → **Search Text on Server…** / 
 | Turn Keyword Highlighting On/Off / Edit Keyword Highlighting Rules | Colors for words in SSH terminal output |
 | Turn Output Triggers On/Off in This Terminal / Turn Output Triggers On/Off (All Terminals) / Edit Output Trigger Rules | Notify or type text when SSH terminal output matches a rule |
 | Save Password / Delete Saved Password | OS keychain |
+| Manage User Keys… | Local SSH key pairs: list with fingerprints and the hosts that use them, generate, import, copy / export the public key, passphrase, delete |
 | Copy Diagnostics | Versions, an anonymous settings summary and the recent log for bug reports (opened for review first) |
 | Show Log | Output panel "Dari SSH" |
 

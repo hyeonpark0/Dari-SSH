@@ -29,11 +29,27 @@ export interface GeneratedKey {
     publicKey: string
 }
 
-type KeyGenerator = (comment: string, passphrase?: string) => { private: string, public: string }
+export type KeyGenerator = (comment: string, passphrase?: string) => { private: string, public: string }
 
-const ssh2Generator: KeyGenerator = (comment, passphrase) => passphrase
-    ? sshUtils.generateKeyPairSync('ed25519', { comment, passphrase, cipher: 'aes256-ctr', rounds: 16 })
-    : sshUtils.generateKeyPairSync('ed25519', { comment })
+/** Key types the key manager can create (SEC-13); ssh2 writes them in the OpenSSH format */
+export type NewKeyType = 'ed25519' | 'rsa' | 'ecdsa'
+
+/** ssh2's generator for one key type; bits: RSA (default 4096) or ECDSA curve size (default 256) */
+export function keyGenerator (type: NewKeyType, bits?: number): KeyGenerator {
+    return (comment, passphrase) => {
+        const encryption = passphrase ? { passphrase, cipher: 'aes256-ctr', rounds: 16 } : {}
+        if (type === 'rsa') {
+            return sshUtils.generateKeyPairSync('rsa', { bits: bits ?? 4096, comment, ...encryption })
+        }
+        if (type === 'ecdsa') {
+            const curve = bits === 384 || bits === 521 ? bits : 256
+            return sshUtils.generateKeyPairSync('ecdsa', { bits: curve, comment, ...encryption })
+        }
+        return sshUtils.generateKeyPairSync('ed25519', { comment, ...encryption })
+    }
+}
+
+const ssh2Generator: KeyGenerator = keyGenerator('ed25519')
 
 /**
  * New ed25519 key in OpenSSH format, encrypted when a passphrase is given (like ssh-keygen).

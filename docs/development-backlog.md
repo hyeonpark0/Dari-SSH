@@ -363,6 +363,7 @@
 | SEC-10 | 에이전트 포워딩은 프로필에서 명시적으로 켠 경우만, 요청하지 않은 에이전트 채널 거부 | P1 | |
 | SEC-11 | 키 파일 내용을 메모리에 오래 두지 않기 (인증 후 참조 해제) | P2 | |
 | SEC-12 | 의존성 취약점 점검 (`npm audit`, CI) | P1 | |
+| SEC-13 | 사용자 키 관리: 이 PC 의 키 쌍 목록 (종류·크기·지문·주석·암호화·저장된 암호·쓰는 호스트), 만들기·가져오기·공개 키 복사/내보내기·암호 변경·삭제 | P2 | Xshell User Key Manager |
 
 ## 8. 다국어·문서 (DOC)
 
@@ -1035,3 +1036,16 @@
 - 내보내기 (DATA-26): 합쳐진 사용자·키·방식이 그대로 나가고, `# Dari: login details from the authentication profile "…"` 주석. 없는 프로필이면 그 주석
 
 **확인:** 단위 15개 (`test/unit/authProfiles.test.ts`: 목록 검증·이름 검사·패치, 합치는 순서·사용자 없는 프로필·호스트 자기 사용자·없는 프로필·배열 복사, 비밀번호 키, 사용하는 호스트·떼어내기 (복사 포함), 호스트 폼, 내보내기), 통합 4개 (`test/integration/connection.test.ts`: 프로필 비밀번호로 묻지 않고 로그인, 실패한 프로필 비밀번호만 삭제, 입력한 비밀번호를 프로필에 저장, 없는 프로필은 아무것도 보내기 전에 거절), E2E 1단계 (명령으로 프로필 + 비밀번호 추가 → 사용자·비밀번호 없는 호스트가 그 값으로 로그인 (가짜 서버가 `pw`/password 확인), 설정에 비밀번호 없음 → 없는 id 는 id 가 든 오류, 서버에 인증 시도 없음 → 복사하고 삭제 후 호스트에 사용자·방식이 남고 비밀번호도 옮겨져 다시 로그인). 편집기 화면 조작은 수동 체크리스트로
+## 부록: 사용자 키 관리 — 2026-11-17
+
+**사용자 의견 반영:** Xshell 기능 목록에서 적용할 만한 것 → "User Key Manager" (SEC-13). 모두 이 PC 에서만, 서버에는 아무것도 설치하지 않음
+
+**설계:**
+- `src/ssh/keyManager.ts` (vscode 없음): 키 폴더 (`~/.ssh`, 테스트는 `DARI_TEST_SSH_DIR`) 훑기 — `.pub` 가 짝인 파일과 처음 200바이트가 개인 키 형식 (OpenSSH·PEM·PKCS#8·PuTTY) 인 파일, `known_hosts`·`config`·`authorized_keys` 와 64 KB 넘는 파일은 제외. 호스트가 가리키는 키 (`~`·`%h`·`%r` 을 연결과 같이 풀어서) 를 더해 목록
+- 암호 없이 읽기: OpenSSH 형식은 머리 부분의 공개 키·cipher 를 직접 읽고 (암호화돼도 지문을 앎), PuTTY 는 `Encryption`·`Comment`·`Public-Lines`, 암호 없는 PEM 은 ssh2 로, 암호화된 PEM 은 `.pub` 로. 종류·크기·지문은 authorized_keys 관리자의 `parseKeyLine` 그대로 (`ssh-keygen -l` 과 같은 글자). `.pub` 가 다른 키면 표시. 저장된 암호는 DATA-19 의 `passphraseKey` (파일 내용 해시)
+- 누가 쓰는지는 한 함수 `keyUsers(path, users)` 에서: `KeyUser` (지금은 호스트, 다른 종류는 같은 모양으로 추가) 의 키 경로와 같은 파일, 또는 키를 지정하지 않고 auto / publicKey 인 호스트에게는 `~/.ssh/id_ed25519`·`id_ecdsa`·`id_rsa` (연결이 시도하는 기본 키) 를 "기본 키" 로. Windows·macOS 는 대소문자 무시
+- 만들기: keySetup 의 `generateKey` (ssh2 로 만들고 다시 읽어 확인) 에 종류별 생성기 `keyGenerator` (ed25519, RSA 4096, ECDSA 256/384/521) 추가. 파일은 0600 (`.pub` 0644), 폴더 0700, `wx` 로 덮어쓰지 않음. 가져오기도 확인 후 0600 복사, `.pub` 가 없으면 키에서 씀
+- 암호 변경: ssh2 에 기존 키를 다시 암호화하는 API 가 없어서, ssh2 로 복호화 → `getPrivatePEM` → Node crypto JWK → OpenSSH 개인 키 필드 (ed25519: 공개·seed+공개, RSA: n e d iqmp p q, ECDSA: 곡선·점·d) 로 다시 조립하고 bcrypt_pbkdf (16 rounds, ssh2 가 이미 쓰는 `bcrypt-pbkdf` 를 직접 의존성으로) + aes256-ctr 로 암호화 (`ssh-keygen -p` 와 같은 형식). 결과를 다시 읽어 같은 공개 키인지 확인, 같은 폴더의 임시 파일 → rename. 로컬 `ssh-keygen` 은 쓰지 않음 (없어도 됨). PEM 키는 OpenSSH 형식으로 바뀜 (확인 창), PuTTY 키·보안 키(sk) 는 이 동작을 숨김. 저장된 암호가 있었으면 새 내용의 키로 옮김
+- UI (`src/ui/keyManager.ts`): QuickPick (항목 버튼: 공개 키 복사·삭제, 선택하면 동작 메뉴). 삭제는 `workspace.fs.delete(useTrash)` 로 휴지통, 쓰는 호스트를 확인 창에 표시, 저장된 암호도 지움. 서버에 설치는 기존 "키로 로그인하도록 설정" (`{ keyPath }` 인수 추가) 과 "Authorized Keys" (`add`) 로 넘김. 명령 인수 `{ action, … }` 는 화면 없이 결과를 돌려줌
+
+**확인:** 단위 17개 (`test/unit/keyManager.test.ts`: 형식 판별, ed25519·RSA·ECDSA 의 암호 있음/없음 — 암호 없이 종류·크기·지문, 암호화된 PEM 은 `.pub` 로, 다른 키의 `.pub`, 암호화된 PuTTY 의 공개 부분, 깨진 파일·공개 키·잘린 키, 폴더 훑기와 제외 파일, 폴더 밖·없는 키, 0600·덮어쓰지 않음·이름 고르기, 가져오기, 쓰는 호스트 (`~`·`%r_%h`·기본 키·인증 방식·대소문자), 암호 걸기·바꾸기·없애기와 틀린 암호, 다시 쓴 키로 서명 확인, PEM → OpenSSH, 로컬 `ssh-keygen -y` 가 다시 쓴 키를 읽는지 (있을 때만)), E2E 1단계 (테스트 키 폴더에 명령 인수로 ed25519 만들기 → 목록에 같은 지문 → 같은 이름은 거부 → 공개 키 복사 (클립보드)·내보내기 → 호스트에서 쓰기 → 쓰는 호스트에 표시 → 암호 없애기 → 휴지통으로 삭제 → 목록에서 사라짐 → 화면 열고 닫기). E2E 는 `runTest.ts` 가 임시 user-data 폴더의 `ssh` 를 `DARI_TEST_SSH_DIR` 로 넘겨 실제 `~/.ssh` 를 건드리지 않음

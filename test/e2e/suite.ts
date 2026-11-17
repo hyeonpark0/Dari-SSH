@@ -1938,6 +1938,74 @@ other.example ssh-ed25519 ${current.toString('base64')}
             }
         })
 
+        await step('user key manager: generate a key into the test key folder, list it with its fingerprint, copy the public key, use it, delete it', async () => {
+            const sshDir = process.env.DARI_TEST_SSH_DIR
+            assert.ok(sshDir, 'the E2E run uses its own key folder')
+            const commands = await vscode.commands.getCommands(true)
+            assert.ok(commands.includes('dari.manageKeys'))
+            type Key = {
+                path: string, name: string, inSshDir: boolean, exists: boolean, type?: string, bits?: number, fingerprint?: string, comment: string
+                encrypted: boolean, passphraseSaved: boolean, publicKey?: string, users: { id: string, implicit: boolean }[]
+            }
+            const fingerprint = (pub: string) => 'SHA256:' + crypto.createHash('sha256').update(Buffer.from(pub.trim().split(' ')[1], 'base64')).digest('base64').replace(/=+$/, '')
+            const list = () => vscode.commands.executeCommand<Key[]>('dari.manageKeys', { action: 'list' })
+
+            // the key the E2E hosts log in with lives outside the key folder: listed as used by them
+            const before = await list()
+            const hostKey = before.find(k => k.path.toLowerCase() === keyFile.toLowerCase())
+            assert.ok(hostKey, 'a key file a host points to is listed')
+            assert.deepEqual([hostKey.inSshDir, hostKey.encrypted, hostKey.fingerprint], [false, false, fingerprint(srv.clientKey.public)])
+            assert.ok([HOST_ID, JUMP_TARGET_ID].every(id => hostKey.users.some(u => u.id === id && !u.implicit)))
+
+            const made = await vscode.commands.executeCommand<Key>('dari.manageKeys', { action: 'generate', type: 'ed25519', name: 'id_e2e_new', comment: 'e2e@test', passphrase: 'pw' })
+            const file = path.join(sshDir, 'id_e2e_new')
+            assert.equal(made.path, file)
+            const pub = fs.readFileSync(file + '.pub', 'utf8')
+            assert.match(pub, /^ssh-ed25519 \S+ e2e@test\n$/)
+            assert.deepEqual([made.type, made.bits, made.comment, made.encrypted, made.passphraseSaved, made.fingerprint], ['ssh-ed25519', 256, 'e2e@test', true, false, fingerprint(pub)])
+            const listed = (await list()).find(k => k.path === file)
+            assert.ok(listed, 'the new key is listed')
+            assert.deepEqual([listed.inSshDir, listed.fingerprint, listed.users], [true, fingerprint(pub), []])
+            // the same name again fails (the error is shown, the command returns nothing)
+            assert.equal(await vscode.commands.executeCommand('dari.manageKeys', { action: 'generate', name: 'id_e2e_new' }), undefined)
+            assert.equal(fs.readFileSync(file + '.pub', 'utf8'), pub, 'an existing key is never overwritten')
+
+            await vscode.env.clipboard.writeText('')
+            const line = await vscode.commands.executeCommand<string>('dari.manageKeys', { action: 'copyPublicKey', path: file })
+            assert.equal(line, pub.trim())
+            assert.equal(await vscode.env.clipboard.readText(), pub.trim())
+            const exported = path.join(tmp, 'exported.pub')
+            await vscode.commands.executeCommand('dari.manageKeys', { action: 'exportPublicKey', path: file, to: exported })
+            assert.equal(fs.readFileSync(exported, 'utf8'), pub)
+
+            const hosts = config.get<object[]>('hosts') ?? []
+            try {
+                const keys = await vscode.commands.executeCommand<string[]>('dari.manageKeys', { action: 'useInHost', path: file, profileId: HOST_ID })
+                // added after the host's own key, in ~ form when it is under the home folder
+                assert.equal(keys.length, 2)
+                assert.equal(keys[0], keyFile)
+                assert.equal(path.resolve(keys[1].replace(/^~(?=[\\/])/, os.homedir())).toLowerCase(), file.toLowerCase())
+                await waitFor('the host uses the key', () => (vscode.workspace.getConfiguration('dari').get<{ id: string, privateKeys?: string[] }[]>('hosts') ?? [])
+                    .find(h => h.id === HOST_ID)?.privateKeys?.length === 2)
+                assert.deepEqual((await list()).find(k => k.path === file)?.users.map(u => u.id), [HOST_ID])
+
+                const open = await vscode.commands.executeCommand<Key>('dari.manageKeys', { action: 'changePassphrase', path: file, oldPassphrase: 'pw', newPassphrase: '' })
+                assert.deepEqual([open.encrypted, open.fingerprint], [false, fingerprint(pub)])
+            } finally {
+                await config.update('hosts', hosts, vscode.ConfigurationTarget.Global)
+            }
+
+            const removed = await vscode.commands.executeCommand<{ deleted: string[] }>('dari.manageKeys', { action: 'delete', path: file })
+            assert.deepEqual(removed.deleted, [file, file + '.pub'])
+            assert.ok(!fs.existsSync(file) && !fs.existsSync(file + '.pub'))
+            assert.equal((await list()).some(k => k.path === file), false)
+
+            const shown = vscode.commands.executeCommand('dari.manageKeys')
+            await new Promise(r => setTimeout(r, 500))
+            await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+            await shown
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()
