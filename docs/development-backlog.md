@@ -933,3 +933,19 @@
 - UI (`src/ui/zmodem.ts`): 진행 알림 (파일 (i/n) — 받은 크기 / 전체, 속도, 전체 크기를 알면 막대, **취소**), 시작할 때 터미널에 안내 한 줄, 끝나면 요약 한 줄 ("ZModem: a, b 받음 (…, …초) — 저장 위치: 폴더", 건너뜀·실패·중단 이유). 명령은 `{ terminal, files }` / `{ terminal, paths, folder, onExists }` 를 받아 대화 상자 없이 실행하고 결과 (파일별 이름·크기·상태·저장 경로) 를 돌려줌. 명령이 입력한 `sz`/`rz` 가 15초 안에 시작하지 않으면 "lrzsz 가 있나요?" 오류.
 
 **확인:** 단위 28개 (`test/unit/zmodem.test.ts`: lrzsz 0.12.21rc (Debian 12) 에서 녹화한 `sz` 스트림 `test/fixtures/zmodem/sz-lines-ctl.bin` 을 읽어 두 파일 내용이 같고 우리 응답이 녹화와 바이트까지 같음, `rz` 의 응답 녹화로 파일 세 개 보내기, 헤더 바이트가 lrzsz 와 같음 (ZRINIT `…23be50` 등), CRC, 0~255 모든 바이트가 CRC-16·CRC-32·ESCCTL 에서 그대로, 덩어리를 어디서 잘라도 시작 감지·나머지 바이트 한 번씩, 깨진 헤더·다른 프레임·무작위 바이트는 통과, 서버 CAN·사용자 취소 (오는 중인 데이터 숨김)·시간 초과·ZCOMMAND 거부·ZRQINIT 와 함께 온 중단, 보내는 쪽↔받는 쪽 (CRC-16, 4 KB 버퍼의 ZCRCW/ZACK, 한 바이트를 깨면 ZRPOS 로 다시), 이름 정리·"둘 다 유지" 이름·ZFILE 정보), E2E 1단계 (가짜 셸이 녹화한 lrzsz 스트림을 재생: 받기 + 이미 있는 파일은 `ctl (1).bin`, 원래 파일 그대로; 가짜 `rz` 로 보내기 + 서버에 있는 파일은 건너뜀; 느린 `sz` 중 입력이 서버로 가지 않음 → Ctrl+C → 취소·저장 파일 없음·서버가 중단을 받음·셸 다시 입력됨; 세션 로그에 전송 바이트 없음), Docker 시나리오 35 (`npm run test:zmodem`, test/docker/README.md).
+
+## 부록: 0.35.1 — 열린 원격 폴더의 변경 반영 — 2026-11-17
+
+**사용자 의견 반영:** "Open Remote Folder 하고 나서 열린 폴더가 최신화가 잘 안 된다, 새로고침하면 최신화되게" → 원인 두 가지를 고침 (SFTP-17·18)
+
+**원인:**
+- VS Code 는 열린 원격 폴더를 재귀 감시 (`watch(root, { recursive: true, excludes })`) 로 요청하는데, polling 은 그 폴더의 **바로 아래** 항목만 비교했음 → 펼친 하위 폴더 안의 생성·변경·삭제가 탐색기에 나오지 않음
+- 폴더 목록 캐시 (`dari.sftp.cacheSeconds`, 3초) 가 `readDirectory` 에도 쓰여서, **탐색기 새로 고침** 이 그 사이에는 예전 목록을 받을 수 있었음
+
+**설계:**
+- 감시 대상 판단은 `src/sftp/watchTracking.ts` (vscode 없음, 단위 테스트): 목록 비교 (`diffListing`, 종류·크기·수정 시각), VS Code glob → 정규식 (`**`·`*`·`?`·`{a,b}`·`[...]`, 앞의 `**/` 는 빈 것도, 끝의 `/**` 는 폴더 자신도), 감시 제외 (`WatchExcludes` — VS Code 가 넘기는 제외는 열린 폴더 기준 상대 경로 `.git/objects/**`·`*/.git/objects/**` 라서 루트 기준 상대 경로로도 비교), 최근에 목록을 읽은 폴더 (`TrackedFolders`, 최근 것부터 최대 40개, 기준 목록 포함)
+- 재귀 감시는 루트 + VS Code 가 `readDirectory` 로 읽은 그 아래 폴더 (탐색기가 펼칠 때 읽음) 를 polling. `readDirectory` 결과가 곧 탐색기가 보여 주는 내용이라 그대로 기준 목록으로 씀 (사이에 생긴 변경을 놓치지 않음). 한 감시당 동시에 4개씩, 없어진 폴더는 그 아래까지 확인 중지 (삭제 이벤트는 부모 목록 비교에서). VS Code 가 제외를 넘기지 않으면 `files.watcherExclude` 설정을 직접 읽음 (확장이 만든 감시). 같은 이벤트는 한 번만
+- `readDirectory` 는 항상 서버에서 읽음. 목록에 함께 온 자식들의 stat 은 그대로 캐시에 넣어서, 펼친 직후 VS Code 가 자식마다 묻는 stat 은 여전히 메모리에서 (속도 그대로)
+- 서버에는 아무것도 설치하지 않음, 연결되어 있을 때만 확인 (그대로)
+
+**확인:** 단위 7개 (`test/unit/watchTracking.test.ts`: 목록 비교, 경로 포함 관계, glob (VS Code 기본 제외 포함), 상대 제외, 최근 폴더 개수 제한·기준 목록·없어진 폴더). E2E 2단계 — 서버에서 바꾼 폴더 목록이 바로 다시 읽힘 (예전엔 캐시가 예전 목록을 돌려줌), `createFileSystemWatcher(RelativePattern(root, '**'))` 로 재귀 감시 → 읽은 폴더만 추적하고 `.git/objects` 는 빠짐, 두 단계 아래 새 파일·바뀐 파일 이벤트, 지운 하위 폴더 이벤트와 추적 중지. 실제 VS Code 가 재귀 감시에 넘기는 옵션 (`recursive: true`, 상대 제외 목록) 은 E2E 에서 찍어 확인. 확인 못 함: 실제 서버로 연 작업 영역 폴더의 탐색기 화면 (창을 다시 로드해야 해서 E2E 밖) — 수동 체크리스트

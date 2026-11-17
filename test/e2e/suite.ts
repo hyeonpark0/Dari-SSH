@@ -19,6 +19,7 @@ import { sshConfigHostId } from '../../src/config/sshConfigImport'
 interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
     hostTreeItem(hostId: string): vscode.TreeItem | undefined
+    trackedFolders(root: vscode.Uri): string[]
 }
 
 const HOST_ID = 'e2e-host'
@@ -154,15 +155,51 @@ export async function run (): Promise<void> {
             await assert.rejects(Promise.resolve(vscode.workspace.fs.stat(uri('/home/missing'))), (e: unknown) => e instanceof vscode.FileSystemError && e.code === 'FileNotFound')
         })
 
-        await step('directory listings are cached briefly and refreshed after our own writes (SFTP-17)', async () => {
+        await step('a folder listing always shows the server (explorer Refresh), its child stats come from it (SFTP-17)', async () => {
             fs.mkdirSync(local('/home/cached'))
             fs.writeFileSync(local('/home/cached/one.txt'), '1')
             const names = async () => (await vscode.workspace.fs.readDirectory(uri('/home/cached'))).map(([n]) => n).sort()
             assert.deepEqual(await names(), ['one.txt'])
             fs.writeFileSync(local('/home/cached/behind-our-back.txt'), 'x')
-            assert.deepEqual(await names(), ['one.txt'], 'served from the cache')
+            assert.deepEqual(await names(), ['behind-our-back.txt', 'one.txt'], 'changed on the server: listed again at once')
             await vscode.workspace.fs.writeFile(uri('/home/cached/two.txt'), Buffer.from('2'))
-            assert.deepEqual(await names(), ['behind-our-back.txt', 'one.txt', 'two.txt'], 'our write invalidated the listing')
+            assert.deepEqual(await names(), ['behind-our-back.txt', 'one.txt', 'two.txt'], 'our own write')
+            assert.equal((await vscode.workspace.fs.stat(uri('/home/cached/one.txt'))).size, 1)
+        })
+
+        await step('an opened remote folder notices changes in the subfolders VS Code listed, not only at the top (SFTP-18)', async () => {
+            const root = uri('/home/tree')
+            fs.mkdirSync(local('/home/tree/src/deep'), { recursive: true })
+            fs.mkdirSync(local('/home/tree/.git/objects/ab'), { recursive: true })
+            fs.writeFileSync(local('/home/tree/src/a.ts'), 'a')
+            const seen: string[] = []
+            const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '**'))
+            const note = (kind: string) => (u: vscode.Uri) => seen.push(`${kind}:${u.path}`)
+            watcher.onDidCreate(note('created'))
+            watcher.onDidChange(note('changed'))
+            watcher.onDidDelete(note('deleted'))
+            try {
+                // what the explorer does when folders are expanded
+                for (const d of ['/home/tree', '/home/tree/src', '/home/tree/src/deep', '/home/tree/.git', '/home/tree/.git/objects', '/home/tree/.git/objects/ab']) {
+                    await vscode.workspace.fs.readDirectory(uri(d))
+                }
+                await waitFor('the recursive watch', () => api!.trackedFolders(root).length > 0, 5000)
+                const tracked = api!.trackedFolders(root)
+                assert.deepEqual([...tracked].sort(), ['/home/tree/.git', '/home/tree/src', '/home/tree/src/deep'], 'files.watcherExclude (.git/objects/**) keeps .git/objects out')
+                await new Promise(r => setTimeout(r, 1500)) // a poll with the listings as baseline
+                fs.writeFileSync(local('/home/tree/src/deep/new.txt'), 'n')
+                fs.writeFileSync(local('/home/tree/src/a.ts'), 'a changed')
+                await waitFor('changes two levels down', () =>
+                    seen.includes('created:/home/tree/src/deep/new.txt') && seen.includes('changed:/home/tree/src/a.ts'), 15000)
+                // the explorer reads a folder again after an event: the listing is new
+                const deep = (await vscode.workspace.fs.readDirectory(uri('/home/tree/src/deep'))).map(([n]) => n)
+                assert.deepEqual(deep, ['new.txt'])
+                fs.rmSync(local('/home/tree/src/deep'), { recursive: true })
+                await waitFor('a deleted subfolder', () => seen.includes('deleted:/home/tree/src/deep'), 15000)
+                await waitFor('stops polling it', () => !api!.trackedFolders(root).includes('/home/tree/src/deep'), 15000)
+            } finally {
+                watcher.dispose()
+            }
         })
 
         await step('files the user cannot write are reported read-only (SFTP-14)', async () => {

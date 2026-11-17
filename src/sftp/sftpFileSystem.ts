@@ -13,8 +13,9 @@ import { HostProfile } from '../config/profile'
 import { ConnectionManager } from '../ssh/connectionManager'
 import { SshConnection } from '../ssh/connection'
 import * as ops from './sftpOps'
-import { openRemoteFs, RemoteFs } from './remoteFs'
+import { openRemoteFs, RemoteEntry, RemoteFs } from './remoteFs'
 import { StatCache } from './statCache'
+import { diffListing, isBelow, Listing, listingOf, TrackedFolders, WatchExcludes } from './watchTracking'
 import { ID_COMMAND, isWritable, parseIdOutput, RemoteIdentity } from './writable'
 
 export const SFTP_SCHEME = 'sftp'
@@ -36,6 +37,25 @@ function toFileType (s: ops.RemoteStat): vscode.FileType {
     return base(s.kind)
 }
 
+/** The globs of `files.watcherExclude` that are turned on */
+function configuredWatcherExcludes (uri: vscode.Uri): string[] {
+    const map = vscode.workspace.getConfiguration('files', uri).get<Record<string, boolean>>('watcherExclude') ?? {}
+    return Object.entries(map).filter(([, on]) => on === true).map(([glob]) => glob)
+}
+
+/** One event per type and URI (a folder can be both a recursive watch's root and below another) */
+function dedupeEvents (events: vscode.FileChangeEvent[]): vscode.FileChangeEvent[] {
+    const seen = new Set<string>()
+    return events.filter(e => {
+        const key = `${e.type} ${e.uri.toString()}`
+        if (seen.has(key)) {
+            return false
+        }
+        seen.add(key)
+        return true
+    })
+}
+
 interface Watcher {
     uri: vscode.Uri
     count: number
@@ -43,7 +63,10 @@ interface Watcher {
     /** size:mtime of a watched file */
     file?: string
     /** child name → kind:size:mtime of a watched directory */
-    children?: Map<string, string>
+    children?: Listing
+    /** Recursive watch (an opened remote folder): also the folders below it that VS Code listed */
+    below?: TrackedFolders
+    excludes?: WatchExcludes
 }
 
 export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode.Disposable {
@@ -191,20 +214,35 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     /**
      * SFTP-18: there is no change notification over SFTP (and nothing runs on the server), so poll.
      * Only polls while the host is connected — a watcher never triggers a reconnect or a password prompt.
-     * Files: size/mtime. Directories (also the root of a recursive watch): direct children only.
+     * Files: size/mtime. Directories: their children. A recursive watch (VS Code watches an opened
+     * remote folder this way) also polls the folders below it that VS Code listed — the explorer
+     * lists a folder when it is expanded — the most recent {@link MAX_TRACKED_FOLDERS}, outside the
+     * watcher excludes (`files.watcherExclude`).
      */
-    watch (uri: vscode.Uri): vscode.Disposable {
-        const key = uri.toString()
+    watch (uri: vscode.Uri, options?: { readonly recursive?: boolean, readonly excludes?: readonly string[] }): vscode.Disposable {
+        const recursive = !!options?.recursive
+        const key = `${recursive ? 'r' : 'n'} ${uri.toString()}`
         const existing = this.watchers.get(key)
         if (existing) {
             existing.count++
             return new vscode.Disposable(() => this.unwatch(key))
         }
         const w: Watcher = { uri, count: 1, busy: false }
+        if (recursive) {
+            w.below = new TrackedFolders(SftpFileSystemProvider.MAX_TRACKED_FOLDERS)
+            // VS Code passes files.watcherExclude for an opened folder, not always for other watchers
+            const given = options?.excludes ?? []
+            w.excludes = new WatchExcludes(given.length ? given : configuredWatcherExcludes(uri))
+        }
         this.watchers.set(key, w)
         this.ensurePollTimer()
         return new vscode.Disposable(() => this.unwatch(key))
     }
+
+    /** Folders below one recursive watch that are polled besides its root */
+    static readonly MAX_TRACKED_FOLDERS = 40
+    /** Folder listings per recursive watch in flight during one poll */
+    private static readonly POLL_CONCURRENCY = 4
 
     private readonly watchers = new Map<string, Watcher>()
     private pollTimer?: ReturnType<typeof setInterval>
@@ -241,6 +279,56 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         this.pollTimer = setInterval(() => void this.pollAll(), this.pollSeconds * 1000)
     }
 
+    /** For tests and diagnostics: the folders a recursive watch of `root` polls besides the root */
+    trackedFolders (root: vscode.Uri): string[] {
+        return this.watchers.get(`r ${root.toString()}`)?.below?.list() ?? []
+    }
+
+    /**
+     * VS Code listed a folder (readDirectory): that listing is what the explorer shows now, so it is
+     * the baseline of every watch that polls this folder, and a recursive watch above it starts
+     * polling it.
+     */
+    private noteListing (uri: vscode.Uri, listing: Listing): void {
+        const p = remotePathOf(uri)
+        for (const w of this.watchers.values()) {
+            if (w.uri.authority !== uri.authority) {
+                continue
+            }
+            const root = remotePathOf(w.uri)
+            if (root === p) {
+                w.children = listing
+            } else if (w.below && isBelow(root, p) && !w.excludes?.excludes(root, p)) {
+                w.below.touch(p, listing)
+            }
+        }
+    }
+
+    /** Lists `dir` and compares with `before`; 'gone' when it no longer exists */
+    private async pollFolder (rfs: RemoteFs, dirUri: vscode.Uri, before: Listing | undefined, events: vscode.FileChangeEvent[]): Promise<Listing | 'gone'> {
+        let list: RemoteEntry[]
+        try {
+            list = await rfs.list(remotePathOf(dirUri))
+        } catch (e) {
+            const code = ops.sftpErrorCode(e)
+            if (code === ops.SFTP_STATUS.NO_SUCH_FILE) {
+                return 'gone'
+            }
+            throw e
+        }
+        const now = listingOf(list)
+        if (before) {
+            const diff = diffListing(before, now)
+            const at = (name: string): vscode.Uri => vscode.Uri.joinPath(dirUri, name)
+            events.push(
+                ...diff.created.map(n => ({ type: vscode.FileChangeType.Created, uri: at(n) })),
+                ...diff.changed.map(n => ({ type: vscode.FileChangeType.Changed, uri: at(n) })),
+                ...diff.deleted.map(n => ({ type: vscode.FileChangeType.Deleted, uri: at(n) })),
+            )
+        }
+        return now
+    }
+
     private async pollAll (): Promise<void> {
         const events: vscode.FileChangeEvent[] = []
         await Promise.all([...this.watchers.values()].map(async w => {
@@ -262,6 +350,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
                         }
                         w.file = undefined
                         w.children = undefined
+                        w.below?.remove(p)
                         return
                     }
                     throw e
@@ -275,25 +364,28 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
                     w.file = sig
                     return
                 }
-                const list = await rfs.list(p)
-                const now = new Map(list.map(e => [e.name, `${e.stat.kind}:${e.stat.size}:${e.stat.mtimeMs}`]))
-                if (w.children) {
-                    for (const [name, sig] of now) {
-                        const before = w.children.get(name)
-                        const child = vscode.Uri.joinPath(w.uri, name)
-                        if (before === undefined) {
-                            events.push({ type: vscode.FileChangeType.Created, uri: child })
-                        } else if (before !== sig) {
-                            events.push({ type: vscode.FileChangeType.Changed, uri: child })
+                const now = await this.pollFolder(rfs, w.uri, w.children, events)
+                w.children = now === 'gone' ? undefined : now
+                const below = w.below
+                if (below?.size) {
+                    const limit = new Semaphore(SftpFileSystemProvider.POLL_CONCURRENCY)
+                    await Promise.all(below.list().map(dir => limit.run(async () => {
+                        if (!below.has(dir)) {
+                            return // removed with a parent that is gone
                         }
-                    }
-                    for (const name of w.children.keys()) {
-                        if (!now.has(name)) {
-                            events.push({ type: vscode.FileChangeType.Deleted, uri: vscode.Uri.joinPath(w.uri, name) })
+                        try {
+                            const listed = await this.pollFolder(rfs, w.uri.with({ path: dir }), below.baseline(dir), events)
+                            if (listed === 'gone') {
+                                // the parent's listing reports the deletion (when it is polled)
+                                below.remove(dir)
+                            } else {
+                                below.setBaseline(dir, listed)
+                            }
+                        } catch (e) {
+                            this.logger.debug(`watch poll failed for ${dir} on ${w.uri.authority}: ${errorMessage(e)}`)
                         }
-                    }
+                    })))
                 }
-                w.children = now
             } catch (e) {
                 this.logger.debug(`watch poll failed for ${w.uri.toString()}: ${errorMessage(e)}`)
             } finally {
@@ -304,20 +396,26 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
             for (const e of events) {
                 this.caches.get(e.uri.authority)?.invalidate(remotePathOf(e.uri))
             }
-            this.changeEmitter.fire(events)
+            this.changeEmitter.fire(dedupeEvents(events))
         }
     }
 
     /** After our own change, refresh watcher baselines so the next poll doesn't report it again. */
     private forgetBaselines (uri: vscode.Uri): void {
         this.caches.get(uri.authority)?.invalidate(remotePathOf(uri))
-        const parent = uri.with({ path: posixPath.dirname(uri.path) }).toString()
-        for (const key of [uri.toString(), parent]) {
-            const w = this.watchers.get(key)
-            if (w) {
+        const p = remotePathOf(uri)
+        const parent = posixPath.dirname(p)
+        for (const w of this.watchers.values()) {
+            if (w.uri.authority !== uri.authority) {
+                continue
+            }
+            const root = remotePathOf(w.uri)
+            if (root === p || root === parent) {
                 w.file = undefined
                 w.children = undefined
             }
+            w.below?.forget(p)
+            w.below?.forget(parent)
         }
     }
 
@@ -392,16 +490,17 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         return this.toFileStat(uri, s)
     }
 
+    /**
+     * Always asks the server: the explorer's Refresh and an expanded folder must show what is there
+     * now. The listing still fills the stat cache, so the stat of every child that VS Code asks for
+     * right after it is answered from memory (SFTP-17).
+     */
     async readDirectory (uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
         const p = remotePathOf(uri)
-        const cache = this.cacheFor(uri.authority)
-        let entries = cache.getDir(p)
-        if (!entries) {
-            const list = await this.run(uri, rfs => rfs.list(p))
-            entries = list.map(e => [e.name, e.stat])
-            cache.setDir(p, entries)
-        }
-        return entries.map(([name, st]) => [name, toFileType(st)])
+        const list = await this.run(uri, rfs => rfs.list(p))
+        this.cacheFor(uri.authority).setDir(p, list.map(e => [e.name, e.stat]))
+        this.noteListing(uri, listingOf(list))
+        return list.map(e => [e.name, toFileType(e.stat)])
     }
 
     /** Files above this size ask before being loaded into memory (SFTP-20). 0 = never ask. */
