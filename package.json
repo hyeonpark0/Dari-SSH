@@ -436,6 +436,24 @@
         "icon": "$(play)"
       },
       {
+        "command": "dari.terminalSendFile",
+        "title": "%command.terminalSendFile.title%",
+        "category": "SSH",
+        "icon": "$(file-text)"
+      },
+      {
+        "command": "dari.terminalPasteSlowly",
+        "title": "%command.terminalPasteSlowly.title%",
+        "category": "SSH",
+        "icon": "$(clippy)"
+      },
+      {
+        "command": "dari.terminalSendStop",
+        "title": "%command.terminalSendStop.title%",
+        "category": "SSH",
+        "icon": "$(debug-stop)"
+      },
+      {
         "command": "dari.addSnippet",
         "title": "%command.addSnippet.title%",
         "category": "SSH",
@@ -1238,6 +1256,21 @@
           "group": "dari@3"
         },
         {
+          "command": "dari.terminalSendFile",
+          "when": "dari.isSshTerminal",
+          "group": "dari-send@1"
+        },
+        {
+          "command": "dari.terminalPasteSlowly",
+          "when": "dari.isSshTerminal",
+          "group": "dari-send@2"
+        },
+        {
+          "command": "dari.terminalSendStop",
+          "when": "dari.isSshTerminal && dari.pacedSending",
+          "group": "dari-send@3"
+        },
+        {
           "command": "dari.zmodemSend",
           "when": "dari.isSshTerminal && config.dari.terminal.zmodem",
           "group": "dari-zmodem@1"
@@ -1344,6 +1377,18 @@
         {
           "command": "dari.terminalBroadcastStop",
           "when": "dari.broadcasting"
+        },
+        {
+          "command": "dari.terminalSendFile",
+          "when": "dari.isSshTerminal"
+        },
+        {
+          "command": "dari.terminalPasteSlowly",
+          "when": "dari.isSshTerminal"
+        },
+        {
+          "command": "dari.terminalSendStop",
+          "when": "dari.pacedSending"
         },
         {
           "command": "dari.terminalNotifyActivity",
@@ -2163,6 +2208,43 @@
           "default": true,
           "scope": "application",
           "markdownDescription": "%config.terminal.zmodem.description%"
+        },
+        "dari.terminal.send.lineDelayMs": {
+          "type": "number",
+          "default": 50,
+          "minimum": 0,
+          "maximum": 60000,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.send.lineDelayMs.description%"
+        },
+        "dari.terminal.send.charDelayMs": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 10000,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.send.charDelayMs.description%"
+        },
+        "dari.terminal.send.waitForPrompt": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "markdownDescription": "%config.terminal.send.waitForPrompt.description%"
+        },
+        "dari.terminal.send.promptTimeoutMs": {
+          "type": "number",
+          "default": 5000,
+          "minimum": 100,
+          "maximum": 600000,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.send.promptTimeoutMs.description%"
+        },
+        "dari.terminal.send.warnSizeKb": {
+          "type": "number",
+          "default": 256,
+          "minimum": 1,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.send.warnSizeKb.description%"
         },
         "dari.terminal.highlight.enabled": {
           "type": "boolean",
