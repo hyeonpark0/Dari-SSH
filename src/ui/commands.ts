@@ -26,6 +26,7 @@ import { registerExportCommands } from './exportSshConfig'
 import { registerMoveCommands } from './hostMove'
 import { registerKeySetupCommands } from './keySetup'
 import { registerSnippetCommands } from './snippetCommands'
+import { registerPacedSendCommands } from './pacedSend'
 import { registerMultiRunCommands } from './multiRun'
 import { registerLogCommands } from './terminalLogging'
 import { registerHighlightCommands } from './terminalHighlight'
@@ -321,6 +322,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerMoveCommands(ctx, reg),
         ...registerKeySetupCommands(ctx, reg),
         ...registerSnippetCommands(ctx, reg),
+        ...registerPacedSendCommands(ctx, reg),
         ...registerMultiRunCommands(ctx, reg),
         ...registerLogCommands(ctx, reg),
         ...registerHighlightCommands(ctx, reg),

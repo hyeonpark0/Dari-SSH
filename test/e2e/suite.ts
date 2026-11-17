@@ -377,6 +377,84 @@ export async function run (): Promise<void> {
             await vscode.workspace.getConfiguration('dari').update('snippets', undefined, vscode.ConfigurationTarget.Global)
         })
 
+        await step('paced send: a text file goes line by line with \\r, prompt wait and its timeout, Stop and closing the terminal end it (TERM-29)', async () => {
+            type Sent = { status: string, sent: number, total: number }
+            const commands = await vscode.commands.getCommands(true)
+            for (const id of ['terminalSendFile', 'terminalPasteSlowly', 'terminalSendStop']) {
+                assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
+            }
+            const config = vscode.workspace.getConfiguration('dari')
+            const set = (key: string, value: unknown) => config.update(`terminal.send.${key}`, value, vscode.ConfigurationTarget.Global)
+            await set('lineDelayMs', 100)
+            const open = async (): Promise<vscode.Terminal> => {
+                const term = api!.openTerminal(HOST_ID)!
+                let screen = ''
+                const sub = api!.terminalOutput(term, d => { screen += d })!
+                await waitFor('shell open', () => screen.includes('TERM='))
+                sub.dispose()
+                await new Promise(r => setTimeout(r, 200))
+                return term
+            }
+            // What the shell received since `from` (one event per write that reached the server)
+            const typed = (from: number): string[] => srv.events.slice(from).filter(e => e.startsWith('shell:data:')).map(e => e.slice('shell:data:'.length))
+
+            srv.events.length = 0
+            const ssh = await open()
+            const file = path.join(tmp, 'paced.txt')
+            fs.writeFileSync(file, '\uFEFFecho paced-1\nsecond line\r\n\nlast\n')
+            let mark = srv.events.length
+            const started = Date.now()
+            const sent = await vscode.commands.executeCommand<Sent>('dari.terminalSendFile', { path: file, terminal: ssh })
+            assert.deepEqual(sent, { status: 'done', sent: 4, total: 4 })
+            assert.ok(Date.now() - started >= 300, 'three pauses of 100 ms')
+            await waitFor('lines on the server', () => typed(mark).join('') === 'echo paced-1\rsecond line\r\rlast\r')
+            assert.deepEqual(typed(mark), ['echo paced-1\r', 'second line\r', '\r', 'last\r'], 'one line per write, in order')
+
+            // Wait for the prompt (the fake shell answers every line with "echo:<line>")
+            await set('lineDelayMs', 0)
+            await set('waitForPrompt', 'echo:[^\\n]*\\r$')
+            mark = srv.events.length
+            const prompted = await vscode.commands.executeCommand<Sent>('dari.terminalPasteSlowly', { text: 'one\ntwo\nthree\n', terminal: ssh })
+            assert.deepEqual(prompted, { status: 'done', sent: 3, total: 3 })
+            assert.deepEqual(typed(mark), ['one\r', 'two\r', 'three\r'])
+            // A prompt that never comes stops after the first line
+            await set('waitForPrompt', 'never-shown# $')
+            await set('promptTimeoutMs', 300)
+            mark = srv.events.length
+            const timedOut = await vscode.commands.executeCommand<Sent>('dari.terminalPasteSlowly', { text: 'a\nb\n', terminal: ssh })
+            assert.deepEqual(timedOut, { status: 'timeout', sent: 1, total: 2 })
+            await new Promise(r => setTimeout(r, 200))
+            assert.deepEqual(typed(mark), ['a\r'])
+            await set('waitForPrompt', undefined)
+            await set('promptTimeoutMs', undefined)
+
+            // Stop: cancel part way, nothing more arrives afterwards
+            await set('lineDelayMs', 100)
+            const many = Array.from({ length: 20 }, (_, i) => `line-${i + 1}`).join('\n') + '\n'
+            mark = srv.events.length
+            const stopping = vscode.commands.executeCommand<Sent>('dari.terminalPasteSlowly', { text: many, terminal: ssh })
+            await waitFor('three lines', () => typed(mark).length >= 3)
+            assert.equal(await vscode.commands.executeCommand<number>('dari.terminalSendStop'), 1)
+            const stopped = await stopping
+            assert.equal(stopped.status, 'cancelled')
+            assert.ok(stopped.sent >= 3 && stopped.sent < 20, JSON.stringify(stopped))
+            await new Promise(r => setTimeout(r, 300))
+            assert.equal(typed(mark).length, stopped.sent, 'nothing sent after Stop')
+            assert.equal(await vscode.commands.executeCommand<number>('dari.terminalSendStop'), 0, 'nothing left to stop')
+
+            // Closing the terminal stops it too
+            mark = srv.events.length
+            const closing = vscode.commands.executeCommand<Sent>('dari.terminalPasteSlowly', { text: many, terminal: ssh })
+            await waitFor('two lines', () => typed(mark).length >= 2)
+            ssh.dispose()
+            const closed = await closing
+            assert.equal(closed.status, 'closed')
+            assert.ok(closed.sent < 20, JSON.stringify(closed))
+
+            await set('lineDelayMs', undefined)
+            await vscode.commands.executeCommand('notifications.clearAll')
+        })
+
         await step('broadcast input: typing in one SSH terminal reaches both, snippets stay local unless asked, stop and close end it', async () => {
             await vscode.workspace.getConfiguration('dari').update('snippets', [{ name: 'bc', command: 'echo bcast-snippet' }], vscode.ConfigurationTarget.Global)
             srv.events.length = 0
