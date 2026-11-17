@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.36.0
+
+- **publisher 를 `hyeonpark0` 으로 변경** → 확장 id 가 `idevel.dari-ssh` 에서 **`hyeonpark0.dari-ssh`** 로 바뀜 (설정 화면 `@ext:hyeonpark0.dari-ssh`)
+  - VS Code 는 이 버전을 **다른 확장** 으로 설치함. 이전 `idevel.dari-ssh` 가 남아 있으면 사이드바가 두 개 생기고 sftp:// 를 먼저 가져갈 수 있어서, 시작할 때 알아보고 **이전 버전 제거** (제거 후 창 다시 로드) 를 안내함 (예전 `idevel.vscode-ssh-tool` 과 같은 방식, 둘 다 있으면 한 번에)
+  - 그대로 이어지는 것: `dari.*` 설정 전체 (호스트 목록·그룹·스니펫·호스트 기본값 등), `~/.ssh/config`·`~/.ssh/known_hosts`
+  - 이어지지 않는 것 (VS Code 가 확장 id 별로 저장): **저장한 비밀번호·암호 문구** (한 번 다시 입력), 최근 호스트, 터미널의 마지막 작업 폴더, "저장 안 함" 답, known_hosts 파일에 못 쓸 때 대신 저장한 호스트 키
+  - 진단 정보 복사의 "충돌 확장" 에도 이전 `idevel.dari-ssh` 가 나옴. LICENSE 저작권자도 hyeonpark0
+
 ## 0.35.1
 
 - **열린 원격 폴더가 서버 변경을 제대로 반영하지 않던 문제 수정** (Open Remote Folder)
@@ -358,7 +366,7 @@
 
 ## 0.4.0
 
-- 이름 확정: **Dari SSH** (확장 id `idevel.dari-ssh`, 설정 접두어 `dari.`)
+- 이름 확정: **Dari SSH** (확장 id `hyeonpark0.dari-ssh`, 설정 접두어 `dari.`)
 - 이전 설정 `sshTool.*` 을 처음 실행할 때 `dari.*` 로 자동으로 옮김 (알림에서 이전 설정 지우기 가능)
 - 확장 id가 바뀌어 OS 키체인에 저장한 비밀번호·키 암호, "저장 안 함"·ProxyCommand 승인 기록은 이어지지 않음 → 한 번 다시 입력
 - 이전 확장(`idevel.vscode-ssh-tool`)은 제거하세요 (둘 다 설치하면 사이드바가 두 개 보임)

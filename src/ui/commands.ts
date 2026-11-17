@@ -371,7 +371,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         reg('showLog', t('Show log'), () => ctx.showLog()),
         reg('refresh', t('Refresh'), () => ctx.store.reload()),
         reg('openSettings', t('Open settings'), async () => {
-            await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:idevel.dari-ssh')
+            await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:hyeonpark0.dari-ssh')
         }),
     ]
 }

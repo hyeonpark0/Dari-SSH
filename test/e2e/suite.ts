@@ -82,7 +82,7 @@ export async function run (): Promise<void> {
                     delete: () => undefined,
                     rename: () => undefined,
                 })
-                const api = await vscode.extensions.getExtension<DariApi>('idevel.dari-ssh')!.activate()
+                const api = await vscode.extensions.getExtension<DariApi>('hyeonpark0.dari-ssh')!.activate()
                 assert.equal(typeof api.openTerminal, 'function')
                 const commands = await vscode.commands.getCommands(true)
                 assert.ok(commands.includes('dari.connect') && commands.includes('dari.moveToGroup'))
@@ -97,7 +97,7 @@ export async function run (): Promise<void> {
         }
         let api: DariApi | undefined
         await step('extension activates and returns its API', async () => {
-            const ext = vscode.extensions.getExtension<DariApi>('idevel.dari-ssh')
+            const ext = vscode.extensions.getExtension<DariApi>('hyeonpark0.dari-ssh')
             assert.ok(ext, 'extension found')
             const started = Date.now()
             api = await ext.activate()

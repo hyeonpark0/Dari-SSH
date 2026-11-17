@@ -38,7 +38,7 @@
 
 | ID | 작업 | 우선 | 비고 |
 |---|---|---|---|
-| BASE-01 | 확장 이름, 표시 이름, publisher id, 설정 접두어 확정 → **Dari SSH** (`idevel.dari-ssh`, 접두어 `dari.`, 0.4.0) | P0 | 이후 모든 키·명령 id에 영향 → 가장 먼저 결정 |
+| BASE-01 | 확장 이름, 표시 이름, publisher id, 설정 접두어 확정 → **Dari SSH** (`hyeonpark0.dari-ssh`, 접두어 `dari.`, 0.4.0) | P0 | 이후 모든 키·명령 id에 영향 → 가장 먼저 결정 |
 | BASE-02 | 프로젝트 생성: TypeScript + `package.json` + `engines.vscode` 최소 버전 결정 | P0 | 사용 API(SecretStorage, Pseudoterminal, FileSystemProvider 등) 기준 |
 | BASE-03 | 번들러 설정 (esbuild) — `ssh2`, `socks`, `ssh-config` 포함 단일 `dist/extension.js` | P0 | ssh2의 선택 의존성 `cpu-features`(네이티브)는 제외 처리 |
 | BASE-04 | ESLint + Prettier, `tsconfig` strict 모드 | P0 | |
@@ -493,7 +493,7 @@
 **P0 이외에 함께 넣은 것:** CONN-15·24·25·26·27(에이전트·OTP·2단계 인증), DATA-08 일부·09·21, TERM-10·11·13 일부(종료 후 Enter로 다시 연결, `exit` 시 자동 닫기, 시작 경로 `cd`), SFTP-12·16, UI-25·28, TEST-04·17, BASE-11, PKG-10·11
 
 **남은 P0:**
-- BASE-01 확장 이름·접두어 확정 (현재 임시 `sshTool`, publisher `idevel`)
+- BASE-01 확장 이름·접두어 확정 (현재 임시 `sshTool`, publisher `hyeonpark0`)
 - UI-32 오류 알림의 "다시 시도" 버튼 (현재 "로그 보기"만)
 
 **테스트:** 단위 45 + 통합 25 (내장 ssh2 SSH/SFTP 서버) + E2E 6 (설치된 VS Code 1.146에서 실행, 개발·배포 빌드 모두 통과)
@@ -532,7 +532,7 @@
 
 ## 부록: 0.4.0 진행 현황 — 2026-11-14
 
-**완료:** BASE-01 (이름 **Dari SSH**, 확장 id `idevel.dari-ssh`, 설정 접두어 `dari.`, 이전 `sshTool.*` 사용자 설정 자동 이전), PKG-05 (GitHub Actions CI: lint·typecheck·단위·통합 테스트, Ubuntu + Windows), 커밋 규칙 (Conventional Commits, [CONTRIBUTING.md](../CONTRIBUTING.md))
+**완료:** BASE-01 (이름 **Dari SSH**, 확장 id `hyeonpark0.dari-ssh`, 설정 접두어 `dari.`, 이전 `sshTool.*` 사용자 설정 자동 이전), PKG-05 (GitHub Actions CI: lint·typecheck·단위·통합 테스트, Ubuntu + Windows), 커밋 규칙 (Conventional Commits, [CONTRIBUTING.md](../CONTRIBUTING.md))
 
 **남은 P0:** 없음
 
@@ -949,3 +949,14 @@
 - 서버에는 아무것도 설치하지 않음, 연결되어 있을 때만 확인 (그대로)
 
 **확인:** 단위 7개 (`test/unit/watchTracking.test.ts`: 목록 비교, 경로 포함 관계, glob (VS Code 기본 제외 포함), 상대 제외, 최근 폴더 개수 제한·기준 목록·없어진 폴더). E2E 2단계 — 서버에서 바꾼 폴더 목록이 바로 다시 읽힘 (예전엔 캐시가 예전 목록을 돌려줌), `createFileSystemWatcher(RelativePattern(root, '**'))` 로 재귀 감시 → 읽은 폴더만 추적하고 `.git/objects` 는 빠짐, 두 단계 아래 새 파일·바뀐 파일 이벤트, 지운 하위 폴더 이벤트와 추적 중지. 실제 VS Code 가 재귀 감시에 넘기는 옵션 (`recursive: true`, 상대 제외 목록) 은 E2E 에서 찍어 확인. 확인 못 함: 실제 서버로 연 작업 영역 폴더의 탐색기 화면 (창을 다시 로드해야 해서 E2E 밖) — 수동 체크리스트
+
+## 부록: 0.36.0 — publisher 변경 (hyeonpark0) — 2026-11-17
+
+**사용자 결정:** publisher `idevel` (프로젝트를 만들 때 계정 이메일 도메인에서 임시로 넣은 값, BASE-01 에서 그대로 확정) → **`hyeonpark0`**. 확장 id `hyeonpark0.dari-ssh`. 이전 기록 (변경 기록·백로그·체크리스트) 의 확장 id 도 모두 새 id 로 고침. 단, 이름을 바꾸기 전 빌드 `idevel.vscode-ssh-tool` 은 실제로 설치되어 있을 수 있는 id 라서 그대로 둠 (이전 버전 감지에 필요)
+
+**영향:**
+- VS Code 는 확장을 `publisher.name` 으로 구분 → 0.36.0 은 새 확장으로 설치되고 `idevel.dari-ssh` 는 따로 남음. 같은 sftp:// 와 사이드바를 등록하므로 `src/ui/conflicts.ts` 의 이전 버전 목록 (`OLD_EXTENSIONS`) 에 추가: 시작할 때 알아보고 제거 안내 (여러 개면 한 번에), sftp:// 등록이 실패해도 나머지 기능은 동작 (0.13.1 과 같음), 진단 정보의 충돌 확장 목록에도 나옴
+- 설정 (`dari.*`) 은 확장 id 와 무관해 그대로. `context.secrets` (비밀번호·암호 문구)·`globalState` (최근 호스트, 마지막 작업 폴더, "저장 안 함", known_hosts 대신 저장한 키) 는 확장 id 별이라 이어지지 않음. VS Code 는 다른 확장의 비밀 저장소를 읽게 해 주지 않아 옮기는 기능은 만들지 않음 → 변경 기록에 안내
+- git 기록에는 idevel 이 없음 (커밋 작성자·메시지 확인) → 기록 다시 쓰기 없음
+
+**확인:** 단위·lint·E2E (확장 id 로 확장을 찾는 E2E 포함). 확인 못 함: 이전 `idevel.dari-ssh` 가 설치된 VS Code 에서 0.36.0 설치 → 제거 안내 (수동 체크리스트)
