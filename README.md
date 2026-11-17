@@ -455,9 +455,9 @@ These follow from installing nothing on the server.
 - The **Source Control (Git) view** does not recognize remote repositories. Use `git` in the terminal.
 - **Language features** (IntelliSense, Go to Definition, etc.) are limited, because most language extensions support local files only. Editor features such as syntax highlighting, find/replace and multi-cursor work as usual.
 - **Searching a whole folder (Ctrl+Shift+F)** is slow, because each file has to be fetched over SFTP. Use **Search Text on Server…** instead.
-- To keep the Explorer responsive, folder listings are cached for 3 seconds (`dari.sftp.cacheSeconds`). Files open in an editor are always checked against the server.
+- Folder listings always come from the server, so **Refresh Explorer** shows the current state. To keep the Explorer responsive, the file details that come with a listing are reused for 3 seconds (`dari.sftp.cacheSeconds`). Files open in an editor are always checked against the server.
 - On servers without SFTP (some Dropbear-based devices), files are read and saved with shell commands (`stat`, `cat`, `mv`) instead — this needs a POSIX shell with `stat -c` (GNU or BusyBox) and is slower for large folders. A notification says when this mode is used.
-- Server-side change detection periodically (every 5 seconds by default) checks only open files and the **direct children** of open remote folders. Changes in subfolders appear when you refresh the Explorer.
+- Server-side change detection is polling (every 5 seconds by default, `dari.sftp.watchInterval`): it checks open files, the opened remote folder, and up to 40 of the folders below it that you recently expanded in the Explorer (except what `files.watcherExclude` excludes, e.g. `.git/objects`). Changes in other folders appear when you expand them or press **Refresh Explorer**.
 - Reloading the window closes SSH terminals (remote folders reconnect automatically when reopened).
 - Quick Connect hosts disappear from the list when the window is reloaded.
 - Does not work in VS Code for the Web (vscode.dev), which cannot open TCP connections.

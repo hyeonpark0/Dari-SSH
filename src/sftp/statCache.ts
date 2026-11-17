@@ -1,7 +1,9 @@
 /**
  * SFTP-17: short-lived cache for stat and directory listings of one host.
  * Expanding a folder makes VS Code stat every child; the listing already carries those attributes,
- * so they are answered from memory instead of one SFTP round trip each.
+ * so they are answered from memory instead of one SFTP round trip each. The provider no longer
+ * answers listings themselves from here (`readDirectory` always asks the server, so the explorer's
+ * Refresh shows the current state); it only stores them to fill the child stats.
  * Entries expire after `ttlMs`; every change we make (and every change the poller detects)
  * invalidates the path, its parent listing and everything below it.
  */
