@@ -13,6 +13,7 @@ import { HostProfile } from '../config/profile'
 import { hostPasswordKey } from '../config/secrets'
 import { sh } from '../sftp/shellFs'
 import { ALREADY_MARKER, generateKey, INSTALL_MARKER, installKeyScript, publicKeyLine, suggestKeyPath } from '../ssh/keySetup'
+import { sshDirectory } from '../ssh/keyManager'
 import { CommandContext, connectWithProgress, hostArg } from './common'
 import type { Register } from './commands'
 
@@ -87,11 +88,15 @@ async function setupKeyAuth (ctx: CommandContext, arg: unknown): Promise<void> {
     if (!profile) {
         return
     }
-    const sshDir = path.join(os.homedir(), '.ssh')
-    const pick = await vscode.window.showQuickPick<KeyPick>([
-        { label: `$(add) ${t('Create a new key (ed25519)')}`, create: true, alwaysShow: true },
-        ...existingKeys(sshDir),
-    ], { title: t('SSH: Set up key login for {0}', profile.name), placeHolder: t('Key to use on this server') })
+    const sshDir = sshDirectory(os.homedir())
+    // SEC-13: the key manager passes the key it was started on
+    const given = arg && typeof arg === 'object' ? (arg as { keyPath?: unknown }).keyPath : undefined
+    const pick = typeof given === 'string'
+        ? { label: given, privatePath: given }
+        : await vscode.window.showQuickPick<KeyPick>([
+            { label: `$(add) ${t('Create a new key (ed25519)')}`, create: true, alwaysShow: true },
+            ...existingKeys(sshDir),
+        ], { title: t('SSH: Set up key login for {0}', profile.name), placeHolder: t('Key to use on this server') })
     if (!pick) {
         return
     }
