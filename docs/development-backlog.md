@@ -18,17 +18,17 @@
 | 영역 | ID | 항목 수 | P0 |
 |---|---|---|---|
 | 0. 프로젝트 기반 | BASE | 12 | 9 |
-| 1. 데이터 모델·설정·저장소 | DATA | 25 | 13 |
+| 1. 데이터 모델·설정·저장소 | DATA | 26 | 13 |
 | 2. SSH 연결 코어 | CONN | 34 | 19 |
-| 3. 터미널 | TERM | 27 | 11 |
+| 3. 터미널 | TERM | 29 | 11 |
 | 4. SFTP 파일 시스템 | SFTP | 35 | 14 |
 | 5. 포트 포워딩 | FWD | 13 | 0 |
 | 6. UI (사이드바·명령·입력창) | UI | 39 | 24 |
-| 7. 보안 | SEC | 12 | 7 |
+| 7. 보안 | SEC | 13 | 7 |
 | 8. 다국어·문서 | DOC | 9 | 3 |
 | 9. 테스트 | TEST | 18 | 8 |
 | 10. 빌드·패키징·배포 | PKG | 12 | 3 |
-| **합계** | | **236** | **111** |
+| **합계** | | **240** | **111** |
 
 마지막에 **11. 제외 목록**(옮기지 않는 Tabby 기능과 이유)과 **12. 검증 필요 항목**이 있습니다.
 
@@ -1044,6 +1044,7 @@
 - `src/ssh/keyManager.ts` (vscode 없음): 키 폴더 (`~/.ssh`, 테스트는 `DARI_TEST_SSH_DIR`) 훑기 — `.pub` 가 짝인 파일과 처음 200바이트가 개인 키 형식 (OpenSSH·PEM·PKCS#8·PuTTY) 인 파일, `known_hosts`·`config`·`authorized_keys` 와 64 KB 넘는 파일은 제외. 호스트가 가리키는 키 (`~`·`%h`·`%r` 을 연결과 같이 풀어서) 를 더해 목록
 - 암호 없이 읽기: OpenSSH 형식은 머리 부분의 공개 키·cipher 를 직접 읽고 (암호화돼도 지문을 앎), PuTTY 는 `Encryption`·`Comment`·`Public-Lines`, 암호 없는 PEM 은 ssh2 로, 암호화된 PEM 은 `.pub` 로. 종류·크기·지문은 authorized_keys 관리자의 `parseKeyLine` 그대로 (`ssh-keygen -l` 과 같은 글자). `.pub` 가 다른 키면 표시. 저장된 암호는 DATA-19 의 `passphraseKey` (파일 내용 해시)
 - 누가 쓰는지는 한 함수 `keyUsers(path, users)` 에서: `KeyUser` (지금은 호스트, 다른 종류는 같은 모양으로 추가) 의 키 경로와 같은 파일, 또는 키를 지정하지 않고 auto / publicKey 인 호스트에게는 `~/.ssh/id_ed25519`·`id_ecdsa`·`id_rsa` (연결이 시도하는 기본 키) 를 "기본 키" 로. Windows·macOS 는 대소문자 무시
+- 합칠 때 인증 프로필 (DATA-28) 연결: `authProfileKeyUsers` 로 프로필도 `KeyUser` (`kind: 'authProfile'`) 로 더함. 목록에 "이름 (인증 프로필)" 로 표시, 삭제 확인 창에도. `%h`·`%r` 이 든 경로는 호스트마다 달라서 프로필 쪽에서는 빼고 (그 프로필을 쓰는 호스트가 풀어서 셈), 키가 없는 프로필은 기본 키 사용자로 치지 않음
 - 만들기: keySetup 의 `generateKey` (ssh2 로 만들고 다시 읽어 확인) 에 종류별 생성기 `keyGenerator` (ed25519, RSA 4096, ECDSA 256/384/521) 추가. 파일은 0600 (`.pub` 0644), 폴더 0700, `wx` 로 덮어쓰지 않음. 가져오기도 확인 후 0600 복사, `.pub` 가 없으면 키에서 씀
 - 암호 변경: ssh2 에 기존 키를 다시 암호화하는 API 가 없어서, ssh2 로 복호화 → `getPrivatePEM` → Node crypto JWK → OpenSSH 개인 키 필드 (ed25519: 공개·seed+공개, RSA: n e d iqmp p q, ECDSA: 곡선·점·d) 로 다시 조립하고 bcrypt_pbkdf (16 rounds, ssh2 가 이미 쓰는 `bcrypt-pbkdf` 를 직접 의존성으로) + aes256-ctr 로 암호화 (`ssh-keygen -p` 와 같은 형식). 결과를 다시 읽어 같은 공개 키인지 확인, 같은 폴더의 임시 파일 → rename. 로컬 `ssh-keygen` 은 쓰지 않음 (없어도 됨). PEM 키는 OpenSSH 형식으로 바뀜 (확인 창), PuTTY 키·보안 키(sk) 는 이 동작을 숨김. 저장된 암호가 있었으면 새 내용의 키로 옮김
 - UI (`src/ui/keyManager.ts`): QuickPick (항목 버튼: 공개 키 복사·삭제, 선택하면 동작 메뉴). 삭제는 `workspace.fs.delete(useTrash)` 로 휴지통, 쓰는 호스트를 확인 창에 표시, 저장된 암호도 지움. 서버에 설치는 기존 "키로 로그인하도록 설정" (`{ keyPath }` 인수 추가) 과 "Authorized Keys" (`add`) 로 넘김. 명령 인수 `{ action, … }` 는 화면 없이 결과를 돌려줌

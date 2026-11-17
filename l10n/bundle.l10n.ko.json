@@ -1716,6 +1716,7 @@
     "{0}\n{1}\n\nCheck that this fingerprint matches the one your server administrator gave you before connecting.\n\"Trust and save\" stores it in {2}.": "{0}\n{1}\n\n이 지문이 서버 관리자가 알려준 값과 같은지 확인한 뒤 연결하세요.\n\"신뢰하고 저장\"을 누르면 {2}에 저장됩니다.",
     "{0}  ● connected": "{0}  ● 연결됨",
     "{0} (authentication profile {1})": "{0} (인증 프로필 {1})",
+    "{0} (authentication profile)": "{0} (인증 프로필)",
     "{0} (container on {1})": "{0} ({1} 의 컨테이너)",
     "{0} (copy)": "{0} (복사본)",
     "{0} (default key)": "{0} (기본 키)",

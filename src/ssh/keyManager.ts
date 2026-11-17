@@ -13,6 +13,7 @@ import * as path from 'path'
 import { pbkdf as bcryptPbkdf } from 'bcrypt-pbkdf'
 import { utils as sshUtils } from 'ssh2'
 import { t } from '../core/l10n'
+import { AuthProfile } from '../config/authProfiles'
 import { expandPath, HostProfile } from '../config/profile'
 import { passphraseKey } from '../config/secrets'
 import { parseKeyLine } from './authorizedKeys'
@@ -283,11 +284,11 @@ export function scanKeyDir (dir: string): string[] {
 // ---- who uses a key ----------------------------------------------------------------------------
 
 /**
- * Something that logs in with key files. Today: hosts (`dari.hosts` and ~/.ssh/config). Other
- * kinds (authentication profiles) can be added by producing more of these.
+ * Something that logs in with key files: a host (`dari.hosts` and ~/.ssh/config) or an
+ * authentication profile (`dari.authProfiles`, DATA-28).
  */
 export interface KeyUser {
-    kind: 'host'
+    kind: 'host' | 'authProfile'
     id: string
     name: string
     /** Absolute key paths */
@@ -317,6 +318,21 @@ export function hostKeyUsers (profiles: readonly HostProfile[], home: string): K
         name: p.name,
         keys: p.privateKeys.map(k => path.resolve(expandPath(k, { home, host: p.host, user: p.user }))),
         defaultKeys: !p.privateKeys.length && (p.auth === 'auto' || p.auth === 'publicKey'),
+    }))
+}
+
+/**
+ * Authentication profiles and their keys. A path with `%h` / `%r` depends on the host, so it is
+ * left out here; the hosts that use the profile list it with the host filled in.
+ */
+export function authProfileKeyUsers (profiles: readonly AuthProfile[], home: string): KeyUser[] {
+    return profiles.map(p => ({
+        kind: 'authProfile' as const,
+        id: p.id,
+        name: p.name,
+        keys: (p.privateKeys ?? []).filter(k => !/%[hr]/.test(k)).map(k => path.resolve(expandPath(k, { home, host: '' }))),
+        // a profile without keys leaves the choice to each host, which is counted on its own
+        defaultKeys: false,
     }))
 }
 
