@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.37.0
+
+- **root 권한이 필요한 파일을 sudo 로 편집**: 읽기 전용 원격 편집기 위쪽 🔓 버튼, 탐색기 우클릭, 호스트 **서버 도구**, 명령 팔레트 → **이 호스트의 파일에 sudo 사용…**. 쓸 수 없는 파일을 저장하면 **sudo 로 저장** 도 제안
+  - 로그인한 계정으로 안 되는 작업만 sudo 로 (읽고 쓸 수 있는 파일은 그대로 SFTP). root 만 읽을 수 있는 폴더 (`/root` 등) 도 목록·열기
+  - 서버의 `sudo` 로 셸 명령 (`sh`·`stat -c`·`cat`·`mv`) 실행, 설치하는 것 없음. 비밀번호 없는 sudo 는 그대로, 아니면 저장된 SSH 비밀번호 → 안 되면 입력. 비밀번호는 메모리에만, sudo 의 표준 입력으로만 (명령줄에 없음)
+  - 저장은 기존 파일에 제자리 덮어쓰기 → 소유자·그룹·권한·ACL·SELinux 레이블 유지 (sudoedit 와 같음). 새 파일은 root 644
+  - 켜져 있으면 상태 표시줄에 **sudo: 호스트** (누르면 끔). 끄거나 연결을 끊거나 창을 닫으면 끝나고, 파일은 다시 읽기 전용
+  - `requiretty` 서버는 안내 (터미널에서 `sudoedit`). `executeCommand(dari.useSudo, { host, password })` 로 창 없이 켜기, `dari.stopSudo` 로 끄기
+
 ## 0.36.0
 
 - **publisher 를 `hyeonpark0` 으로 변경** → 확장 id 가 `idevel.dari-ssh` 에서 **`hyeonpark0.dari-ssh`** 로 바뀜 (설정 화면 `@ext:hyeonpark0.dari-ssh`)

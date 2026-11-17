@@ -264,6 +264,18 @@
         "icon": "$(lock)"
       },
       {
+        "command": "dari.useSudo",
+        "title": "%command.useSudo.title%",
+        "category": "SSH",
+        "icon": "$(unlock)"
+      },
+      {
+        "command": "dari.stopSudo",
+        "title": "%command.stopSudo.title%",
+        "category": "SSH",
+        "icon": "$(shield)"
+      },
+      {
         "command": "dari.copyRemotePath",
         "title": "%command.copyRemotePath.title%",
         "category": "SSH",
@@ -984,6 +996,11 @@
           "group": "dari@5"
         },
         {
+          "command": "dari.useSudo",
+          "when": "resourceScheme == sftp",
+          "group": "dari@5"
+        },
+        {
           "command": "dari.compareWithHost",
           "when": "resourceScheme == sftp",
           "group": "dari@6"
@@ -1035,6 +1052,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "dari.useSudo",
+          "when": "resourceScheme == sftp && activeEditorIsReadonly",
+          "group": "navigation@1"
+        },
         {
           "command": "dari.fleetRefresh",
           "when": "resourceScheme == dari-output && resourcePath in dari.fleetDocs",
@@ -1182,6 +1204,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "dari.stopSudo",
+          "when": "dari.sudoActive"
+        },
         {
           "command": "dari.fleetRefresh",
           "when": "resourceScheme == dari-output && resourcePath in dari.fleetDocs"
@@ -1371,6 +1397,10 @@
         {
           "command": "dari.authorizedKeys",
           "group": "2_manage@10"
+        },
+        {
+          "command": "dari.useSudo",
+          "group": "3_files@1"
         }
       ]
     },
@@ -2273,6 +2303,7 @@
     "test:timers": "npm run test:compile && node out/test/docker/timers.js",
     "test:accounts": "npm run test:compile && node out/test/docker/userAccounts.js",
     "test:authkeys": "npm run test:compile && node out/test/docker/authorizedKeys.js",
+    "test:sudofiles": "npm run test:compile && node out/test/docker/sudoFiles.js",
     "test:tar": "npm run test:compile && node out/test/docker/tarTransfer.js",
     "test:hostdiff": "npm run test:compile && node out/test/docker/hostDiff.js",
     "test:fleet": "npm run test:compile && node out/test/docker/fleet.js",

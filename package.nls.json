@@ -5,6 +5,8 @@
   "command.addHost.title": "Add Host",
   "command.addSnippet.title": "Add Snippet…",
   "command.chmod.title": "Change Permissions (chmod)…",
+  "command.useSudo.title": "Use sudo for Files on This Host…",
+  "command.stopSudo.title": "Stop Using sudo for Files",
   "command.compareWithServer.title": "Compare with Server Version",
   "command.compareWithHost.title": "Compare with Another Host…",
   "command.compareOnAllHosts.title": "Compare on All Hosts…",

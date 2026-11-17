@@ -13,7 +13,7 @@ The SSH feature design is based on [Tabby](https://github.com/Eugeny/tabby).
 - Agent forwarding, optional automatic reconnect on disconnect
 - Port forwarding: Local (-L) / Remote (-R) / Dynamic SOCKS5 (-D), with status in the sidebar
 - Explorer context menu: download / upload / change permissions / copy remote path / open a terminal here
-- Files changed on the server are detected and reloaded in the editor; files you cannot write to open read-only
+- Files changed on the server are detected and reloaded in the editor; files you cannot write to open read-only — or edit them with the server's `sudo`
 - Search directly on the server: text (`grep`) / file names (`find`) — fast, because no files are downloaded
 - Connected hosts shown in the status bar
 - Passwords and key passphrases are stored in the OS keychain (VS Code SecretStorage); host keys are verified against `~/.ssh/known_hosts`
@@ -185,6 +185,17 @@ GUI programs started in an SSH terminal (`xeyes`, `gedit`, `wireshark`…) open 
 - The X server is taken from `dari.x11Display`, else `$DISPLAY`, else `localhost:0.0` on Windows.
 - Like OpenSSH, the server only gets a random cookie; it is replaced by the real one from `xauth` when a program connects. Programs that don't present that cookie are refused.
 - Remote programs can read what you type into their windows. Turn it on only for servers you trust.
+
+## Files that need root (sudo)
+
+Files you cannot write as the login user (for example `/etc/nginx/nginx.conf`) open read-only. To edit them, turn on **Use sudo for Files on This Host…** — the 🔓 button at the top of a read-only remote editor, right-click a remote file or folder in the Explorer, the host's **Server Tools** menu, or the Command Palette. Saving a file you may not write also offers **Save with sudo**.
+
+- Only what the login user may not do goes through sudo: files you can read and write still use SFTP as yourself. Folders only root can read (e.g. `/root`) can be listed and opened too.
+- It uses the server's own `sudo` to run the same shell commands as servers without SFTP (`sh`, `stat -c`, `cat`, `mv`) — nothing is installed. Passwordless sudo is used as is. When sudo wants a password, the saved SSH password of the login user is tried first, otherwise you are asked; it is kept in memory only (never saved) and sent to sudo on its standard input, never on a command line.
+- Saving overwrites an existing file in place, after the new content has arrived completely, so its owner, group, mode, ACLs and SELinux label stay as they were (like `sudoedit`). New files are created as root with mode 644.
+- While it is on, the status bar shows **sudo: <host>** — click it (or **Stop Using sudo for Files**) to turn it off; files open read-only again. It also ends when you disconnect the host or close the window.
+- With a password, every file operation that needs root checks the password again (`sudo -k`), so each shows up in the server's auth log. Changes inside folders only root can read are seen when you refresh, not by the automatic change check. Servers with `requiretty` in sudoers cannot be used (sudo runs only in a terminal there); use `sudoedit` in a terminal instead.
+- Other extensions or tasks: `executeCommand('dari.useSudo', { host: 'web', password })` turns it on without prompts and returns `{ ok, mode, problem }`; `dari.stopSudo` with `{ host }` turns it off.
 
 ## Local folder ↔ server folder
 
@@ -444,6 +455,7 @@ In the Explorer, right-click a remote folder → **Search Text on Server…** / 
 | Compare with Another Host… / Compare on All Hosts… | Diff a file or folder between two hosts; hash one file on many hosts |
 | Server Status | CPU, memory, disks and top processes of a host |
 | Fleet Overview… | Health of many hosts in one table, worst first (load, memory, disk, failed units, reboot, clock) |
+| Use sudo for Files on This Host… / Stop Using sudo for Files | Edit files that need root through the server's sudo |
 | Save Password / Delete Saved Password | OS keychain |
 | Copy Diagnostics | Versions, an anonymous settings summary and the recent log for bug reports (opened for review first) |
 | Show Log | Output panel "Dari SSH" |

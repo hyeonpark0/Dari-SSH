@@ -17,6 +17,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { createHash, timingSafeEqual } from 'crypto'
 import { Server, utils, Connection, ParsedKey, SFTPWrapper } from 'ssh2'
+import { handleSudoExec } from './sudoFake'
 import { FakeTar, handleTarExec } from './tarFake'
 import { FakeWeb, fakeWebServer } from './webServerFake'
 import { FakeZmodem, startFakeZmodem, zmodemCommand } from './zmodemFake'
@@ -167,6 +168,15 @@ function fakeHostDiffHash (root: string, script: string): string {
     return [...out, '@@end', ''].join('\n')
 }
 
+/** A folder the test user may read but not change, like root's /etc (sudo for files, sudoFake.ts) */
+export const ROOT_OWNED_DIR = '/srv/root-owned'
+
+function denyInRootOwned (...remote: string[]): void {
+    if (remote.some(p => { const n = path.posix.normalize('/' + p); return n === ROOT_OWNED_DIR || n.startsWith(ROOT_OWNED_DIR + '/') })) {
+        throw Object.assign(new Error('Permission denied'), { code: 'EACCES' })
+    }
+}
+
 function serveSftp (sftp: SFTPWrapper, root: string): void {
     const handles = new Map<number, { fd?: number, dir?: string[] | null, dirPath?: string }>()
     let nextHandle = 1
@@ -206,6 +216,13 @@ function serveSftp (sftp: SFTPWrapper, root: string): void {
         sftp.attrs(reqid, attrsOf(fs.fstatSync(h.fd)))
     })
     sftp.on('OPEN', (reqid, filename, flags, attrs) => {
+        if (flags & OPEN_MODE.WRITE) {
+            try {
+                denyInRootOwned(filename)
+            } catch (e) {
+                return fail(reqid, e)
+            }
+        }
         let mode = 'r'
         if (flags & OPEN_MODE.WRITE) {
             mode = (flags & OPEN_MODE.TRUNC) ? 'w' : ((flags & OPEN_MODE.APPEND) ? 'a' : 'r+')
@@ -284,10 +301,20 @@ function serveSftp (sftp: SFTPWrapper, root: string): void {
             }
         }) as never)
     }
-    simple('MKDIR', p => fs.mkdirSync(toFsPath(root, p)))
-    simple('RMDIR', p => fs.rmdirSync(toFsPath(root, p)))
-    simple('REMOVE', p => fs.unlinkSync(toFsPath(root, p)))
+    simple('MKDIR', p => {
+        denyInRootOwned(p)
+        fs.mkdirSync(toFsPath(root, p))
+    })
+    simple('RMDIR', p => {
+        denyInRootOwned(p)
+        fs.rmdirSync(toFsPath(root, p))
+    })
+    simple('REMOVE', p => {
+        denyInRootOwned(p)
+        fs.unlinkSync(toFsPath(root, p))
+    })
     simple('RENAME', (from, to) => {
+        denyInRootOwned(from, to)
         // SFTP v3 semantics: refuse to overwrite
         if (fs.existsSync(toFsPath(root, to))) {
             throw Object.assign(new Error('exists'), { code: 'EEXIST' })
@@ -296,6 +323,7 @@ function serveSftp (sftp: SFTPWrapper, root: string): void {
     })
     sftp.on('SETSTAT', (reqid, p, attrs) => {
         try {
+            denyInRootOwned(p)
             if (attrs.mode !== undefined) {
                 fs.chmodSync(toFsPath(root, p), attrs.mode)
             }
@@ -532,6 +560,8 @@ export async function startTestServer (): Promise<TestServer> {
 ${TEST_GID} 27
 `)
                         finish(0)
+                    } else if (handleSudoExec(info.command, stream, root, events, finish)) {
+                        // sudo for files (sudoFake.ts)
                     } else if (cmd === 'test:echo') {
                         stream.write(arg)
                         finish(0)
