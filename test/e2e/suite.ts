@@ -21,6 +21,7 @@ interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
     hostTreeItem(hostId: string): vscode.TreeItem | undefined
     trackedFolders(root: vscode.Uri): string[]
+    terminalOutput(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
 }
 
 const HOST_ID = 'e2e-host'
@@ -41,7 +42,7 @@ async function step (name: string, fn: () => Promise<void>): Promise<void> {
         await fn()
         console.log(`  ✔ ${name}`)
     } catch (e) {
-        console.log(`  ✖ ${name}`)
+        console.log(`  ✖ ${name}\n${e instanceof Error ? e.stack ?? e.message : String(e)}`)
         throw e
     }
 }
@@ -127,7 +128,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig', 'zmodemSend', 'zmodemReceive', 'zmodemCancel']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig', 'zmodemSend', 'zmodemReceive', 'zmodemCancel', 'terminalToggleHighlight', 'editHighlightRules']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -528,6 +529,67 @@ export async function run (): Promise<void> {
             assert.ok(!text.includes('\x1b'), 'no escape codes')
             terminal.dispose()
             await vscode.workspace.getConfiguration('dari').update('terminal.logDirectory', undefined, vscode.ConfigurationTarget.Global)
+        })
+
+        await step('keyword highlighting: words in the output get colors, the log stays plain, bad rules are reported, off again (TERM-27)', async () => {
+            type HighlightState = { enabled: boolean, rules: number, problems: string[] }
+            const config = vscode.workspace.getConfiguration('dari')
+            const logDir = path.join(tmp, 'highlight-logs')
+            await config.update('terminal.logDirectory', logDir, vscode.ConfigurationTarget.Global)
+            const state = await vscode.commands.executeCommand<HighlightState>('dari.terminalToggleHighlight', { enabled: true })
+            assert.deepEqual(state, { enabled: true, rules: 2, problems: [] }, 'on by default with the two default rules')
+
+            srv.events.length = 0
+            const ssh = api!.openTerminal(HOST_ID)!
+            // Exactly what goes to VS Code's terminal (xterm renders the SGR codes)
+            let screen = ''
+            const sub = api!.terminalOutput(ssh, d => { screen += d })!
+            await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
+            await vscode.commands.executeCommand('dari.terminalStartLog')
+            const shown = async (marker: string): Promise<string> => {
+                await waitFor(marker, () => screen.includes(marker))
+                await new Promise(r => setTimeout(r, 100))
+                const line = screen.slice(screen.lastIndexOf('echo:'))
+                screen = ''
+                return line
+            }
+
+            ssh.sendText('echo build failed with 2 warnings, see error.log (errorless)', true)
+            const on = await shown('errorless')
+            assert.equal(on, 'echo:echo build \x1b[1;31mfailed\x1b[0m with 2 \x1b[33mwarnings\x1b[0m, see \x1b[1;31merror\x1b[0m.log (errorless)\r', JSON.stringify(on))
+
+            // Text the program colors itself stays as it is
+            ssh.sendText('echo \x1b[32merror\x1b[0m', true)
+            const colored = await shown('[0m\r')
+            assert.equal(colored, 'echo:echo \x1b[32merror\x1b[0m\r', JSON.stringify(colored))
+
+            // A rule of our own: one bad rule is reported, the good one is used instead of the defaults
+            await config.update('terminal.highlight.rules', [{ text: 'deploy-ok', color: '#00ff00', underline: true }, { text: 'x', color: 'pink' }], vscode.ConfigurationTarget.Global)
+            const custom = await vscode.commands.executeCommand<HighlightState>('dari.terminalToggleHighlight', { enabled: true })
+            assert.equal(custom.rules, 1)
+            assert.match(custom.problems.join(), /rule 2: unknown color "pink"/)
+            ssh.sendText('echo deploy-ok failed', true)
+            const mine = await shown('failed')
+            assert.equal(mine, 'echo:echo \x1b[4;38;2;0;255;0mdeploy-ok\x1b[0m failed\r', JSON.stringify(mine))
+            await config.update('terminal.highlight.rules', undefined, vscode.ConfigurationTarget.Global)
+
+            // Off: the output is shown as it is
+            const off = await vscode.commands.executeCommand<HighlightState>('dari.terminalToggleHighlight', { enabled: false })
+            assert.deepEqual(off, { enabled: false, rules: 0, problems: [] })
+            ssh.sendText('echo fatal error', true)
+            assert.equal(await shown('fatal error'), 'echo:echo fatal error\r')
+
+            await vscode.commands.executeCommand('dari.terminalStopLog')
+            await new Promise(r => setTimeout(r, 300))
+            const [file] = fs.readdirSync(logDir)
+            const log = fs.readFileSync(path.join(logDir, file), 'utf8')
+            assert.match(log, /echo build failed with 2 warnings/)
+            assert.ok(!log.replace('\x1b[32merror\x1b[0m', '').includes('\x1b'), 'no highlighting codes in the log')
+            sub.dispose()
+            ssh.dispose()
+            await vscode.commands.executeCommand('notifications.clearAll')
+            await config.update('terminal.highlight.enabled', undefined, vscode.ConfigurationTarget.Global)
+            await config.update('terminal.logDirectory', undefined, vscode.ConfigurationTarget.Global)
         })
 
         await step('ZModem: sz saves files here (recorded lrzsz stream), rz sends files, Ctrl+C cancels; transfer bytes stay out of the terminal', async () => {
@@ -1683,6 +1745,11 @@ other.example ssh-ed25519 ${current.toString('base64')}
         console.log('E2E passed')
     } finally {
         await server?.close()
-        fs.rmSync(tmp, { recursive: true, force: true })
+        try {
+            fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+        } catch (e) {
+            // a file still open (a failed step) must not hide the step's own error
+            console.log(`could not remove ${tmp}: ${String(e)}`)
+        }
     }
 }

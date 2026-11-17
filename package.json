@@ -615,6 +615,18 @@
         "icon": "$(record)"
       },
       {
+        "command": "dari.terminalToggleHighlight",
+        "title": "%command.terminalToggleHighlight.title%",
+        "category": "SSH",
+        "icon": "$(symbol-color)"
+      },
+      {
+        "command": "dari.editHighlightRules",
+        "title": "%command.editHighlightRules.title%",
+        "category": "SSH",
+        "icon": "$(edit)"
+      },
+      {
         "command": "dari.openLogFolder",
         "title": "%command.openLogFolder.title%",
         "category": "SSH",
@@ -1164,6 +1176,11 @@
           "command": "dari.terminalNotifyQuietOff",
           "when": "dari.isSshTerminal && dari.activeTerminalNotifyQuiet",
           "group": "dari@8"
+        },
+        {
+          "command": "dari.terminalToggleHighlight",
+          "when": "dari.isSshTerminal",
+          "group": "dari@9"
         },
         {
           "command": "dari.zmodemSend",
@@ -2114,6 +2131,132 @@
           "default": true,
           "scope": "application",
           "markdownDescription": "%config.terminal.zmodem.description%"
+        },
+        "dari.terminal.highlight.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.highlight.enabled.description%"
+        },
+        "dari.terminal.highlight.rules": {
+          "type": "array",
+          "default": [
+            {
+              "text": "error|errors|failed|failure|fatal|critical|panic|denied|refused|exception",
+              "regex": true,
+              "color": "red",
+              "bold": true
+            },
+            {
+              "text": "warn|warning|warnings|deprecated",
+              "regex": true,
+              "color": "yellow"
+            }
+          ],
+          "scope": "application",
+          "markdownDescription": "%config.terminal.highlight.rules.description%",
+          "items": {
+            "type": "object",
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "markdownDescription": "%config.terminal.highlight.rules.items.text.description%"
+              },
+              "regex": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "%config.terminal.highlight.rules.items.regex.description%"
+              },
+              "caseSensitive": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "%config.terminal.highlight.rules.items.caseSensitive.description%"
+              },
+              "wholeWord": {
+                "type": "boolean",
+                "default": true,
+                "markdownDescription": "%config.terminal.highlight.rules.items.wholeWord.description%"
+              },
+              "color": {
+                "type": "string",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "black",
+                      "red",
+                      "green",
+                      "yellow",
+                      "blue",
+                      "magenta",
+                      "cyan",
+                      "white",
+                      "brightBlack",
+                      "brightRed",
+                      "brightGreen",
+                      "brightYellow",
+                      "brightBlue",
+                      "brightMagenta",
+                      "brightCyan",
+                      "brightWhite"
+                    ]
+                  },
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
+                ],
+                "markdownDescription": "%config.terminal.highlight.rules.items.color.description%"
+              },
+              "background": {
+                "type": "string",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "black",
+                      "red",
+                      "green",
+                      "yellow",
+                      "blue",
+                      "magenta",
+                      "cyan",
+                      "white",
+                      "brightBlack",
+                      "brightRed",
+                      "brightGreen",
+                      "brightYellow",
+                      "brightBlue",
+                      "brightMagenta",
+                      "brightCyan",
+                      "brightWhite"
+                    ]
+                  },
+                  {
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
+                ],
+                "markdownDescription": "%config.terminal.highlight.rules.items.background.description%"
+              },
+              "bold": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "%config.terminal.highlight.rules.items.bold.description%"
+              },
+              "italic": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "%config.terminal.highlight.rules.items.italic.description%"
+              },
+              "underline": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "%config.terminal.highlight.rules.items.underline.description%"
+              }
+            }
+          }
         },
         "dari.terminal.saveLogs": {
           "type": "boolean",

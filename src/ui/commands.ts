@@ -28,6 +28,7 @@ import { registerKeySetupCommands } from './keySetup'
 import { registerSnippetCommands } from './snippetCommands'
 import { registerMultiRunCommands } from './multiRun'
 import { registerLogCommands } from './terminalLogging'
+import { registerHighlightCommands } from './terminalHighlight'
 import { registerSyncCommands } from './sync'
 import { registerServerStatusCommands } from './serverStatus'
 import { registerFollowCommands } from './followFile'
@@ -321,6 +322,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerSnippetCommands(ctx, reg),
         ...registerMultiRunCommands(ctx, reg),
         ...registerLogCommands(ctx, reg),
+        ...registerHighlightCommands(ctx, reg),
         ...registerSyncCommands(ctx, reg),
         ...registerServerStatusCommands(ctx, reg),
         ...registerFollowCommands(ctx, reg),

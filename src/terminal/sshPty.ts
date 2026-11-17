@@ -18,6 +18,7 @@ import { SudoPrompt, SudoPromptDetector } from './sudoPrompt'
 import { DetectedPort, PortDetector } from './portDetect'
 import { inputBroadcast } from './broadcast'
 import { ZmodemDetector, ZmodemStart } from './zmodem'
+import { CompiledRule, OutputHighlighter } from './highlight'
 import type { ZmodemIo } from './zmodemSession'
 
 /** A ZModem transfer that owns the shell channel while it runs (src/ui/zmodem.ts) */
@@ -50,6 +51,8 @@ export interface TerminalHooks {
      * until it calls `done` with what the server printed after it, or undefined to show the bytes.
      */
     zmodem?(pty: SshPseudoterminal, start: ZmodemStart, io: ZmodemIo, done: (rest: Buffer) => void): ZmodemTransfer | undefined
+    /** Keyword highlighting rules for this terminal's output now (TERM-27); none: show it as it is */
+    highlights?(pty: SshPseudoterminal): CompiledRule[] | undefined
 }
 
 let hooks: TerminalHooks = {}
@@ -73,6 +76,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     private channel?: ClientChannel
     private decoder = new TextDecoder('utf-8')
     private osc = new OscScanner()
+    private highlighter = new OutputHighlighter()
     private loginScripts?: LoginScriptRunner
     private dims: vscode.TerminalDimensions = { columns: 80, rows: 24 }
     private pendingInput: string[] = []
@@ -164,6 +168,13 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         this.writeEmitter.fire(s)
     }
 
+    /** Shell output on its way to the screen: keyword highlighting (the logs get it as it is) */
+    private show (text: string): void {
+        if (text) {
+            this.write(this.highlighter.feed(text, hooks.highlights?.(this)))
+        }
+    }
+
     private line (s: string): void {
         this.write(`\r${TAG} ${s.replace(/\r?\n/g, '\r\n      ')}\r\n`)
     }
@@ -172,6 +183,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         this.phase = 'connecting'
         this.decoder = new TextDecoder('utf-8')
         this.osc = new OscScanner()
+        this.highlighter = new OutputHighlighter()
         this.zmodemDetector = new ZmodemDetector()
         this.abort = new AbortController()
 
@@ -288,7 +300,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
 
     private onText (channel: ClientChannel, data: Buffer): void {
         const text = this.decoder.decode(data, { stream: true })
-        this.write(text)
+        this.show(text)
         if (text) {
             this.activity++
         }
@@ -322,7 +334,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
 
     private attachChannel (channel: ClientChannel): void {
         channel.on('data', (data: Buffer) => this.onOutput(channel, data))
-        channel.stderr.on('data', (data: Buffer) => this.write(this.decoder.decode(data, { stream: true })))
+        channel.stderr.on('data', (data: Buffer) => this.show(this.decoder.decode(data, { stream: true })))
 
         let closed = false
         const onEnd = () => {
@@ -332,10 +344,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
                 return
             }
             closed = true
-            const tail = this.decoder.decode()
-            if (tail) {
-                this.write(tail)
-            }
+            this.show(this.decoder.decode())
             this.channel = undefined
             this.endTransfer(t('the connection closed'))
             this.releaseConnection()
