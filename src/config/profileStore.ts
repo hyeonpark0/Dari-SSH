@@ -10,9 +10,10 @@ import * as vscode from 'vscode'
 import { Logger } from '../core/log'
 import { t } from '../core/l10n'
 import { errorMessage, randomId } from '../core/util'
-import { applyHostDefaults, expandPath, HostProfile, newHostId, normalizeProfile, PROFILE_DEFAULTS } from './profile'
+import { expandPath, HostProfile, newHostId, PROFILE_DEFAULTS, resolveUsername } from './profile'
+import { AuthProfile, detachAuthProfile, loadHostEntry, normalizeAuthProfiles, patchAuthProfileEntry } from './authProfiles'
 import { QuickConnectTarget } from './quickConnect'
-import { passwordKey, SecretStore } from './secrets'
+import { authProfilePasswordKey, passwordKey, SecretStore } from './secrets'
 import { parseSshConfigHosts } from './sshConfigImport'
 import { stripManagedBlock } from './sshConfigExport'
 import { expandSshConfigIncludes, IncludeFs } from './sshConfigInclude'
@@ -39,6 +40,9 @@ const includeFs: IncludeFs = {
 
 export class ProfileStore implements vscode.Disposable {
     private settingsHosts: HostProfile[] = []
+    private authProfileList: AuthProfile[] = []
+    /** Missing auth profile ids last warned about, so a reload doesn't repeat the same warning */
+    private warnedMissingAuth = ''
     private configHosts: HostProfile[] = []
     private quickHosts = new Map<string, HostProfile>()
     private watchedSshConfig = new Set<string>()
@@ -91,8 +95,12 @@ export class ProfileStore implements vscode.Disposable {
         const seen = new Set<string>()
         const hosts: HostProfile[] = []
         const defaults = this.config().inspect<unknown>('hostDefaults')?.globalValue
+        const auth = normalizeAuthProfiles(this.config().inspect<unknown>('authProfiles')?.globalValue)
+        this.authProfileList = auth.profiles
+        const missingAuth: string[] = []
         this.rawHosts().forEach((raw, index) => {
-            const r = normalizeProfile(applyHostDefaults(raw, defaults), 'settings')
+            // DATA-28: built-in defaults <- hostDefaults <- auth profile <- host
+            const r = loadHostEntry(raw, defaults, auth.profiles)
             if (!r.profile) {
                 errors.push(`#${index + 1}: ${r.errors.join(', ')}`)
                 return
@@ -103,6 +111,9 @@ export class ProfileStore implements vscode.Disposable {
             }
             seen.add(r.profile.id)
             hosts.push(r.profile)
+            if (r.missingAuthProfile) {
+                missingAuth.push(t('{0} (authentication profile {1})', r.profile.name, r.missingAuthProfile))
+            }
             if (r.plaintextPassword) {
                 plaintext.push({ index, host: r.profile, password: r.plaintextPassword })
             }
@@ -138,6 +149,22 @@ export class ProfileStore implements vscode.Disposable {
                 }
             })
         }
+        if (auth.errors.length) {
+            this.logger.warn(`invalid dari.authProfiles entries: ${auth.errors.join(' / ')}`)
+            void vscode.window.showWarningMessage(t('SSH: Problems in dari.authProfiles ({0})', auth.errors.join(' / ')), t('Open Settings')).then(pick => {
+                if (pick) {
+                    void vscode.commands.executeCommand('workbench.action.openSettingsJson')
+                }
+            })
+        }
+        const missingKey = missingAuth.join(' / ')
+        if (missingAuth.length) {
+            this.logger.warn(`hosts point to authentication profiles that do not exist: ${missingKey}`)
+            if (missingKey !== this.warnedMissingAuth) {
+                void vscode.window.showWarningMessage(t('SSH: These hosts use an authentication profile that does not exist and cannot connect: {0}', missingKey))
+            }
+        }
+        this.warnedMissingAuth = missingKey
         if (plaintext.length && !this.warnedPlaintext) {
             this.warnedPlaintext = true
             void this.offerPasswordMigration(plaintext)
@@ -287,10 +314,81 @@ export class ProfileStore implements vscode.Disposable {
         await this.config().update('hosts', raw, vscode.ConfigurationTarget.Global)
         // DATA-21: forget its saved password, unless another host logs in to the same account
         const shared = host && this.all().some(h => h.id !== id && h.user === host.user && h.host === host.host && h.port === host.port)
-        if (host?.user && !shared) {
+        // A password saved for an authentication profile belongs to the profile (DATA-28)
+        if (host?.user && !shared && !host.authProfilePassword) {
             await this.secrets.delete(passwordKey(host.user, host.host, host.port))
         }
         await this.reload()
+    }
+
+    // ---- DATA-28: authentication profiles ----
+
+    authProfiles (): AuthProfile[] {
+        return this.authProfileList
+    }
+
+    getAuthProfile (id: string): AuthProfile | undefined {
+        return this.authProfileList.find(p => p.id === id)
+    }
+
+    /** Only the user (global) value, like dari.hosts */
+    rawAuthProfiles (): unknown[] {
+        const v = this.config().inspect<unknown[]>('authProfiles')?.globalValue
+        return Array.isArray(v) ? v : []
+    }
+
+    private async writeAuthProfiles (raw: unknown[]): Promise<void> {
+        await this.config().update('authProfiles', raw.length ? raw : undefined, vscode.ConfigurationTarget.Global)
+        await this.reload()
+    }
+
+    /** Adds an authentication profile to user settings; returns its id. */
+    async addAuthProfile (fields: Record<string, unknown>): Promise<string> {
+        const taken = new Set(this.rawAuthProfiles().map(p => (p as { id?: unknown })?.id))
+        const id = newHostId(typeof fields.name === 'string' ? fields.name : 'login', x => taken.has(x), randomId)
+        await this.writeAuthProfiles([...this.rawAuthProfiles(), patchAuthProfileEntry({ id }, fields)])
+        return id
+    }
+
+    /** Changes fields of a profile (`undefined` removes one). Every host that uses it changes with it. */
+    async updateAuthProfile (id: string, patch: Record<string, unknown>): Promise<void> {
+        let found = false
+        const raw = this.rawAuthProfiles().map(p => {
+            if (typeof p !== 'object' || p === null || (p as { id?: unknown }).id !== id) {
+                return p
+            }
+            found = true
+            return patchAuthProfileEntry(p as Record<string, unknown>, patch)
+        })
+        if (!found) {
+            throw new Error(t('Authentication profile not found: {0}', id))
+        }
+        await this.writeAuthProfiles(raw)
+    }
+
+    /**
+     * Deletes a profile and its saved password. Hosts that use it lose the reference; with `copy`,
+     * the profile's login fields (and the saved password, when the user name is known) are copied
+     * into them first, so they keep working.
+     */
+    async removeAuthProfile (id: string, copy: boolean): Promise<void> {
+        const profile = this.getAuthProfile(id)
+        const users = this.settingsHosts.filter(h => h.authProfile === id)
+        if (profile && users.length) {
+            const password = copy ? await this.secrets.get(authProfilePasswordKey(id)) : undefined
+            if (password !== undefined) {
+                for (const h of users) {
+                    const user = resolveUsername(h.user, process.env)
+                    if (user && h.authProfilePassword) {
+                        await this.secrets.set(passwordKey(user, h.host, h.port), password)
+                    }
+                }
+            }
+            // Hosts first, so they never point to a profile that is already gone
+            await this.config().update('hosts', detachAuthProfile(this.rawHosts(), profile, copy), vscode.ConfigurationTarget.Global)
+        }
+        await this.secrets.delete(authProfilePasswordKey(id))
+        await this.writeAuthProfiles(this.rawAuthProfiles().filter(p => (p as { id?: unknown })?.id !== id))
     }
 
     /** Temporary profile for a quick-connect string (kept until the window reloads). */

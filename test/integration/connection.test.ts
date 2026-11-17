@@ -7,7 +7,8 @@ import { utils } from 'ssh2'
 import { nullLogger } from '../../src/core/log'
 import { CancelledError } from '../../src/core/util'
 import { HostProfile, PROFILE_DEFAULTS } from '../../src/config/profile'
-import { MemorySecretStore, passphraseKey, passwordKey } from '../../src/config/secrets'
+import { authProfilePasswordKey, MemorySecretStore, passphraseKey, passwordKey } from '../../src/config/secrets'
+import { loadHostEntry, normalizeAuthProfiles } from '../../src/config/authProfiles'
 import { ConnectionDeps, ConnectionUi, HostKeyDecision, HostKeyQuestion, PasswordRetry, SaveOffer, SecretAnswer, SshConnection } from '../../src/ssh/connection'
 import { ConnectionManager } from '../../src/ssh/connectionManager'
 import { KnownHostsStore } from '../../src/ssh/knownHosts'
@@ -412,5 +413,52 @@ describe('shell channel', () => {
         assert.match(out, /echo:한글 ok/)
         assert.ok(server.events.includes('window:100x30'))
         c.disconnect()
+    })
+})
+
+describe('authentication profiles (DATA-28)', () => {
+    const merged = (host: Record<string, unknown>, authProfiles: unknown[]): HostProfile => {
+        const r = loadHostEntry({ id: 'test', host: '127.0.0.1', port: server.port, readyTimeout: 5000, ...host }, undefined, normalizeAuthProfiles(authProfiles).profiles)
+        assert.ok(r.profile, r.errors.join(', '))
+        return r.profile
+    }
+
+    it('logs in with the user and the password saved for the profile', async () => {
+        const secrets = new MemorySecretStore()
+        await secrets.set(authProfilePasswordKey('ops'), 'secret')
+        const ui = new FakeUi()
+        const c = await connect(merged({ authProfile: 'ops' }, [{ id: 'ops', name: 'Ops', user: 'pw', auth: 'password' }]), deps(ui, secrets))
+        c.disconnect()
+        assert.equal(c.username, 'pw')
+        assert.deepEqual(ui.calls.filter(x => !x.startsWith('hostkey')), [], 'nothing asked')
+        assert.ok(server.events.includes('auth:pw:password'))
+    })
+
+    it('forgets the profile\'s password, not a per-host one, when it stopped working', async () => {
+        const secrets = new MemorySecretStore()
+        await secrets.set(authProfilePasswordKey('ops'), 'stale')
+        await secrets.set(passwordKey('pw', '127.0.0.1', server.port), 'kept')
+        const ui = new FakeUi()
+        ui.passwords.push(undefined)
+        await assert.rejects(connect(merged({ authProfile: 'ops' }, [{ id: 'ops', name: 'Ops', user: 'pw', auth: 'password' }]), deps(ui, secrets)), /Authentication failed/)
+        assert.equal(await secrets.get(authProfilePasswordKey('ops')), undefined)
+        assert.equal(await secrets.get(passwordKey('pw', '127.0.0.1', server.port)), 'kept')
+    })
+
+    it('offers to save a typed password under the profile', async () => {
+        const secrets = new MemorySecretStore()
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: true })
+        const c = await connect(merged({ authProfile: 'ops' }, [{ id: 'ops', name: 'Ops', user: 'pw' }]), deps(ui, secrets))
+        c.disconnect()
+        assert.equal(await secrets.get(authProfilePasswordKey('ops')), 'secret')
+        assert.equal(await secrets.get(passwordKey('pw', '127.0.0.1', server.port)), undefined)
+    })
+
+    it('refuses to connect when the profile does not exist, before sending anything', async () => {
+        const ui = new FakeUi()
+        await assert.rejects(connect(merged({ authProfile: 'gone', user: 'pw' }, []), deps(ui)), /gone/)
+        assert.deepEqual(ui.calls, [])
+        assert.equal(server.events.filter(e => e.startsWith('auth:')).length, 0)
     })
 })

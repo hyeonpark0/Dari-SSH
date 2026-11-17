@@ -9,7 +9,7 @@ import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { errorMessage } from '../core/util'
 import { CONFIG_SECTION } from '../config/profileStore'
-import { passwordKey } from '../config/secrets'
+import { hostPasswordKey } from '../config/secrets'
 import { openSshTerminal, setTerminalHooks, SshPseudoterminal, sshPtyFor } from '../terminal/sshPty'
 import { promptMatchesUser } from '../terminal/sudoPrompt'
 import { CommandContext } from './common'
@@ -56,7 +56,7 @@ export function setupTerminalSessions (ctx: CommandContext, workspaceState: vsco
     }
 
     const offerSudoPassword = async (pty: SshPseudoterminal, user: string, activity: number): Promise<void> => {
-        const password = await ctx.secrets.get(passwordKey(user, pty.profile.host, pty.profile.port))
+        const password = await ctx.secrets.get(hostPasswordKey(pty.profile, user))
         if (!password) {
             return
         }

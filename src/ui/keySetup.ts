@@ -10,7 +10,7 @@ import { t } from '../core/l10n'
 import { Logger } from '../core/log'
 import { errorMessage } from '../core/util'
 import { HostProfile } from '../config/profile'
-import { passwordKey } from '../config/secrets'
+import { hostPasswordKey } from '../config/secrets'
 import { sh } from '../sftp/shellFs'
 import { ALREADY_MARKER, generateKey, INSTALL_MARKER, installKeyScript, publicKeyLine, suggestKeyPath } from '../ssh/keySetup'
 import { CommandContext, connectWithProgress, hostArg } from './common'
@@ -145,14 +145,15 @@ async function setupKeyAuth (ctx: CommandContext, arg: unknown): Promise<void> {
     const keys = [tildify(keyPath), ...profile.privateKeys.filter(k => k !== tildify(keyPath))]
     await ctx.store.updateHost(profile.id, { privateKeys: keys, auth: profile.auth === 'publicKey' ? 'publicKey' : undefined })
     const user = profile.user
-    const hasPassword = user ? await ctx.secrets.get(passwordKey(user, profile.host, profile.port)) : undefined
+    // A password saved for an authentication profile is shared with other hosts: not offered here
+    const hasPassword = user && !profile.authProfilePassword ? await ctx.secrets.get(hostPasswordKey(profile, user)) : undefined
     const forget = t('Delete saved password')
     const answer = await vscode.window.showInformationMessage(
         t('SSH {0}: {1} Key login works and the host now uses {2}.', profile.name, installed, tildify(keyPath)),
         ...(hasPassword ? [forget] : []),
     )
     if (answer === forget && user) {
-        await ctx.secrets.delete(passwordKey(user, profile.host, profile.port))
+        await ctx.secrets.delete(hostPasswordKey(profile, user))
     }
 }
 

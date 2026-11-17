@@ -73,6 +73,11 @@ Right-click a host → **Set Up Key Login…**: pick a key from `~/.ssh` or crea
   ```jsonc
   "dari.hostDefaults": { "user": "deploy", "privateKeys": ["~/.ssh/work_ed25519"], "onSessionEnd": "reconnect" }
   ```
+- **Authentication profiles**: a named set of login details — user, authentication method, private keys, agent forwarding and a saved password — that many hosts share, like Xshell's user authentication profiles. Create them with **SSH: Manage Authentication Profiles…** (also in the Hosts view **…** menu) and pick one in the host editor (**Authentication profile**). Changing the profile changes every host that uses it; a field set on the host itself still wins (order: built-in defaults ← `dari.hostDefaults` ← profile ← host). The profile's password is kept in the OS keychain and is used by the hosts that take their user from the profile. Deleting a profile that hosts still use lists them and asks first; **Copy into the hosts and delete** keeps them working. A host that points to a profile that no longer exists does not connect and says why. **Export Hosts to SSH Config…** writes the merged user and keys.
+  ```jsonc
+  "dari.authProfiles": [{ "id": "ops-3f2a", "name": "Ops", "user": "deploy", "auth": "publicKey", "privateKeys": ["~/.ssh/ops_ed25519"] }],
+  "dari.hosts": [{ "id": "web-1-9c1d", "host": "10.0.0.11", "authProfile": "ops-3f2a" }]
+  ```
 - If the connection drops while remote folders or files are open, a notification offers **Reconnect**.
 
 ## Jump hosts / ProxyCommand
@@ -468,6 +473,7 @@ In the Explorer, right-click a remote folder → **Search Text on Server…** / 
 | Open Remote Folder / Open Remote File | Open in the Explorer or editor via `sftp://` |
 | Add Host / Edit Host… / Edit in settings.json / Delete Host | Host management. **Edit Host…** opens a tabbed editor (General, Connection, Terminal, Port forwarding, Login scripts; Ctrl+S saves); **Edit Host (Quick Pick)…** edits one field at a time |
 | Copy to My Hosts | Turn a `~/.ssh/config` host into an editable host of your own |
+| Manage Authentication Profiles… | Shared login details (user, method, keys, password) for many hosts |
 | Add Port Forward… / Start Forwards Only (No Terminal) | Port forwarding |
 | Disconnect / Disconnect All / Show Connected Hosts | You can also click the host name in the status bar |
 | Search Text on Server… / Search File Names on Server… (`SFTP:`) | `grep` / `find` on the server |

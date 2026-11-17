@@ -63,6 +63,12 @@ export interface HostProfile {
     algorithms?: AlgorithmSettings
     /** Forward the local SSH agent to the server (CONN-34) */
     agentForward: boolean
+    /** DATA-28: id of the authentication profile that fills in the login fields this host leaves unset */
+    authProfile?: string
+    /** Name of that profile; undefined when the id points to no profile (the connection refuses then) */
+    authProfileName?: string
+    /** The host takes its user from the profile, so the password saved for the profile is used */
+    authProfilePassword?: boolean
     onSessionEnd: SessionEndMode
     forwards: ForwardSpec[]
     loginScripts: LoginScript[]
@@ -222,6 +228,7 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
         proxy: typeof proxy === 'object' ? proxy : undefined,
         algorithms: typeof algorithms === 'string' ? undefined : algorithms,
         agentForward: r.agentForward === true,
+        authProfile: str(r.authProfile),
         onSessionEnd,
         forwards,
         loginScripts: parseLoginScripts(r.loginScripts),

@@ -10,7 +10,7 @@ import { t } from '../core/l10n'
 import { AUTH_MODES, describeProfile, resolveUsername } from '../config/profile'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { parseQuickConnect } from '../config/quickConnect'
-import { passwordKey } from '../config/secrets'
+import { hostPasswordKey } from '../config/secrets'
 import { sftpUri, SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { openSshTerminal } from '../terminal/sshPty'
 import { addRemoteFolder, askRemotePath, authLabels, CommandContext, ensurePersistent, hostArg, pickHost, reportError , resolveHost } from './common'
@@ -59,6 +59,7 @@ import { registerTerminalCommands } from './terminalCommands'
 import { setupBroadcast } from './broadcast'
 import { registerTerminalNotifyCommands } from './terminalNotify'
 import { registerZmodemCommands } from './zmodem'
+import { registerAuthProfileCommands } from './authProfiles'
 
 export type { CommandContext } from './common'
 
@@ -212,17 +213,21 @@ async function setPassword (ctx: CommandContext, arg: unknown): Promise<void> {
             return
         }
     }
+    // DATA-28: hosts that take their user from an authentication profile share the profile's password
+    const shared = profile.authProfilePassword ? profile.authProfileName : undefined
     const pw = await vscode.window.showInputBox({
         title: t('SSH: Save password for {0}@{1}', user, profile.host),
-        prompt: t('Stored in the OS keychain (not in settings.json)'),
+        prompt: shared
+            ? t('Saved for the authentication profile {0}: every host that uses it logs in with this password', shared)
+            : t('Stored in the OS keychain (not in settings.json)'),
         password: true,
         ignoreFocusOut: true,
     })
     if (pw === undefined) {
         return
     }
-    await ctx.secrets.set(passwordKey(user, profile.host, profile.port), pw)
-    await ctx.ui.clearDeclined(passwordKey(user, profile.host, profile.port))
+    await ctx.secrets.set(hostPasswordKey(profile, user), pw)
+    await ctx.ui.clearDeclined(hostPasswordKey(profile, user))
     void vscode.window.showInformationMessage(t('SSH: Saved the password for {0}@{1}.', user, profile.host))
 }
 
@@ -232,12 +237,14 @@ async function forgetPassword (ctx: CommandContext, arg: unknown): Promise<void>
         return
     }
     const user = resolveUsername(profile.user, process.env) ?? ctx.manager.get(profile.id)?.username
-    if (!user) {
+    if (!user && !profile.authProfilePassword) {
         void vscode.window.showInformationMessage(t('SSH: This host has no user name set.'))
         return
     }
-    await ctx.secrets.delete(passwordKey(user, profile.host, profile.port))
-    void vscode.window.showInformationMessage(t('SSH: Deleted the saved password for {0}@{1}.', user, profile.host))
+    await ctx.secrets.delete(hostPasswordKey(profile, user ?? ''))
+    void vscode.window.showInformationMessage(profile.authProfilePassword && profile.authProfileName
+        ? t('SSH: Deleted the password saved for the authentication profile {0}.', profile.authProfileName)
+        : t('SSH: Deleted the saved password for {0}@{1}.', user ?? '', profile.host))
 }
 
 // ---- terminals & files -----------------------------------------------------------------
@@ -356,6 +363,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerTerminalNotifyCommands(reg),
         ...registerZmodemCommands(reg),
         ...registerEditHostCommands(ctx, reg),
+        ...registerAuthProfileCommands(ctx, reg),
         reg('connect', t('Connect'), arg => openTerminal(ctx, arg)),
         reg('newTerminal', t('Open terminal'), arg => openTerminal(ctx, arg)),
         reg('addHost', t('Add host'), () => addHost(ctx)),

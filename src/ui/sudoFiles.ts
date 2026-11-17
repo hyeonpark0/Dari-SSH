@@ -8,7 +8,7 @@
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { passwordKey } from '../config/secrets'
+import { hostPasswordKey } from '../config/secrets'
 import { HostProfile } from '../config/profile'
 import { SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { SudoAuth, SudoProblem, sudoProblemText, usablePassword } from '../sftp/sudoFs'
@@ -67,7 +67,7 @@ export async function useSudo (ctx: CommandContext, profile: HostProfile, opts: 
             let probe = await ctx.fs.probeSudo(id, opts.password)
             if (!probe.ok && probe.problem === 'password' && opts.password === undefined) {
                 const user = ctx.fs.loginUser(id)
-                const saved = user ? await ctx.secrets.get(passwordKey(user, profile.host, profile.port)) : undefined
+                const saved = user ? await ctx.secrets.get(hostPasswordKey(profile, user)) : undefined
                 if (saved) {
                     probe = await ctx.fs.probeSudo(id, saved)
                 }

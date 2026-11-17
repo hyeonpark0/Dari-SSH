@@ -18,6 +18,22 @@ export function passwordKey (user: string, host: string, port: number): string {
     return `${PREFIX}:password:${user}@${host}:${port}`
 }
 
+/** DATA-28: the password saved for an authentication profile, shared by every host that uses it. */
+export function authProfilePasswordKey (authProfileId: string): string {
+    return `${PREFIX}:password:authProfile:${authProfileId}`
+}
+
+/**
+ * Where the password of a host's login is saved: under its authentication profile when the host
+ * takes its user from the profile, otherwise per `user@host:port`.
+ */
+export function hostPasswordKey (
+    p: { host: string, port: number, authProfile?: string, authProfilePassword?: boolean },
+    user: string,
+): string {
+    return p.authProfile && p.authProfilePassword ? authProfilePasswordKey(p.authProfile) : passwordKey(user, p.host, p.port)
+}
+
 /**
  * Keyed by the hash of the key file contents (like Tabby), so a passphrase is reused
  * when the same key is referenced from a different path or host.

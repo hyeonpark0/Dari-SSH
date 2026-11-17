@@ -179,6 +179,12 @@ function hostBlock (p: HostProfile, alias: string, jumpAlias: (ref: string) => s
         lines.push(`IdentityFile ${arg(oneLine(key))}`)
     }
     lines.push(...authLines(p))
+    if (p.authProfile) {
+        // DATA-28: the user and keys above are already merged from the profile; OpenSSH has no shared login sets
+        comments.push(p.authProfileName
+            ? `login details from the authentication profile "${oneLine(p.authProfileName)}"`
+            : `authentication profile "${oneLine(p.authProfile)}" was not found`)
+    }
 
     const jumps: string[] = []
     for (const ref of p.jumpHosts) {

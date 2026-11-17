@@ -236,5 +236,10 @@
   "config.terminal.triggers.items.enter.description": "`send`: `text` 뒤에 Enter 를 누릅니다 (기본). `text` 가 이미 줄바꿈으로 끝나면 누르지 않습니다.",
   "config.terminal.triggers.items.hosts.description": "이 호스트의 터미널에서만: 호스트 이름, 호스트 id, 주소. `*`, `?` 사용 가능 (예: `web-*`). 기본: 모든 호스트.",
   "config.terminal.triggers.items.cooldownSeconds.description": "같은 터미널에서 이 규칙이 다시 실행되기까지의 초 (기본 1).",
-  "config.terminal.triggers.items.enabled.description": "규칙을 지우지 않고 끕니다."
+  "config.terminal.triggers.items.enabled.description": "규칙을 지우지 않고 끕니다.",
+  "command.manageAuthProfiles.title": "인증 프로필 관리…",
+  "config.authProfiles.description": "인증 프로필: 여러 호스트가 함께 쓰는 이름 붙은 로그인 정보 (사용자, 인증 방식, 개인 키, 에이전트 포워딩). 호스트는 `#dari.hosts#` 에서 `authProfile: \"<id>\"` 로 프로필을 지정하며, 프로필을 바꾸면 그 프로필을 쓰는 모든 호스트에 반영됩니다. 호스트에 직접 적은 값이 우선이고, 그다음 프로필, 그다음 `#dari.hostDefaults#` 입니다. 프로필 비밀번호는 여기가 아니라 OS 키체인에 저장됩니다. **SSH: 인증 프로필 관리…** 로 편집하세요.",
+  "config.authProfiles.items.id.description": "고유 id (자동 생성). 호스트의 `authProfile` 에 이 id 를 적습니다.",
+  "config.authProfiles.items.name.description": "목록에 보이는 이름. 다른 프로필과 겹치면 안 됩니다.",
+  "config.hosts.items.authProfile.description": "`#dari.authProfiles#` 에 있는 인증 프로필의 id. 이 호스트가 비워 둔 사용자, 인증 방식, 개인 키, 에이전트 포워딩을 프로필 값으로 채우고, 호스트가 프로필의 사용자를 쓰면 프로필에 저장한 비밀번호를 씁니다. 없는 id 를 가리키는 호스트는 연결되지 않습니다."
 }
