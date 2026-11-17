@@ -199,5 +199,18 @@
   "command.zmodemSend.title": "파일 보내기 (ZModem rz)",
   "command.zmodemReceive.title": "파일 받기 (ZModem sz)",
   "command.zmodemCancel.title": "ZModem 전송 취소",
-  "config.terminal.zmodem.description": "SSH 터미널의 ZModem 파일 전송: 서버에서 `sz 파일` 을 실행하면 이 PC 에 저장할지 묻고, `rz` 를 실행하면 보낼 파일을 고르게 합니다. 서버에 `lrzsz` 가 있어야 합니다 (아무것도 설치하지 않음). 끄면 ZModem 바이트를 그대로 보여 줍니다."
+  "config.terminal.zmodem.description": "SSH 터미널의 ZModem 파일 전송: 서버에서 `sz 파일` 을 실행하면 이 PC 에 저장할지 묻고, `rz` 를 실행하면 보낼 파일을 고르게 합니다. 서버에 `lrzsz` 가 있어야 합니다 (아무것도 설치하지 않음). 끄면 ZModem 바이트를 그대로 보여 줍니다.",
+  "command.terminalToggleHighlight.title": "키워드 강조 켜기/끄기",
+  "command.editHighlightRules.title": "키워드 강조 규칙 편집",
+  "config.terminal.highlight.enabled.description": "SSH 터미널 출력의 단어에 `#dari.terminal.highlight.rules#` 규칙대로 색을 입힙니다 (`error` 는 빨강 등). 색이 없는 글자만 바꿉니다: 프로그램이 이미 색을 입힌 글자와 전체 화면 프로그램 (vim, less, top) 은 그대로입니다. 세션 로그에는 이 색이 들어가지 않습니다.",
+  "config.terminal.highlight.rules.description": "SSH 터미널의 키워드 강조 규칙 (위에서부터, 먼저 맞는 규칙이 이김). 규칙마다 `text` (단어, `regex` 면 정규식) 와 보이는 방법: `color`, `background` (`red`, `brightYellow` 등은 터미널 색 테마를 따름, 또는 `#rrggbb`), `bold`, `italic`, `underline`. 전체를 끄려면 `#dari.terminal.highlight.enabled#`.",
+  "config.terminal.highlight.rules.items.text.description": "찾을 것: 단어나 문구, `regex` 를 켜면 정규식 (JavaScript 문법). 예: `error|failed`.",
+  "config.terminal.highlight.rules.items.regex.description": "`text` 가 정규식입니다.",
+  "config.terminal.highlight.rules.items.caseSensitive.description": "대소문자를 구분합니다 (기본: `Error`, `ERROR` 도 `error` 에 맞음).",
+  "config.terminal.highlight.rules.items.wholeWord.description": "단어 전체만 (기본): `error` 는 `errorless` 안에서 맞지 않습니다. 한글 등 다른 글자도 마찬가지입니다.",
+  "config.terminal.highlight.rules.items.color.description": "글자 색: 터미널 색 이름 (색 테마를 따름) 또는 `#rrggbb`. 모양을 하나도 정하지 않은 규칙은 굵게 보입니다.",
+  "config.terminal.highlight.rules.items.background.description": "배경 색: 터미널 색 이름 또는 `#rrggbb`.",
+  "config.terminal.highlight.rules.items.bold.description": "굵게.",
+  "config.terminal.highlight.rules.items.italic.description": "기울임.",
+  "config.terminal.highlight.rules.items.underline.description": "밑줄."
 }

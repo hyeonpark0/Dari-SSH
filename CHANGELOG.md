@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.0
+
+- **키워드 강조** (Xshell 의 하이라이트 세트처럼): SSH 터미널 출력의 단어에 색. 기본은 `error`·`failed`·`fatal`·`denied`·`refused` 등 굵은 빨강, `warning`·`deprecated` 노랑 (단어 전체, 대소문자 무관)
+  - 규칙은 `dari.terminal.highlight.rules`: 단어 또는 정규식, `color`·`background` (터미널 색 이름 또는 `#rrggbb`), `bold`·`italic`·`underline`, `caseSensitive`, `wholeWord` (한글도 단어 단위). 쓸 수 없는 규칙은 경고하고 건너뜀
+  - 색이 없는 글자만 바꿈: 프로그램이 이미 색을 입힌 글자, 전체 화면 프로그램 (vim·less·top) 은 그대로. 세션 로그에는 이 색이 들어가지 않음
+  - 터미널 탭 메뉴 / 명령 팔레트 **키워드 강조 켜기/끄기**, **키워드 강조 규칙 편집** (`settings.json`). 끄려면 `dari.terminal.highlight.enabled: false`
+
 ## 0.37.0
 
 - **root 권한이 필요한 파일을 sudo 로 편집**: 읽기 전용 원격 편집기 위쪽 🔓 버튼, 탐색기 우클릭, 호스트 **서버 도구**, 명령 팔레트 → **이 호스트의 파일에 sudo 사용…**. 쓸 수 없는 파일을 저장하면 **sudo 로 저장** 도 제안

@@ -199,5 +199,18 @@
   "command.zmodemSend.title": "Send Files (ZModem rz)",
   "command.zmodemReceive.title": "Receive Files (ZModem sz)",
   "command.zmodemCancel.title": "Cancel ZModem Transfer",
-  "config.terminal.zmodem.description": "ZModem file transfer in SSH terminals: when `sz file` runs on the server, offer to save the file(s) on this PC; when `rz` runs, offer to pick files to send. Needs `lrzsz` on the server (nothing is installed). Turn off to show the raw ZModem bytes instead."
+  "config.terminal.zmodem.description": "ZModem file transfer in SSH terminals: when `sz file` runs on the server, offer to save the file(s) on this PC; when `rz` runs, offer to pick files to send. Needs `lrzsz` on the server (nothing is installed). Turn off to show the raw ZModem bytes instead.",
+  "command.terminalToggleHighlight.title": "Turn Keyword Highlighting On/Off",
+  "command.editHighlightRules.title": "Edit Keyword Highlighting Rules",
+  "config.terminal.highlight.enabled.description": "Color words in the output of SSH terminals by the rules in `#dari.terminal.highlight.rules#` (like `error` in red). Only plain text is colored: text the program already colors, and full-screen programs (vim, less, top), stay as they are. Session logs keep the output without these colors.",
+  "config.terminal.highlight.rules.description": "Keyword highlighting rules for SSH terminals, in order (the first rule that matches wins). Each rule: `text` (a word, or a regular expression with `regex`), and how to show it: `color`, `background` (`red`, `brightYellow`… follow the terminal color theme; or `#rrggbb`), `bold`, `italic`, `underline`. Turn all of it off with `#dari.terminal.highlight.enabled#`.",
+  "config.terminal.highlight.rules.items.text.description": "What to find: a word or phrase, or a regular expression (JavaScript syntax) when `regex` is on, e.g. `error|failed`.",
+  "config.terminal.highlight.rules.items.regex.description": "`text` is a regular expression.",
+  "config.terminal.highlight.rules.items.caseSensitive.description": "Match upper and lower case exactly (default: `Error` and `ERROR` match `error`).",
+  "config.terminal.highlight.rules.items.wholeWord.description": "Only whole words (default): `error` does not match inside `errorless`. Also for Korean and other letters.",
+  "config.terminal.highlight.rules.items.color.description": "Text color: a terminal color name (follows the color theme) or `#rrggbb`. A rule without any style is shown bold.",
+  "config.terminal.highlight.rules.items.background.description": "Background color: a terminal color name or `#rrggbb`.",
+  "config.terminal.highlight.rules.items.bold.description": "Bold.",
+  "config.terminal.highlight.rules.items.italic.description": "Italic.",
+  "config.terminal.highlight.rules.items.underline.description": "Underline."
 }

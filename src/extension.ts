@@ -11,7 +11,7 @@ import { SFTP_SCHEME, SftpFileSystemProvider } from './sftp/sftpFileSystem'
 import { registerCommands } from './ui/commands'
 import { HostNode, HostTreeProvider } from './ui/hostTree'
 import { HostStatusMonitor } from './ui/hostListStatus'
-import { openSshTerminal } from './terminal/sshPty'
+import { openSshTerminal, sshPtyFor } from './terminal/sshPty'
 import { VscodeConnectionUi } from './ui/prompts'
 import { ConnectionHolds, RecentHosts } from './ui/common'
 import { registerTerminalProfile, trackActiveTerminal } from './ui/terminalCommands'
@@ -41,6 +41,8 @@ export interface DariApi {
     hostTreeItem(hostId: string): vscode.TreeItem | undefined
     /** Folders below a watched remote folder that the change poller also lists (tests, diagnostics) */
     trackedFolders(root: vscode.Uri): string[]
+    /** What an SSH terminal writes to the screen, escape sequences included (tests); undefined for other terminals */
+    terminalOutput(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
 }
 
 export async function activate (context: vscode.ExtensionContext): Promise<DariApi> {
@@ -185,6 +187,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
             return profile ? tree.getTreeItem(new HostNode(profile)) : undefined
         },
         trackedFolders: root => fsProvider.trackedFolders(root),
+        terminalOutput: (terminal, listener) => sshPtyFor(terminal)?.onDidWrite(listener),
     }
 }
 
