@@ -520,6 +520,7 @@ export async function startTestServer (): Promise<TestServer> {
                     let buffer = ''
                     // sz / rz (zmodemFake.ts): while one runs, it gets the bytes
                     let zmodem: FakeZmodem | undefined
+                    let asking = false
                     stream.on('data', (d: Buffer) => {
                         if (zmodem) {
                             zmodem.feed(d)
@@ -531,6 +532,18 @@ export async function startTestServer (): Promise<TestServer> {
                         stream.write(`echo:${s}`)
                         if (buffer.endsWith('xclient\r') || buffer.endsWith('xclient-bad\r')) {
                             openX11(buffer.endsWith('xclient\r'))
+                        }
+                        // trigger-ask: a prompt without a line break; the next line is the answer (output triggers)
+                        if (asking && s.endsWith('\r')) {
+                            asking = false
+                            const answer = buffer.slice(buffer.lastIndexOf('[y/N] ') + 6).replace(/\r$/, '')
+                            events.push(`shell:answer:${answer}`)
+                            stream.write(`\nanswer:${answer}\r\ndeploy finished\r\n`)
+                        }
+                        if (buffer.endsWith('trigger-ask\r')) {
+                            asking = true
+                            buffer += '[y/N] '
+                            stream.write('\nDeploy to production? \x1b[1m[y/N]\x1b[0m ')
                         }
                         if (buffer.endsWith('exit\r')) {
                             stream.exit(0)

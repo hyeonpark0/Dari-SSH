@@ -17,6 +17,7 @@ import { offerPortForward } from './portForwardOffer'
 import { autoLogging, logOutput, startLog, stopLog } from './terminalLogging'
 import { notifyOutput } from './terminalNotify'
 import { highlightRules } from './terminalHighlight'
+import { resetTriggers, triggerOutput } from './terminalTriggers'
 import { zmodemHook } from './zmodem'
 
 const OPEN_TERMINALS_KEY = 'dari.openTerminals'
@@ -97,6 +98,7 @@ export function setupTerminalSessions (ctx: CommandContext, workspaceState: vsco
             void offerSudoPassword(pty, user, activity).catch(e => ctx.logger.warn(`sudo password offer failed: ${errorMessage(e)}`))
         },
         shellOpened: pty => {
+            resetTriggers(pty)
             if (autoLogging()) {
                 startLog(pty, ctx.logger)
             }
@@ -118,6 +120,7 @@ export function setupTerminalSessions (ctx: CommandContext, workspaceState: vsco
         output: (pty, text) => {
             logOutput(pty, text)
             notifyOutput(pty, text)
+            triggerOutput(pty, text)
         },
         zmodem: zmodemHook,
         highlights: () => highlightRules(),

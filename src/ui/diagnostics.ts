@@ -14,7 +14,7 @@ import type { Register } from './commands'
 const SHARED_SETTINGS = [
     'verifyHostKeys', 'importSshConfig', 'sftp.watchInterval', 'sftp.largeFileWarningMB', 'sftp.cacheSeconds',
     'search.maxResults', 'recentHostsCount', 'terminal.sudoPassword', 'terminal.restore', 'terminal.detectPorts',
-    'terminal.highlight.enabled',
+    'terminal.highlight.enabled', 'terminal.triggers.enabled',
 ]
 
 async function copyDiagnostics (ctx: CommandContext, ring: LogRing, extensionVersion: string): Promise<void> {

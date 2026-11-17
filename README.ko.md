@@ -124,6 +124,15 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
   ]
   ```
   `color` / `background`: `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white` 와 `bright…` (터미널 색 테마를 따름) 또는 `#rrggbb`. 그 밖에 `bold`, `italic`, `underline`, `caseSensitive`, `wholeWord` (기본 `true`. 한글도 단어 단위라 `오류` 는 `오류가` 에 맞지 않음 — 그럴 때는 `false`). 규칙은 위에서부터 보고 먼저 맞는 것이 이깁니다. 쓸 수 없는 규칙 (모르는 색, 잘못된 정규식) 은 경고와 함께 건너뜁니다. 출력 두 조각에 걸쳐 나뉜 단어는 색이 입혀지지 않습니다 (나머지를 기다리느라 출력을 붙잡아 두지 않음).
+- **출력 트리거**: SSH 터미널 출력이 규칙과 맞으면 동작합니다 (Xshell 의 트리거와 같음). `notify` 는 알림을 띄우고, `send` 는 그 터미널에 글자를 입력합니다 (예: `[y/N]` 질문에 답하기). `SSH: 출력 트리거 규칙 편집` 은 `settings.json` 의 규칙을 엽니다:
+  ```jsonc
+  "dari.terminal.triggers": [
+    { "pattern": "Do you want to continue? [Y/n]", "action": "send", "text": "y" },
+    { "pattern": "Build (finished|failed)", "regex": true, "action": "notify", "hosts": ["build-*"] },
+    { "pattern": "--More--", "action": "send", "text": " ", "enter": false }
+  ]
+  ```
+  `pattern` 은 글자, `"regex": true` 면 정규식입니다 (`caseSensitive` 가 아니면 대소문자 무관). `send` 는 `text` 뒤에 Enter 를 누릅니다 (`"enter": false` 이거나 이미 줄바꿈으로 끝나면 누르지 않음). 글자로 쓴 `\r`, `\n`, `\t`, `\e` (Esc) 도 됩니다. `notify` 는 `text` (없으면 맞은 글자) 를 **보기** 버튼과 함께 알립니다. `hosts` 는 규칙을 호스트 이름·호스트 id·주소로 제한합니다 (`*`, `?` 사용 가능). 색은 무시하고, 아직 줄바꿈이 없는 프롬프트에도 맞으며, 같은 글자로는 한 번만 실행되고, 전체 화면 프로그램 (vim, less, top) 이 실행 중일 때는 보지 않습니다. 반복 방지 (`send` 의 echo 가 다시 맞는 경우): 규칙은 한 터미널에서 `cooldownSeconds` (기본 1초) 에 한 번까지만 실행되고, 트리거가 10초에 5번 넘게 입력하면 경고와 함께 그 터미널의 트리거를 끕니다. 실행된 트리거는 출력 패널에 기록합니다 (입력한 글자는 기록하지 않음). 터미널 하나는 탭 메뉴의 **이 터미널의 출력 트리거 켜기/끄기**, 전체는 `SSH: 출력 트리거 켜기/끄기 (모든 터미널)` (`"dari.terminal.triggers.enabled"`) 로 끄고, 규칙 하나는 `"enabled": false` 로 끕니다. **`text` 는 설정에 평문으로 저장되니 비밀번호를 넣지 마세요.** sudo 는 sudo 가 비밀번호를 물을 때 저장된 로그인 비밀번호를 제안하는 기능이 이미 있습니다 (아래, 클릭해야 입력).
 - **ZModem 파일 전송 (`sz` / `rz`)**: SSH 터미널에서 `sz 파일…` 을 실행하면 이 PC 의 어디에 저장할지 묻습니다 (작업 영역 폴더나 다운로드 폴더에서 여는 저장 창. 여러 파일이면 폴더를 고르고, 이미 있는 파일은 **바꾸기 / 둘 다 유지 / 건너뛰기** — 묻지 않고 덮어쓰지 않음). `rz` 를 실행하면 파일 고르기 창이 열리고 고른 파일을 보냅니다. 서버에 이미 있는 파일은 `rz` 가 받지 않습니다 (건너뜀으로 표시). 진행 알림에 파일·크기·속도와 **취소** 버튼, 터미널의 **Ctrl+C** 로도 취소하며, 전송 중에 입력한 것은 셸로 가지 않습니다. 끝나면 터미널에 요약 한 줄. 서버가 보낸 이름은 정리합니다 (폴더·`..` 없음). 터미널 탭 메뉴의 **파일 보내기 (ZModem rz)** / **파일 받기 (ZModem sz)** 로도 시작합니다. 서버에 `lrzsz` 가 있어야 하며 아무것도 설치하지 않습니다 (없으면 셸이 `rz: not found` 라고 할 뿐). `"dari.terminal.zmodem": false` 로 감지를 끕니다. 인자를 받는 명령 (단축키·테스트): `dari.zmodemSend` `{ terminal?, files: [경로] }`, `dari.zmodemReceive` `{ terminal?, paths: [서버 파일], folder, onExists?: "ask" | "replace" | "rename" | "skip" }`, `dari.zmodemCancel` `{ terminal? }` — 결과 (파일, 크기, 상태) 를 돌려줌.
 - **출력 저장**: 상태 표시줄에 지금 SSH 터미널의 저장 상태가 보입니다 (**⏺ 로그 저장 중** / **○ 로그**, 누르면 시작·중지·로그 열기). 터미널 탭 메뉴 → **출력을 파일로 저장 시작** 은 색 코드를 뺀 출력을 `~/dari-ssh-logs/<호스트>_<시각>.log` 에 저장합니다. `"dari.terminal.saveLogs": true` 는 모든 SSH 터미널에, `dari.terminal.logDirectory` 는 폴더 변경.
 - **서버의 포트**: 터미널에 서버의 로컬 웹 주소(예: 개발 서버의 `http://localhost:5173/`)가 나오면 그 포트를 이 PC로 포워딩하고 열지 알림으로 제안합니다. 끄려면 `"dari.terminal.detectPorts": "off"`.
@@ -466,6 +475,7 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 | 호스트 현황 한눈에 보기… | 여러 호스트의 상태를 표 하나로, 나쁜 것 먼저 (부하·메모리·디스크·실패 유닛·재부팅·시계) |
 | 이 호스트의 파일에 sudo 사용… / 파일에 sudo 사용 중지 | root 권한이 필요한 파일을 서버의 sudo 로 편집 |
 | 키워드 강조 켜기/끄기 / 키워드 강조 규칙 편집 | SSH 터미널 출력의 단어에 색 |
+| 이 터미널의 출력 트리거 켜기/끄기 / 출력 트리거 켜기/끄기 (모든 터미널) / 출력 트리거 규칙 편집 | SSH 터미널 출력이 규칙과 맞으면 알림 또는 입력 |
 | 비밀번호 저장 / 저장된 비밀번호 삭제 | OS 키체인 |
 | 진단 정보 복사 | 버전, 익명 설정 요약, 최근 로그 (버그 신고용, 먼저 에디터로 열어 확인) |
 | 로그 보기 | 출력 패널 "Dari SSH" |
