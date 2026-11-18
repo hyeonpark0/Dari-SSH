@@ -33,7 +33,7 @@ function toForm (s: Snippet | undefined): SnippetForm {
 
 function layout (ctx: CommandContext): unknown[] {
     const hosts = ctx.store.all()
-    const groups = allGroups(ctx.store.userHosts())
+    const groups = allGroups(ctx.store.userHosts(), ctx.store.savedGroups())
     return [{
         id: 'snippet',
         label: t('Snippet'),

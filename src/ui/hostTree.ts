@@ -1,10 +1,12 @@
 /**
  * Sidebar host list (UI-01…08). Replaces Tabby's "Profiles & connections" tab.
- * Sections: my hosts (settings) and ~/.ssh/config; groups from the `group` path ("Prod/Web").
+ * Sections: my hosts (settings) and ~/.ssh/config; groups from the `group` path ("Prod/Web")
+ * and, for my hosts, the groups kept while empty in dari.hostGroups (UI-40).
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { describeProfile, HostProfile, isFtpHost } from '../config/profile'
+import { savedChildNames } from '../config/groupMove'
 import { ProfileStore } from '../config/profileStore'
 import { ConnectionManager } from '../ssh/connectionManager'
 import { ActiveForward } from '../forward/forwarder'
@@ -55,9 +57,15 @@ function groupPath (p: HostProfile): string[] {
     return (p.group ?? '').split('/').map(s => s.trim()).filter(Boolean)
 }
 
-/** Direct children of a set of hosts at a given group depth: sub-groups first, then hosts. */
-function childrenOf (hosts: HostProfile[], depth: number, keyPrefix: string): Node[] {
+/**
+ * Direct children of a set of hosts at a given group depth: sub-groups first, then hosts.
+ * `saved` (my hosts only) adds the groups kept while empty (UI-40).
+ */
+function childrenOf (hosts: HostProfile[], depth: number, keyPrefix: string, saved: readonly string[] = []): Node[] {
     const groups = new Map<string, HostProfile[]>()
+    for (const name of savedChildNames(saved, keyPrefix.split('/').slice(1).join('/'))) {
+        groups.set(name, [])
+    }
     const direct: HostProfile[] = []
     for (const h of hosts) {
         const g = groupPath(h)
@@ -109,25 +117,46 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
             const mine = this.store.userHosts()
             const fromConfig = this.store.sshConfigHosts()
             if (!fromConfig.length) {
-                return childrenOf(mine, 0, 'settings')
+                return childrenOf(mine, 0, 'settings', this.store.savedGroups())
             }
             const sections: Node[] = []
-            if (mine.length) {
+            if (mine.length || this.store.savedGroups().length) {
                 sections.push(new SectionNode(t('My hosts'), 'settings', mine))
             }
             sections.push(new SectionNode('~/.ssh/config', 'sshConfig', fromConfig))
             return sections
         }
         if (node instanceof SectionNode) {
-            return childrenOf(node.hosts, 0, node.source)
+            return childrenOf(node.hosts, 0, node.source, this.savedOf(node.source))
         }
         if (node instanceof GroupNode) {
-            return childrenOf(node.hosts, node.depth, node.key)
+            return childrenOf(node.hosts, node.depth, node.key, this.savedOf(node.source))
         }
         if (node instanceof HostNode) {
             return this.forwardsOf(node.profile).map(f => new ForwardNode(node.profile, f))
         }
         return []
+    }
+
+    /** Every group row of my hosts, depth first, with the item the sidebar shows (tests) */
+    myGroups (): { path: string, item: vscode.TreeItem }[] {
+        const out: { path: string, item: vscode.TreeItem }[] = []
+        const walk = (nodes: Node[]): void => {
+            for (const n of nodes) {
+                if (n instanceof SectionNode && n.source === 'settings') {
+                    walk(this.getChildren(n))
+                } else if (n instanceof GroupNode && n.source === 'settings') {
+                    out.push({ path: n.path, item: this.getTreeItem(n) })
+                    walk(this.getChildren(n))
+                }
+            }
+        }
+        walk(this.getChildren())
+        return out
+    }
+
+    private savedOf (source: string): string[] {
+        return source === 'settings' ? this.store.savedGroups() : []
     }
 
     private forwardsOf (p: HostProfile): ActiveForward[] {
@@ -162,10 +191,15 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
             return item
         }
         if (node instanceof GroupNode) {
-            const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded)
+            // UI-40: a group kept while empty has nothing to expand
+            const empty = !this.getChildren(node).length
+            const item = new vscode.TreeItem(node.label, empty ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Expanded)
             item.id = `group:${node.key}`
             item.contextValue = node.source === 'settings' ? 'group.settings' : 'group.sshConfig'
             item.iconPath = vscode.ThemeIcon.Folder
+            if (empty) {
+                item.description = t('no hosts')
+            }
             return item
         }
         const p = node.profile

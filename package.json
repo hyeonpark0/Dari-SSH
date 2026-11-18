@@ -424,6 +424,18 @@
         "icon": "$(edit)"
       },
       {
+        "command": "dari.newGroup",
+        "title": "%command.newGroup.title%",
+        "category": "SSH",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "dari.deleteGroup",
+        "title": "%command.deleteGroup.title%",
+        "category": "SSH",
+        "icon": "$(trash)"
+      },
+      {
         "command": "dari.setupKeyAuth",
         "title": "%command.setupKeyAuth.title%",
         "category": "SSH",
@@ -825,6 +837,11 @@
           "group": "2_misc@0"
         },
         {
+          "command": "dari.newGroup",
+          "when": "view == dari.hosts",
+          "group": "0_group@1"
+        },
+        {
           "command": "dari.copyDiagnostics",
           "when": "view == dari.hosts",
           "group": "2_misc@3"
@@ -947,9 +964,24 @@
           "group": "3_edit@2"
         },
         {
+          "command": "dari.newGroup",
+          "when": "view == dari.hosts && viewItem =~ /^(section|group)\\.settings/",
+          "group": "3_edit@0"
+        },
+        {
           "command": "dari.renameGroup",
           "when": "view == dari.hosts && viewItem == group.settings",
-          "group": "3_edit@0"
+          "group": "3_edit@1"
+        },
+        {
+          "command": "dari.deleteGroup",
+          "when": "view == dari.hosts && viewItem == group.settings",
+          "group": "3_edit@2"
+        },
+        {
+          "command": "dari.newGroup",
+          "when": "view == dari.hosts && viewItem =~ /^(host|ftp)\\.settings/",
+          "group": "3_edit@4"
         },
         {
           "command": "dari.copyToMyHosts",
@@ -1939,6 +1971,15 @@
                 "markdownDescription": "%config.hosts.items.authProfile.description%"
               }
             }
+          }
+        },
+        "dari.hostGroups": {
+          "type": "array",
+          "scope": "application",
+          "default": [],
+          "markdownDescription": "%config.hostGroups.description%",
+          "items": {
+            "type": "string"
           }
         },
         "dari.ftp.trustedCertificates": {

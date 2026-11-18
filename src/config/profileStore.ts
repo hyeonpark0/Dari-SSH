@@ -331,6 +331,17 @@ export class ProfileStore implements vscode.Disposable {
         return this.authProfileList.find(p => p.id === id)
     }
 
+    /** UI-40: groups of my hosts that are kept while empty (user value only, like dari.hosts) */
+    savedGroups (): string[] {
+        const v = this.config().inspect<unknown[]>('hostGroups')?.globalValue
+        return Array.isArray(v) ? v.filter((g): g is string => typeof g === 'string') : []
+    }
+
+    async setSavedGroups (groups: string[]): Promise<void> {
+        await this.config().update('hostGroups', groups.length ? groups : undefined, vscode.ConfigurationTarget.Global)
+        await this.reload()
+    }
+
     /** Only the user (global) value, like dari.hosts */
     rawAuthProfiles (): unknown[] {
         const v = this.config().inspect<unknown[]>('authProfiles')?.globalValue

@@ -21,6 +21,7 @@ import { sshConfigHostId } from '../../src/config/sshConfigImport'
 interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
     hostTreeItem(hostId: string): vscode.TreeItem | undefined
+    hostTreeGroups(): { path: string, item: vscode.TreeItem }[]
     trackedFolders(root: vscode.Uri): string[]
     terminalOutput(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
 }
@@ -129,7 +130,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig', 'zmodemSend', 'zmodemReceive', 'zmodemCancel', 'terminalToggleHighlight', 'editHighlightRules']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'newGroup', 'deleteGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig', 'zmodemSend', 'zmodemReceive', 'zmodemCancel', 'terminalToggleHighlight', 'editHighlightRules']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -1823,6 +1824,53 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 assert.deepEqual([web1.name, web1.group], ['web1.example.test', 'Imported/prod/web'])
             } finally {
                 await config.update('hosts', hosts, vscode.ConfigurationTarget.Global)
+            }
+        })
+
+        await step('host groups: a new group stays listed while empty, gets sub-groups and a new name, a host moving in makes it normal, deleting moves hosts up (UI-40)', async () => {
+            const hosts = vscode.workspace.getConfiguration('dari').get<object[]>('hosts') ?? []
+            const savedBefore = vscode.workspace.getConfiguration('dari').inspect<string[]>('hostGroups')?.globalValue
+            const run = <T>(id: string, args: object) => vscode.commands.executeCommand<T>(`dari.${id}`, args)
+            const saved = () => vscode.workspace.getConfiguration('dari').get<string[]>('hostGroups') ?? []
+            const row = (p: string) => api!.hostTreeGroups().find(g => g.path === p)?.item
+            const groupOf = (id: string) => (vscode.workspace.getConfiguration('dari').get<Record<string, unknown>[]>('hosts') ?? []).find(h => h.id === id)?.group
+            try {
+                assert.deepEqual(await run('newGroup', { name: 'E2E Lab' }), { path: 'E2E Lab' })
+                await waitFor('the empty group in the host list', () => !!row('E2E Lab'))
+                assert.deepEqual([row('E2E Lab')!.collapsibleState, row('E2E Lab')!.contextValue, row('E2E Lab')!.description],
+                    [vscode.TreeItemCollapsibleState.None, 'group.settings', vscode.l10n.t('no hosts')])
+
+                // A sub-group (a path makes two levels), and names that are refused
+                assert.deepEqual(await run('newGroup', { parent: 'E2E Lab', name: 'Web/Edge' }), { path: 'E2E Lab/Web/Edge' })
+                assert.deepEqual(await run('newGroup', { parent: 'E2E Lab', name: ' ' }), { refused: 'empty' })
+                assert.deepEqual(await run('newGroup', { parent: 'E2E Lab', name: 'Web/' }), { refused: 'slash' })
+                assert.deepEqual(await run('newGroup', { parent: 'E2E Lab', name: 'Web' }), { refused: 'exists' })
+                assert.deepEqual(saved(), ['E2E Lab', 'E2E Lab/Web/Edge'])
+                await waitFor('the sub-groups listed', () => !!row('E2E Lab/Web/Edge') && !!row('E2E Lab/Web'))
+                assert.equal(row('E2E Lab')!.collapsibleState, vscode.TreeItemCollapsibleState.Expanded)
+
+                // Rename knows empty groups; the sub-group follows
+                assert.equal(await run('renameGroup', { from: 'E2E Lab/Web', to: 'E2E Lab/Site' }), 'E2E Lab/Site')
+                assert.deepEqual(saved(), ['E2E Lab', 'E2E Lab/Site/Edge'])
+                await waitFor('the renamed group listed', () => !!row('E2E Lab/Site/Edge') && !row('E2E Lab/Web'))
+
+                // A host moves in: the groups are normal ones now and leave the setting
+                assert.equal(await run('moveToGroup', { hosts: [JUMP_TARGET_ID], group: 'E2E Lab/Site/Edge' }), 1)
+                assert.deepEqual([groupOf(JUMP_TARGET_ID), saved()], ['E2E Lab/Site/Edge', []])
+                await waitFor('the group shows its host', () => row('E2E Lab/Site/Edge')?.collapsibleState === vscode.TreeItemCollapsibleState.Expanded)
+
+                // Deleting a group with a host moves the host up one level; an empty one just goes
+                assert.deepEqual(await run('deleteGroup', { path: 'E2E Lab/Site/Edge', confirm: false }), { path: 'E2E Lab/Site/Edge', movedHosts: 1, movedTo: 'E2E Lab/Site' })
+                assert.equal(groupOf(JUMP_TARGET_ID), 'E2E Lab/Site')
+                assert.deepEqual(await run('newGroup', { parent: 'E2E Lab', name: 'Empty' }), { path: 'E2E Lab/Empty' })
+                await waitFor('the second empty group listed', () => !!row('E2E Lab/Empty'))
+                assert.deepEqual(await run('deleteGroup', { path: 'E2E Lab/Empty' }), { path: 'E2E Lab/Empty', movedHosts: 0, movedTo: 'E2E Lab' })
+                await waitFor('the empty group gone', () => !row('E2E Lab/Empty') && !row('E2E Lab/Site/Edge') && !!row('E2E Lab/Site'))
+                assert.deepEqual(await run('deleteGroup', { path: 'E2E Nowhere' }), { refused: 'notFound' })
+                assert.deepEqual(saved(), [])
+            } finally {
+                await config.update('hosts', hosts, vscode.ConfigurationTarget.Global)
+                await config.update('hostGroups', savedBefore, vscode.ConfigurationTarget.Global)
             }
         })
 
