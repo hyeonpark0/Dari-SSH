@@ -2536,7 +2536,7 @@
         },
         "dari.terminal.suggest.inline": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "scope": "application",
           "markdownDescription": "%config.terminal.suggest.inline.description%"
         },
