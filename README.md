@@ -31,7 +31,7 @@ Unlike Remote-SSH, no VS Code Server is installed on the server. All the server 
    - **Open Terminal**: SSH terminal
    - **Open Remote Folder**: browse the server's folders (or type a path such as `/var/www`, `~/app`, `../log`) and add one to the Explorer → open files to edit and save them
 4. The first time you connect to a server, a dialog asks you to confirm its host key fingerprint. Click **Trust and save** to record it in `~/.ssh/known_hosts`.
-5. Organize hosts in groups: drag hosts (several with Ctrl/Shift) or whole groups onto a group, a host or "My hosts". From the keyboard: right-click → **Move to Group…** / **Rename Group…**.
+5. Organize hosts in groups: drag hosts (several with Ctrl/Shift) or whole groups onto a group, a host or "My hosts". From the keyboard: right-click → **Move to Group…** / **Rename Group…**. **New Group…** (in the host list's **…** menu, or right-click "My hosts", a group or a host) makes a group before any host is in it: inside the clicked group, or next to the clicked host. An empty group stays in the list (marked "no hosts", kept in `dari.hostGroups`) until a host moves in. **Delete Group** removes an empty group at once; a group with hosts asks first, then moves its hosts and sub-groups up one level — no host is deleted.
 
 ### Switching to key login
 

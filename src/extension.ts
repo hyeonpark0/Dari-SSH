@@ -41,6 +41,8 @@ export interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
     /** The host list item of a host id (as the sidebar shows it); undefined if the id is unknown. */
     hostTreeItem(hostId: string): vscode.TreeItem | undefined
+    /** The group rows of my hosts in the host list, empty groups included (tests) */
+    hostTreeGroups(): { path: string, item: vscode.TreeItem }[]
     /** Folders below a watched remote folder that the change poller also lists (tests, diagnostics) */
     trackedFolders(root: vscode.Uri): string[]
     /** What an SSH terminal writes to the screen, escape sequences included (tests); undefined for other terminals */
@@ -192,6 +194,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
             const profile = store.get(hostId)
             return profile ? tree.getTreeItem(new HostNode(profile)) : undefined
         },
+        hostTreeGroups: () => tree.myGroups(),
         trackedFolders: root => fsProvider.trackedFolders(root),
         terminalOutput: (terminal, listener) => sshPtyFor(terminal)?.onDidWrite(listener),
     }
