@@ -2,7 +2,7 @@
   "name": "dari-ssh",
   "displayName": "Dari SSH",
   "description": "%description%",
-  "version": "0.40.0",
+  "version": "0.41.0",
   "publisher": "hyeonpark0",
   "license": "MIT",
   "repository": {
