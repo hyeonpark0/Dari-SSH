@@ -744,6 +744,24 @@
         "title": "%command.manageAuthProfiles.title%",
         "category": "SSH",
         "icon": "$(account)"
+      },
+      {
+        "command": "dari.terminalSuggest",
+        "title": "%command.terminalSuggest.title%",
+        "category": "SSH",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "dari.terminalToggleSuggest",
+        "title": "%command.terminalToggleSuggest.title%",
+        "category": "SSH",
+        "icon": "$(lightbulb-autofix)"
+      },
+      {
+        "command": "dari.clearCommandHistory",
+        "title": "%command.clearCommandHistory.title%",
+        "category": "SSH",
+        "icon": "$(clear-all)"
       }
     ],
     "keybindings": [
@@ -1259,6 +1277,11 @@
           "command": "dari.zmodemReceive",
           "when": "dari.isSshTerminal && config.dari.terminal.zmodem",
           "group": "dari-zmodem@2"
+        },
+        {
+          "command": "dari.terminalToggleSuggest",
+          "when": "dari.isSshTerminal",
+          "group": "dari@9"
         }
       ],
       "terminal/context": [
@@ -1301,6 +1324,16 @@
           "command": "dari.zmodemReceive",
           "when": "dari.isSshTerminal && config.dari.terminal.zmodem",
           "group": "dari-zmodem@2"
+        },
+        {
+          "command": "dari.terminalSuggest",
+          "when": "dari.isSshTerminal",
+          "group": "dari-suggest@1"
+        },
+        {
+          "command": "dari.terminalToggleSuggest",
+          "when": "dari.isSshTerminal",
+          "group": "dari-suggest@2"
         }
       ],
       "commandPalette": [
@@ -1438,6 +1471,10 @@
         },
         {
           "command": "dari.zmodemCancel",
+          "when": "dari.isSshTerminal"
+        },
+        {
+          "command": "dari.terminalSuggest",
           "when": "dari.isSshTerminal"
         }
       ],
@@ -2496,6 +2533,48 @@
               }
             }
           }
+        },
+        "dari.terminal.suggest.inline": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.suggest.inline.description%"
+        },
+        "dari.terminal.suggest.acceptKey": {
+          "type": "string",
+          "enum": [
+            "both",
+            "tab",
+            "right"
+          ],
+          "default": "both",
+          "scope": "application",
+          "enumDescriptions": [
+            "%config.terminal.suggest.acceptKey.enumDescriptions.both%",
+            "%config.terminal.suggest.acceptKey.enumDescriptions.tab%",
+            "%config.terminal.suggest.acceptKey.enumDescriptions.right%"
+          ],
+          "markdownDescription": "%config.terminal.suggest.acceptKey.description%"
+        },
+        "dari.terminal.suggest.ctrlSpace": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.suggest.ctrlSpace.description%"
+        },
+        "dari.terminal.suggest.history": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.suggest.history.description%"
+        },
+        "dari.terminal.suggest.historySize": {
+          "type": "integer",
+          "default": 500,
+          "minimum": 10,
+          "maximum": 10000,
+          "scope": "application",
+          "markdownDescription": "%config.terminal.suggest.historySize.description%"
         },
         "dari.terminal.triggers.enabled": {
           "type": "boolean",

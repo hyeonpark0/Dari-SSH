@@ -19,6 +19,7 @@ import { DetectedPort, PortDetector } from './portDetect'
 import { inputBroadcast } from './broadcast'
 import { ZmodemDetector, ZmodemStart } from './zmodem'
 import { CompiledRule, OutputHighlighter } from './highlight'
+import { ghostSequence, GHOST_CLEAR, InputLine } from './suggest'
 import type { ZmodemIo } from './zmodemSession'
 
 /** A ZModem transfer that owns the shell channel while it runs (src/ui/zmodem.ts) */
@@ -58,6 +59,27 @@ export interface TerminalHooks {
      * files dropped on the terminal (TERM-30) and must not reach the shell.
      */
     drop?(pty: SshPseudoterminal, data: string): boolean
+    /** TERM-31: command suggestions (gray text after the cursor, Ctrl+Space list); none = off */
+    suggest?: SuggestHooks
+}
+
+export interface SuggestOptions {
+    /** Gray text from the history while typing */
+    inline: boolean
+    acceptTab: boolean
+    acceptRight: boolean
+    /** Ctrl+Space opens the suggestion list */
+    list: boolean
+}
+
+export interface SuggestHooks {
+    options (pty: SshPseudoterminal): SuggestOptions
+    /** The whole command to suggest for the typed line, or undefined */
+    inline (pty: SshPseudoterminal, line: string): string | undefined
+    /** A line the user ran (echoed by the shell, so not a password) */
+    record (pty: SshPseudoterminal, line: string): void
+    /** Ctrl+Space */
+    openList (pty: SshPseudoterminal): void
 }
 
 let hooks: TerminalHooks = {}
@@ -93,6 +115,9 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     private _cwdReported = false
     /** Last window title the shell set (OSC 0 / 2), also when the tab does not show it */
     private _shellTitle?: string
+    /** TERM-31: the command line being typed, and the gray text shown after it */
+    private input = new InputLine()
+    private ghost?: string
     /** A shell has been open in this terminal at least once */
     private wasOpen = false
     /** Automatic reconnect attempts since the shell was last open */
@@ -128,6 +153,95 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
 
     get shellTitle (): string | undefined {
         return this._shellTitle
+    }
+
+    /** The command line being typed (TERM-31); `certain` false when the shell changed it in ways not followed */
+    get typedLine (): { text: string, word: string, certain: boolean } {
+        return { text: this.input.text, word: this.input.word, certain: this.input.certain }
+    }
+
+    /** Types a chosen suggestion: `erase` characters before the cursor are deleted first (TERM-31) */
+    typeSuggestion (erase: number, text: string): void {
+        if (this.phase !== 'open' || this.transfer) {
+            return
+        }
+        this.clearGhost()
+        const data = '\x7f'.repeat(erase) + text
+        this.trackInput(data, true)
+        this.typeIntoShell(data)
+        inputBroadcast.input(this, data)
+    }
+
+    private clearGhost (): void {
+        if (this.ghost !== undefined) {
+            this.ghost = undefined
+            this.write(GHOST_CLEAR)
+        }
+    }
+
+    /** Gray text after the cursor: the rest of the last command that starts like the typed line */
+    private showGhost (): void {
+        const s = hooks.suggest
+        if (!s || this.phase !== 'open' || this.transfer || this.highlighter.alternateScreen || !this.input.readyForGhost || !s.options(this).inline) {
+            return
+        }
+        const typed = this.input.text
+        const full = s.inline(this, typed)
+        if (!full || full.length <= typed.length || !full.startsWith(typed)) {
+            return
+        }
+        this.ghost = full.slice(typed.length)
+        this.write(ghostSequence(this.ghost))
+    }
+
+    /** Keys for the suggestions: Ctrl+Space, and Tab / → / Shift+Tab while gray text shows */
+    private suggestKey (data: string): boolean {
+        const s = hooks.suggest
+        if (!s) {
+            return false
+        }
+        if (data === '\x00') {
+            if (!s.options(this).list) {
+                return false
+            }
+            this.clearGhost()
+            s.openList(this)
+            return true
+        }
+        if (this.ghost === undefined) {
+            return false
+        }
+        const o = s.options(this)
+        if ((data === '\t' && o.acceptTab) || ((data === '\x1b[C' || data === '\x1bOC') && o.acceptRight)) {
+            const rest = this.ghost
+            this.clearGhost()
+            this.trackInput(rest, true)
+            this.typeIntoShell(rest)
+            inputBroadcast.input(this, rest)
+            return true
+        }
+        if (data === '\x1b[Z' && (o.acceptTab || o.acceptRight)) {
+            // Shift+Tab: the shell's own completion while gray text shows
+            this.clearGhost()
+            this.trackInput('\t', true)
+            this.typeIntoShell('\t')
+            inputBroadcast.input(this, '\t')
+            return true
+        }
+        return false
+    }
+
+    /** Follows the command line; `byUser` false: typed by the extension or mirrored from another terminal */
+    private trackInput (data: string, byUser: boolean): void {
+        if (!byUser) {
+            this.input.unsure()
+            return
+        }
+        for (const done of this.input.input(data)) {
+            if (done.record) {
+                hooks.suggest?.record(this, done.line)
+            }
+        }
     }
 
     get isOpen (): boolean {
@@ -194,6 +308,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     }
 
     private line (s: string): void {
+        this.clearGhost()
         this.write(`\r${TAG} ${s.replace(/\r?\n/g, '\r\n      ')}\r\n`)
     }
 
@@ -232,6 +347,8 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             this.attachChannel(channel)
             this._cwdReported = false
             this._shellTitle = undefined
+            this.input = new InputLine()
+            this.ghost = undefined
 
             const dir = this.initialPath ?? (this.profile.rememberCwd ? hooks.rememberedCwd?.(this.profile) : undefined) ?? this.profile.remotePath
             if (dir) {
@@ -320,6 +437,8 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
 
     private onText (channel: ClientChannel, data: Buffer): void {
         const text = this.decoder.decode(data, { stream: true })
+        // The gray text goes before the shell's output reaches the screen (the cursor is where the shell left it)
+        this.clearGhost()
         this.show(text)
         if (text) {
             this.activity++
@@ -356,6 +475,10 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
                 channel.write(s)
             }
         }
+        for (const line of this.input.output(text)) {
+            hooks.suggest?.record(this, line)
+        }
+        this.showGhost()
     }
 
     private attachChannel (channel: ClientChannel): void {
@@ -480,9 +603,13 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
                     }
                     return
                 }
+                if (mirror && this.suggestKey(data)) {
+                    return
+                }
                 if (mirror && hooks.drop?.(this, data)) {
                     return
                 }
+                this.trackInput(data, mirror)
                 this.typeIntoShell(data)
                 if (mirror) {
                     inputBroadcast.input(this, data)
@@ -518,6 +645,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     /** Input typed in another terminal of the broadcast group */
     mirrorInput (data: string): void {
         if (this.phase === 'open' && !this.transfer) {
+            this.trackInput(data, false)
             this.typeIntoShell(data)
         }
     }
@@ -554,6 +682,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     }
 
     setDimensions (dimensions: vscode.TerminalDimensions): void {
+        this.clearGhost()
         this.dims = dimensions
         this.channel?.setWindow(dimensions.rows, dimensions.columns, 0, 0)
     }

@@ -27,7 +27,7 @@ function mode (): DropUploadMode {
 }
 
 /** The shell's current folder: reported by the shell (OSC 7), or read from a `user@host: dir` title */
-async function currentFolder (ctx: CommandContext, pty: SshPseudoterminal): Promise<string | undefined> {
+export async function currentFolder (ctx: CommandContext, pty: SshPseudoterminal): Promise<string | undefined> {
     if (pty.cwdReported && pty.cwd) {
         return pty.cwd
     }

@@ -15,7 +15,7 @@ import { deleteSnippet, openSnippetEditor } from './snippetEditor'
 import { rawSnippets, SnippetNode, writeSnippets } from './snippetView'
 
 /** Only user settings: a workspace must not be able to inject commands into SSH terminals */
-function savedSnippets (): Snippet[] {
+export function savedSnippets (): Snippet[] {
     return parseSnippets(rawSnippets())
 }
 

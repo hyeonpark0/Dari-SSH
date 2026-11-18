@@ -2142,6 +2142,113 @@ other.example ssh-ed25519 ${current.toString('base64')}
             }
         })
 
+        await step('command suggestions: echoed commands are remembered (passwords are not), gray text after the cursor, Tab takes it, Shift+Tab is the shell\'s, the Ctrl+Space list (TERM-31)', async () => {
+            type Item = { kind: string, value: string, description?: string }
+            const config = vscode.workspace.getConfiguration('dari')
+            const commands = await vscode.commands.getCommands(true)
+            for (const id of ['terminalSuggest', 'terminalToggleSuggest', 'clearCommandHistory']) {
+                assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
+            }
+            const history = async (): Promise<string[]> => ((await vscode.commands.executeCommand<{ cmd: string }[]>('dari.terminalSuggest', { history: HOST_ID })) ?? []).map(e => e.cmd)
+            fs.writeFileSync(path.join(srv.root, 'home', 'suggest-me.txt'), 'x')
+            await vscode.commands.executeCommand('dari.clearCommandHistory', { hostId: HOST_ID })
+            const toggled = await vscode.commands.executeCommand<{ inline: boolean }>('dari.terminalToggleSuggest', { enabled: true })
+            assert.deepEqual(toggled, { inline: true })
+            await waitFor('the E2E host is in the host list', () => !!api!.hostTreeItem(HOST_ID))
+            srv.events.length = 0
+            const ssh = api!.openTerminal(HOST_ID)!
+            const shown: string[] = []
+            const sub = api!.terminalOutput(ssh, d => shown.push(d))
+            try {
+                await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
+                await waitFor('the terminal is active', () => vscode.window.activeTerminal === ssh)
+                ssh.sendText('plain-echo', true)
+                await waitFor('plain echo', () => srv.events.includes('shell:data:plain-echo\r'))
+                // Letter by letter, each echoed before the next, like a person typing
+                const type = async (keys: string): Promise<void> => {
+                    for (const k of keys) {
+                        const before = shown.join('').length
+                        ssh.sendText(k, false)
+                        await waitFor(`echo of ${JSON.stringify(k)}`, () => shown.join('').length > before)
+                        await new Promise(r => setTimeout(r, 20))
+                    }
+                }
+                await type('uptime -p\r')
+                for (const start = Date.now(); !(await history()).includes('uptime -p');) {
+                    if (Date.now() - start > 10000) {
+                        throw new Error(`the command was not remembered: ${JSON.stringify(await history())}`)
+                    }
+                    await new Promise(r => setTimeout(r, 50))
+                }
+
+                // A password prompt does not echo: the answer is not remembered
+                ssh.sendText('ask-secret', true)
+                await waitFor('the password prompt', () => shown.join('').includes('Password: '))
+                for (const k of 'hunter2') {
+                    ssh.sendText(k, false)
+                    await new Promise(r => setTimeout(r, 20))
+                }
+                ssh.sendText('\r', false)
+                await waitFor('the prompt answered', () => srv.events.includes('shell:data:\r') && shown.join('').endsWith('\r\n'))
+                await new Promise(r => setTimeout(r, 300))
+                assert.ok(!(await history()).some(c => c.includes('hunter2')), 'the password was not remembered')
+
+                // Gray text after the cursor; Tab types the rest
+                shown.length = 0
+                await type('upt')
+                await waitFor('gray text', () => shown.join('').includes('\x1b[90mime -p\x1b[0m'))
+                srv.events.length = 0
+                ssh.sendText('\t', false)
+                await waitFor('Tab took the suggestion', () => srv.events.includes('shell:data:ime -p'))
+                assert.ok(!srv.events.includes('shell:data:\t'), 'the Tab itself did not reach the shell')
+                await type('\r')
+
+                // Shift+Tab while gray text shows: the shell's own completion
+                shown.length = 0
+                await type('upt')
+                await waitFor('gray text again', () => shown.join('').includes('\x1b[90mime -p'))
+                srv.events.length = 0
+                ssh.sendText('\x1b[Z', false)
+                await waitFor('Shift+Tab sent a Tab to the shell', () => srv.events.includes('shell:data:\t'))
+                ssh.sendText('\x03', false)
+
+                // The list: history and the catalog for the command name, files for an argument
+                await type('upt')
+                const items = await vscode.commands.executeCommand<Item[]>('dari.terminalSuggest', { list: true })
+                assert.ok(items.some(i => i.kind === 'line' && i.value === 'uptime -p'), JSON.stringify(items.slice(0, 5)))
+                assert.ok(items.some(i => i.kind === 'word' && i.value === 'uptime' && /load|부하/.test(i.description ?? '')))
+                srv.events.length = 0
+                assert.equal(await vscode.commands.executeCommand('dari.terminalSuggest', { choose: 'uptime -p' }), true)
+                await waitFor('the choice is typed', () => srv.events.includes('shell:data:ime -p'))
+                await type('\r')
+                ssh.sendText('report-cwd /home', true)
+                await waitFor('the folder is reported', () => srv.events.includes('shell:data:report-cwd /home\r'))
+                await new Promise(r => setTimeout(r, 200))
+                await type('cat sugg')
+                const files = await vscode.commands.executeCommand<Item[]>('dari.terminalSuggest', { list: true })
+                assert.ok(files.some(i => i.value === 'suggest-me.txt'), JSON.stringify(files))
+                srv.events.length = 0
+                await vscode.commands.executeCommand('dari.terminalSuggest', { choose: 'suggest-me.txt' })
+                await waitFor('the file name is completed', () => srv.events.includes('shell:data:est-me.txt '))
+
+                // Off: no gray text
+                ssh.sendText('\x03', false)
+                await vscode.commands.executeCommand('dari.terminalToggleSuggest', { enabled: false })
+                shown.length = 0
+                await type('upt')
+                await new Promise(r => setTimeout(r, 300))
+                assert.ok(!shown.join('').includes('\x1b[90m'), 'no gray text when off')
+                ssh.sendText('\x15', false)
+                assert.ok(await vscode.commands.executeCommand<number>('dari.clearCommandHistory', { hostId: HOST_ID }) >= 2)
+                assert.deepEqual(await history(), [])
+            } finally {
+                sub?.dispose()
+                ssh.dispose()
+                await config.update('terminal.suggest.inline', undefined, vscode.ConfigurationTarget.Global)
+                fs.rmSync(path.join(srv.root, 'home', 'suggest-me.txt'), { force: true })
+            }
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()

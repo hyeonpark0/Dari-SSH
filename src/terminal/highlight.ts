@@ -155,6 +155,12 @@ export class OutputHighlighter {
     /** Non-default text attributes now on (SGR), by kind */
     private readonly styled = new Set<string>()
     private altScreen = false
+
+    /** A full-screen program (vim, less, top) has the screen now (TERM-31: no gray text then) */
+    get alternateScreen (): boolean {
+        return this.altScreen
+    }
+
     /** Where plain text goes during feed() */
     private plain?: (text: string) => void
 
