@@ -40,7 +40,7 @@ function setting<T> (key: string, fallback: T): T {
 export function suggestOptions (): SuggestOptions {
     const accept = setting<string>('acceptKey', 'both')
     return {
-        inline: setting('inline', false),
+        inline: setting('inline', true),
         acceptTab: accept === 'tab' || accept === 'both',
         acceptRight: accept === 'right' || accept === 'both',
         list: setting('ctrlSpace', true),
@@ -382,7 +382,7 @@ export function registerSuggestCommands (ctx: CommandContext, reg: Register): vs
         }),
         reg('terminalToggleSuggest', t('Turn gray suggestions on/off'), async (arg: unknown) => {
             const wanted = (arg as { enabled?: unknown } | undefined)?.enabled
-            const next = typeof wanted === 'boolean' ? wanted : !setting('inline', false)
+            const next = typeof wanted === 'boolean' ? wanted : !setting('inline', true)
             await vscode.workspace.getConfiguration(CONFIG_SECTION).update('terminal.suggest.inline', next, vscode.ConfigurationTarget.Global)
             if (typeof wanted !== 'boolean') {
                 void vscode.window.showInformationMessage(next
