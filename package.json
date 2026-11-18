@@ -2247,6 +2247,22 @@
           ],
           "markdownDescription": "%config.terminal.sudoPassword.description%"
         },
+        "dari.terminal.dropUpload": {
+          "type": "string",
+          "enum": [
+            "upload",
+            "ask",
+            "off"
+          ],
+          "default": "upload",
+          "scope": "application",
+          "enumDescriptions": [
+            "%config.terminal.dropUpload.enumDescriptions.upload%",
+            "%config.terminal.dropUpload.enumDescriptions.ask%",
+            "%config.terminal.dropUpload.enumDescriptions.off%"
+          ],
+          "markdownDescription": "%config.terminal.dropUpload.description%"
+        },
         "dari.terminal.restore": {
           "type": "string",
           "enum": [

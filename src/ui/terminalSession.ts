@@ -16,6 +16,7 @@ import { CommandContext } from './common'
 import { offerPortForward } from './portForwardOffer'
 import { autoLogging, logOutput, startLog, stopLog } from './terminalLogging'
 import { notifyOutput } from './terminalNotify'
+import { handleDrop } from './terminalDrop'
 import { highlightRules } from './terminalHighlight'
 import { resetTriggers, triggerOutput } from './terminalTriggers'
 import { zmodemHook } from './zmodem'
@@ -124,6 +125,7 @@ export function setupTerminalSessions (ctx: CommandContext, workspaceState: vsco
         },
         zmodem: zmodemHook,
         highlights: () => highlightRules(),
+        drop: (pty, data) => handleDrop(ctx, pty, data),
     })
     disposables.push({ dispose: () => setTerminalHooks({}) })
 

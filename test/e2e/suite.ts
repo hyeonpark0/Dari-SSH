@@ -1978,7 +1978,8 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await vscode.commands.executeCommand('dari.manageKeys', { action: 'exportPublicKey', path: file, to: exported })
             assert.equal(fs.readFileSync(exported, 'utf8'), pub)
 
-            const hosts = config.get<object[]>('hosts') ?? []
+            // the current list (the suite's `config` is a snapshot from before the E2E hosts were added)
+            const hosts = vscode.workspace.getConfiguration('dari').get<object[]>('hosts') ?? []
             try {
                 const keys = await vscode.commands.executeCommand<string[]>('dari.manageKeys', { action: 'useInHost', path: file, profileId: HOST_ID })
                 // added after the host's own key, in ~ form when it is under the home folder
@@ -2004,6 +2005,74 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await new Promise(r => setTimeout(r, 500))
             await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
             await shown
+        })
+
+        await step('drop to upload: files and a folder dropped on an SSH terminal go into the shell folder (OSC 7, else the title), not typed; off types the path (TERM-30)', async () => {
+            const config = vscode.workspace.getConfiguration('dari')
+            const local = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-drop-'))
+            const file = path.join(local, 'drop me.txt')
+            fs.writeFileSync(file, 'alpha')
+            const folder = path.join(local, 'dropdir')
+            fs.mkdirSync(folder)
+            fs.writeFileSync(path.join(folder, 'b.txt'), 'beta')
+            const into = (name: string): string => {
+                const dir = path.join(srv.root, 'home', name)
+                fs.mkdirSync(dir, { recursive: true })
+                return dir
+            }
+            const first = into('drop1')
+            const second = into('drop2')
+            const typed = (text: string): boolean => srv.events.some(e => e.startsWith('shell:data:') && e.includes(text))
+            const terminals: vscode.Terminal[] = []
+            const open = async (): Promise<vscode.Terminal> => {
+                const before = srv.events.filter(e => e.startsWith('shell:start:')).length
+                // earlier steps put the host list back; the store follows the setting a moment later
+                await waitFor('the E2E host is in the host list', () => !!api!.hostTreeItem(HOST_ID))
+                const term = api!.openTerminal(HOST_ID)
+                assert.ok(term, `no terminal for ${HOST_ID}; hosts: ${JSON.stringify((vscode.workspace.getConfiguration('dari').get<{ id: string }[]>('hosts') ?? []).map(h => h.id))}`)
+                terminals.push(term)
+                await waitFor('shell', () => srv.events.filter(e => e.startsWith('shell:start:')).length > before)
+                return term
+            }
+            try {
+                await config.update('terminal.dropUpload', undefined, vscode.ConfigurationTarget.Global)
+                srv.events.length = 0
+
+                // The shell reports its folder (OSC 7): a file with a space and a folder, dropped together
+                const ssh = await open()
+                ssh.sendText('report-cwd /home/drop1', true)
+                await waitFor('the folder is reported', () => typed('report-cwd /home/drop1'))
+                await new Promise(r => setTimeout(r, 300))
+                ssh.sendText(`${file} ${folder}`, false)
+                await waitFor('uploaded into the reported folder', () => fs.existsSync(path.join(first, 'drop me.txt')) && fs.existsSync(path.join(first, 'dropdir', 'b.txt')))
+                assert.equal(fs.readFileSync(path.join(first, 'drop me.txt'), 'utf8'), 'alpha')
+                assert.equal(fs.readFileSync(path.join(first, 'dropdir', 'b.txt'), 'utf8'), 'beta')
+                assert.ok(!typed('drop me.txt'), 'the local paths were not typed into the shell')
+
+                // No OSC 7: the folder from a "user@host: dir" title; a quoted path (as a shell would get it)
+                const ssh2 = await open()
+                ssh2.sendText('set-title pw@e2e: /home/drop2', true)
+                await waitFor('the title is set', () => typed('set-title pw@e2e'))
+                await new Promise(r => setTimeout(r, 300))
+                ssh2.sendText(`'${file}'`, false)
+                await waitFor('uploaded into the folder of the title', () => fs.existsSync(path.join(second, 'drop me.txt')))
+                assert.ok(!typed('drop me.txt'))
+
+                // Typing is untouched: a command with a path is sent as it is
+                ssh2.sendText(`cat ${file}`, false)
+                await waitFor('a command is typed', () => typed(`cat ${file}`))
+
+                // off: VS Code's usual behavior, the path is typed
+                await config.update('terminal.dropUpload', 'off', vscode.ConfigurationTarget.Global)
+                ssh2.sendText(folder, false)
+                await waitFor('the path is typed when off', () => srv.events.includes(`shell:data:${folder}`))
+            } finally {
+                await config.update('terminal.dropUpload', undefined, vscode.ConfigurationTarget.Global)
+                for (const term of terminals) {
+                    term.dispose()
+                }
+                fs.rmSync(local, { recursive: true, force: true })
+            }
         })
 
         console.log('E2E passed')

@@ -53,6 +53,11 @@ export interface TerminalHooks {
     zmodem?(pty: SshPseudoterminal, start: ZmodemStart, io: ZmodemIo, done: (rest: Buffer) => void): ZmodemTransfer | undefined
     /** Keyword highlighting rules for this terminal's output now (TERM-27); none: show it as it is */
     highlights?(pty: SshPseudoterminal): CompiledRule[] | undefined
+    /**
+     * Input the user typed or VS Code sent (not the extension's own); true when it was taken as
+     * files dropped on the terminal (TERM-30) and must not reach the shell.
+     */
+    drop?(pty: SshPseudoterminal, data: string): boolean
 }
 
 let hooks: TerminalHooks = {}
@@ -84,6 +89,10 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     private phase: 'connecting' | 'open' | 'waiting' | 'ended' | 'closed' = 'connecting'
     private abort?: AbortController
     private _cwd?: string
+    /** _cwd came from the shell (OSC 7) since the shell opened, not from the cd we typed */
+    private _cwdReported = false
+    /** Last window title the shell set (OSC 0 / 2), also when the tab does not show it */
+    private _shellTitle?: string
     /** A shell has been open in this terminal at least once */
     private wasOpen = false
     /** Automatic reconnect attempts since the shell was last open */
@@ -110,6 +119,15 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     /** Last directory the remote shell reported (OSC 7), or the directory we cd'd into. */
     get cwd (): string | undefined {
         return this._cwd
+    }
+
+    /** cwd is what the shell last reported (it follows cd), not only where it started */
+    get cwdReported (): boolean {
+        return this._cwdReported
+    }
+
+    get shellTitle (): string | undefined {
+        return this._shellTitle
     }
 
     get isOpen (): boolean {
@@ -212,6 +230,8 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             this.wasOpen = true
             this.reconnectAttempts = 0
             this.attachChannel(channel)
+            this._cwdReported = false
+            this._shellTitle = undefined
 
             const dir = this.initialPath ?? (this.profile.rememberCwd ? hooks.rememberedCwd?.(this.profile) : undefined) ?? this.profile.remotePath
             if (dir) {
@@ -305,9 +325,15 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             this.activity++
         }
         const ev = this.osc.feed(text)
+        if (ev.cwd) {
+            this._cwdReported = true
+        }
         if (ev.cwd && ev.cwd !== this._cwd) {
             this._cwd = ev.cwd
             hooks.cwdChanged?.(this, ev.cwd)
+        }
+        if (ev.title !== undefined) {
+            this._shellTitle = ev.title
         }
         if (text) {
             hooks.output?.(this, text)
@@ -452,6 +478,9 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
                     if (data.includes('')) {
                         this.transfer.cancel()
                     }
+                    return
+                }
+                if (mirror && hooks.drop?.(this, data)) {
                     return
                 }
                 this.typeIntoShell(data)
