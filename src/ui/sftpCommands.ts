@@ -39,7 +39,8 @@ async function exists (uri: vscode.Uri): Promise<boolean> {
 }
 
 /** Copies with progress; asks before overwriting. Works across file systems (sftp ↔ local). */
-async function copyAll (pairs: { from: vscode.Uri, to: vscode.Uri }[], title: string): Promise<number> {
+/** Copies with a progress notification, asking before overwriting; returns how many were copied */
+export async function copyAll (pairs: { from: vscode.Uri, to: vscode.Uri }[], title: string): Promise<number> {
     let overwriteAll = false
     let done = 0
     const overwrite = t('Overwrite')

@@ -1,0 +1,69 @@
+import { describe, it } from 'node:test'
+import * as assert from 'node:assert/strict'
+import { droppedPaths, expandHome, remoteTarget, titleFolder } from '../../src/terminal/dropUpload'
+
+describe('drop to upload: dropped paths (TERM-30)', () => {
+    const posixFiles = new Set(['/home/me/a.txt', '/home/me/my file.txt', '/home/me/dir', '/tmp/x', '/tmp/x y'])
+    const posix = (data: string): string[] | undefined => droppedPaths(data, p => posixFiles.has(p), 'linux')
+    const winFiles = new Set(['C:\\Users\\me\\a.txt', 'C:\\Users\\me\\My Docs', 'C:\\Users\\me\\My Docs\\b c.txt', 'D:\\x', '\\\\srv\\share\\f.txt'])
+    const win = (data: string): string[] | undefined => droppedPaths(data, p => winFiles.has(p), 'win32')
+
+    it('takes input that is only existing local paths', () => {
+        assert.deepEqual(posix('/home/me/a.txt'), ['/home/me/a.txt'])
+        assert.deepEqual(posix('/home/me/a.txt '), ['/home/me/a.txt'], 'a trailing space')
+        assert.deepEqual(posix('/home/me/my file.txt'), ['/home/me/my file.txt'], 'spaces without quotes')
+        assert.deepEqual(posix('/home/me/a.txt /home/me/my file.txt /home/me/dir'), ['/home/me/a.txt', '/home/me/my file.txt', '/home/me/dir'])
+        assert.deepEqual(posix('/tmp/x y /tmp/x'), ['/tmp/x y', '/tmp/x'], 'longest name first, then the rest')
+        assert.deepEqual(posix('\x1b[200~/home/me/a.txt\x1b[201~'), ['/home/me/a.txt'], 'bracketed paste')
+        assert.deepEqual(posix('/home/me/a.txt /home/me/a.txt'), ['/home/me/a.txt'], 'once each')
+    })
+
+    it('understands quoting and backslash escapes', () => {
+        assert.deepEqual(posix('\'/home/me/my file.txt\''), ['/home/me/my file.txt'])
+        assert.deepEqual(posix('"/home/me/my file.txt" \'/tmp/x\''), ['/home/me/my file.txt', '/tmp/x'])
+        assert.deepEqual(posix('/home/me/my\\ file.txt'), ['/home/me/my file.txt'])
+        assert.deepEqual(win('\'C:\\Users\\me\\My Docs\\b c.txt\''), ['C:\\Users\\me\\My Docs\\b c.txt'], 'PowerShell style')
+    })
+
+    it('Windows paths with either slash, drives and shares', () => {
+        assert.deepEqual(win('C:\\Users\\me\\a.txt'), ['C:\\Users\\me\\a.txt'])
+        assert.deepEqual(win('C:/Users/me/a.txt'), ['C:\\Users\\me\\a.txt'], 'VS Code may send forward slashes')
+        assert.deepEqual(win('C:\\Users\\me\\My Docs D:\\x'), ['C:\\Users\\me\\My Docs', 'D:\\x'])
+        assert.deepEqual(win('\\\\srv\\share\\f.txt'), ['\\\\srv\\share\\f.txt'])
+    })
+
+    it('leaves everything else to the shell', () => {
+        for (const data of ['l', 'ls -l /home/me/a.txt', '/home/me/a.txt\r', 'cat /home/me/a.txt', '/home/me/missing', 'home/me/a.txt',
+            '/home/me/a.txt /nope', '/home/me/a.txt\x1b[A', '', ' ', '/', '\'/home/me/a.txt', '/home/me/a.txt\\']) {
+            assert.equal(posix(data), undefined, JSON.stringify(data))
+        }
+        assert.equal(win('/home/me/a.txt'), undefined, 'not absolute on Windows')
+        assert.equal(win('C:\\Users\\me\\a.txt\r'), undefined)
+        assert.equal(droppedPaths('/x'.repeat(40000), () => true, 'linux'), undefined, 'too long')
+    })
+
+    it('a space after a quoted path is required', () => {
+        assert.equal(posix('\'/tmp/x\'/tmp/x'), undefined)
+    })
+})
+
+describe('drop to upload: the shell folder (TERM-30)', () => {
+    it('reads user@host: dir titles', () => {
+        assert.deepEqual(titleFolder('me@web1: ~/src/app'), { user: 'me', dir: '~/src/app' })
+        assert.deepEqual(titleFolder('me@web1: ~'), { user: 'me', dir: '~' })
+        assert.deepEqual(titleFolder('root@web1:/etc/nginx/'), { user: 'root', dir: '/etc/nginx' })
+        assert.deepEqual(titleFolder('me@web1: /'), { user: 'me', dir: '/' })
+        assert.deepEqual(titleFolder('me@web1: /srv/my files'), { user: 'me', dir: '/srv/my files' })
+        for (const title of [undefined, '', 'vim notes.txt', 'me@web1', 'web1: /etc', 'me@web1: src', 'top - 10:00:01 up 3 days']) {
+            assert.equal(titleFolder(title), undefined, String(title))
+        }
+    })
+
+    it('expands ~ and builds the remote path', () => {
+        assert.equal(expandHome('~', '/home/me'), '/home/me')
+        assert.equal(expandHome('~/src', '/home/me'), '/home/me/src')
+        assert.equal(expandHome('/etc', '/home/me'), '/etc')
+        assert.equal(remoteTarget('/home/me', 'C:\\Users\\me\\a b.txt', 'win32'), '/home/me/a b.txt')
+        assert.equal(remoteTarget('/', '/tmp/x', 'linux'), '/x')
+    })
+})

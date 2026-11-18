@@ -8,7 +8,8 @@
  *   twofa  — publickey first, then keyboard-interactive (partial success)
  *
  * Shell: echoes input back as "echo:<data>", prints "TERM=<term> SIZE=<cols>x<rows>" on start,
- * reports window changes, and closes on "exit\r".
+ * reports window changes, closes on "exit\r", and sends OSC 7 / a title for "report-cwd <dir>" /
+ * "set-title <text>" (what a shell prompt sends).
  * SFTP: served from a temporary directory (`root`); remote "/" maps to it.
  */
 import * as fs from 'fs'
@@ -544,6 +545,15 @@ export async function startTestServer (): Promise<TestServer> {
                             asking = true
                             buffer += '[y/N] '
                             stream.write('\nDeploy to production? \x1b[1m[y/N]\x1b[0m ')
+                        }
+                        // report-cwd <dir> / set-title <text>: what a shell prompt sends (OSC 7 / OSC 0), for drop to upload
+                        const reported = /report-cwd (\S+)\r$/.exec(buffer)
+                        if (reported) {
+                            stream.write(`\x1b]7;file://e2e${reported[1]}\x07`)
+                        }
+                        const titled = /set-title ([^\r]+)\r$/.exec(buffer)
+                        if (titled) {
+                            stream.write(`\x1b]0;${titled[1]}\x07`)
                         }
                         if (buffer.endsWith('exit\r')) {
                             stream.exit(0)
