@@ -8,6 +8,7 @@ import { migrateLegacySettings } from './config/legacyMigration'
 import { ConnectionManager } from './ssh/connectionManager'
 import { KnownHostsStore } from './ssh/knownHosts'
 import { SFTP_SCHEME, SftpFileSystemProvider } from './sftp/sftpFileSystem'
+import { FtpConnections } from './ftp/ftpConnections'
 import { registerCommands } from './ui/commands'
 import { HostNode, HostTreeProvider } from './ui/hostTree'
 import { HostStatusMonitor } from './ui/hostListStatus'
@@ -112,7 +113,10 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     context.subscriptions.push(store)
 
     // Register the file system before the first reload so sftp:// editors restored on startup resolve
-    const fsProvider = new SftpFileSystemProvider(id => store.get(id), connections, logger)
+    // CONN-35: FTP / FTPS hosts (files only)
+    const ftpConnections = new FtpConnections(secrets, ui, context.globalState, logger)
+    context.subscriptions.push(ftpConnections)
+    const fsProvider = new SftpFileSystemProvider(id => store.get(id), connections, logger, ftpConnections)
     fileSystem = fsProvider
     context.subscriptions.push(fsProvider)
     // Another extension (usually the pre-rename build) may own sftp:// already: keep going without files
@@ -134,7 +138,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
 
     const hostStatus = new HostStatusMonitor(connections, logger)
     context.subscriptions.push(hostStatus)
-    const tree = new HostTreeProvider(store, connections, hostStatus)
+    const tree = new HostTreeProvider(store, connections, hostStatus, ftpConnections)
 
     const holds = new ConnectionHolds(connections)
     context.subscriptions.push({ dispose: () => holds.releaseAll() })

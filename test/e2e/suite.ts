@@ -15,6 +15,7 @@ import { ParsedKey, utils } from 'ssh2'
 import { keyPair, startTestServer, TestServer } from '../integration/testServer'
 import { SUDO_PASSWORD } from '../integration/sudoFake'
 import { makeSmallFiles, snapshot } from '../integration/sftpFolderCopy'
+import { startFtpServer } from '../integration/ftpServer'
 import { sshConfigHostId } from '../../src/config/sshConfigImport'
 
 interface DariApi {
@@ -2072,6 +2073,72 @@ other.example ssh-ed25519 ${current.toString('base64')}
                     term.dispose()
                 }
                 fs.rmSync(local, { recursive: true, force: true })
+            }
+        })
+
+        await step('FTP hosts: an FTPS host in the list opens its files over FTP, a pinned certificate and a saved password ask nothing, SSH-only features are refused (CONN-35)', async () => {
+            const ftp = await startFtpServer({ tls: 'explicit', users: { webuser: 'webpass' } })
+            fs.mkdirSync(path.join(ftp.root, 'site'))
+            fs.writeFileSync(path.join(ftp.root, 'site', 'index.html'), '<h1>ftp</h1>')
+            const settings = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('dari')
+            const hosts = settings().get<object[]>('hosts') ?? []
+            const fingerprint = new crypto.X509Certificate(ftp.cert!.cert).fingerprint256
+            let profileId: string | undefined
+            try {
+                await settings().update('ftp.trustedCertificates', { [`127.0.0.1:${ftp.port}`]: fingerprint }, vscode.ConfigurationTarget.Global)
+                // The password comes from an authentication profile (saved in the keychain, no prompt)
+                profileId = await vscode.commands.executeCommand<string>('dari.manageAuthProfiles', { action: 'add', name: 'E2E FTP login', user: 'webuser', auth: 'password', password: 'webpass' })
+                await settings().update('hosts', [...hosts, { id: 'e2e-ftp', name: 'E2E FTP', host: '127.0.0.1', port: ftp.port, protocol: 'ftps', authProfile: profileId }], vscode.ConfigurationTarget.Global)
+                await waitFor('the FTP host is listed', () => !!api!.hostTreeItem('e2e-ftp'))
+                const item = api!.hostTreeItem('e2e-ftp')!
+                assert.equal(item.contextValue, 'ftp.settings', 'FTP menus, not SSH ones')
+                assert.equal(item.description, `ftps://webuser@127.0.0.1:${ftp.port}`)
+
+                const uri = (p: string): vscode.Uri => vscode.Uri.parse(`sftp://e2e-ftp${p}`)
+                assert.deepEqual(await vscode.workspace.fs.readDirectory(uri('/')), [['site', vscode.FileType.Directory]])
+                assert.equal(Buffer.from(await vscode.workspace.fs.readFile(uri('/site/index.html'))).toString(), '<h1>ftp</h1>')
+                assert.deepEqual(ftp.events, ['login:webuser'], 'logged in once, with the saved password')
+                assert.equal(api!.hostTreeItem('e2e-ftp')!.contextValue, 'ftp.settings.connected')
+
+                await vscode.workspace.fs.writeFile(uri('/site/new page.html'), Buffer.from('새 페이지'))
+                assert.equal(fs.readFileSync(path.join(ftp.root, 'site', 'new page.html'), 'utf8'), '새 페이지')
+                await vscode.workspace.fs.createDirectory(uri('/site/img'))
+                await vscode.workspace.fs.rename(uri('/site/new page.html'), uri('/site/img/page.html'))
+                assert.ok(fs.existsSync(path.join(ftp.root, 'site', 'img', 'page.html')))
+                assert.equal((await vscode.workspace.fs.stat(uri('/site/img/page.html'))).size, Buffer.byteLength('새 페이지'))
+                await vscode.workspace.fs.delete(uri('/site/img'), { recursive: true })
+                assert.ok(!fs.existsSync(path.join(ftp.root, 'site', 'img')))
+                await assert.rejects(Promise.resolve(vscode.workspace.fs.stat(uri('/site/missing.txt'))), (e: vscode.FileSystemError) => e.code === 'FileNotFound')
+
+                // Files copied in from this PC (Explorer upload, drop on a remote folder) go over FTP too
+                const local = path.join(os.tmpdir(), `dari-ftp-up-${Date.now()}.txt`)
+                fs.writeFileSync(local, 'from this PC')
+                try {
+                    await vscode.workspace.fs.copy(vscode.Uri.file(local), uri('/site/upload.txt'), { overwrite: true })
+                    assert.equal(fs.readFileSync(path.join(ftp.root, 'site', 'upload.txt'), 'utf8'), 'from this PC')
+                } finally {
+                    fs.rmSync(local, { force: true })
+                }
+
+                // SSH-only features say why
+                const term = api!.openTerminal('e2e-ftp')
+                assert.ok(term)
+                const shown: string[] = []
+                const sub = api!.terminalOutput(term, d => shown.push(d))
+                await waitFor('the terminal says FTP hosts have no terminal', () => /FTP host/.test(shown.join('')))
+                sub?.dispose()
+                term.dispose()
+
+                await vscode.commands.executeCommand('dari.disconnect', { profileId: 'e2e-ftp' })
+                await waitFor('disconnected', () => api!.hostTreeItem('e2e-ftp')?.contextValue === 'ftp.settings')
+            } finally {
+                await settings().update('hosts', hosts, vscode.ConfigurationTarget.Global)
+                if (profileId) {
+                    await vscode.commands.executeCommand('dari.manageAuthProfiles', { action: 'delete', id: profileId, copyToHosts: false })
+                }
+                await settings().update('ftp.trustedCertificates', undefined, vscode.ConfigurationTarget.Global)
+                await ftp.close()
+                fs.rmSync(ftp.root, { recursive: true, force: true })
             }
         })
 

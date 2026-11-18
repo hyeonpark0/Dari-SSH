@@ -49,7 +49,17 @@ export function layout (authProfiles: readonly AuthProfile[] = [], currentAuthPr
                 { key: 'name', kind: 'text', label: t('Name'), help: t('Shown in the sidebar and on terminal tabs. Empty: user@host') },
                 { key: 'group', kind: 'text', label: t('Group'), placeholder: 'Prod/Web', help: t('Sidebar folder; use / for sub-folders') },
                 { key: 'host', kind: 'text', label: t('Address'), placeholder: 'example.com' },
-                { key: 'port', kind: 'number', label: t('Port'), placeholder: String(PROFILE_DEFAULTS.port) },
+                {
+                    key: 'protocol', kind: 'select', label: t('Protocol'),
+                    options: [
+                        option('ssh', 'SSH'),
+                        option('ftps', t('FTPS (explicit TLS)')),
+                        option('ftps-implicit', t('FTPS (implicit TLS)')),
+                        option('ftp', t('FTP (unencrypted)')),
+                    ],
+                    help: t('FTP and FTPS hosts have files only (Open Remote Folder): no terminal, port forwarding or server tools'),
+                },
+                { key: 'port', kind: 'number', label: t('Port'), placeholder: String(PROFILE_DEFAULTS.port), help: t('Empty: 22 for SSH, 21 for FTP and FTPS, 990 for implicit FTPS') },
                 { key: 'user', kind: 'text', label: t('User'), help: t('Empty: asked when connecting. Environment variables such as $USER work') },
                 {
                     key: 'authProfile', kind: 'select', label: t('Authentication profile'), options: authProfileOptions,

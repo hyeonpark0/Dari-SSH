@@ -246,5 +246,12 @@
   "config.terminal.dropUpload.description": "SSH 터미널에 끌어다 놓은 파일과 폴더 (탐색기, 바탕 화면, 파일 관리자에서) 를 로컬 경로를 입력하는 대신 셸이 있는 폴더에 올립니다. 폴더는 셸이 알려 주는 곳 (README 의 \"현재 경로 추적\" 참고), 또는 창 제목이 `user@host: dir` 형식이면 (Debian·Ubuntu 기본 프롬프트) 그 폴더이고, 모르면 고르게 합니다. 있는 로컬 파일의 경로를 붙여넣어도 끌어다 놓은 것으로 봅니다.",
   "config.terminal.dropUpload.enumDescriptions.upload": "셸의 현재 폴더에 올림 (폴더를 모를 때만 물음)",
   "config.terminal.dropUpload.enumDescriptions.ask": "매번 물음: 여기에 올리기, 다른 폴더에 올리기, 경로 입력",
-  "config.terminal.dropUpload.enumDescriptions.off": "VS Code 처럼 로컬 경로를 입력"
+  "config.terminal.dropUpload.enumDescriptions.off": "VS Code 처럼 로컬 경로를 입력",
+  "config.hosts.items.protocol.description": "호스트에 연결하는 방식. `ssh` (기본) 는 모든 기능. FTP 종류는 **파일만** (원격 폴더 열기, 편집, 탐색기의 업로드·다운로드) — 터미널, 포트 포워딩, 서버 도구는 SSH 가 필요해서 없습니다. 서버에 설치하는 것은 없고 FTP 서버만 있으면 됩니다. 비밀번호는 SSH 비밀번호처럼 OS 키체인에 저장합니다.",
+  "config.hosts.items.protocol.enumDescriptions.ssh": "SSH (터미널, SFTP 파일, 포트 포워딩, 서버 도구)",
+  "config.hosts.items.protocol.enumDescriptions.ftps": "FTPS, 명시적 TLS (AUTH TLS, 포트 21): 파일만, 암호화",
+  "config.hosts.items.protocol.enumDescriptions.ftps-implicit": "FTPS, 암시적 TLS (포트 990): 파일만, 암호화",
+  "config.hosts.items.protocol.enumDescriptions.ftp": "암호화 없는 FTP (포트 21): 파일만, 비밀번호와 파일이 네트워크에서 보일 수 있음",
+  "config.hosts.items.port.description": "포트. 기본: SSH 22, FTP·FTPS 21, 암시적 TLS FTPS 990.",
+  "config.ftp.trustedCertificates.description": "묻지 않고 신뢰할 FTPS 서버 인증서: `host:port` → SHA-256 지문 (`AA:BB:…`, 물을 때 보이는 값). 직접 운영하는 서버의 자체 서명 인증서를 고정할 때 씁니다. 예: `{ \"files.example.com:21\": \"3F:2A:…\" }`. 시스템이 신뢰하는 인증서는 넣을 필요가 없습니다."
 }

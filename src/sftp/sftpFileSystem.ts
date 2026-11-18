@@ -9,7 +9,8 @@ import * as vscode from 'vscode'
 import { Logger } from '../core/log'
 import { t } from '../core/l10n'
 import { errorMessage, isCancelled, Semaphore, withTimeout } from '../core/util'
-import { HostProfile } from '../config/profile'
+import { HostProfile, isFtpHost } from '../config/profile'
+import type { FtpConnections } from '../ftp/ftpConnections'
 import { ConnectionManager } from '../ssh/connectionManager'
 import { SshConnection } from '../ssh/connection'
 import * as ops from './sftpOps'
@@ -85,7 +86,15 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         private readonly resolveHost: (id: string) => HostProfile | undefined,
         private readonly manager: ConnectionManager,
         private readonly logger: Logger,
+        /** CONN-35: FTP / FTPS hosts get their files from here instead of an SSH connection */
+        readonly ftp?: FtpConnections,
     ) { }
+
+    /** The profile of an FTP host that is connected now (watchers poll only those) */
+    private connectedFtp (hostId: string): HostProfile | undefined {
+        const profile = this.resolveHost(hostId)
+        return profile && isFtpHost(profile) && this.ftp?.isConnected(hostId) ? profile : undefined
+    }
 
     private connectionFor (profile: HostProfile): SshConnection {
         const held = this.holds.get(profile.id)
@@ -132,6 +141,19 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         const profile = this.resolveHost(uri.authority)
         if (!profile) {
             throw vscode.FileSystemError.Unavailable(t('Unknown SSH host: {0} (it was removed from the host list or is a quick connect host)', uri.authority))
+        }
+        if (isFtpHost(profile)) {
+            if (!this.ftp) {
+                throw vscode.FileSystemError.Unavailable(profile.name)
+            }
+            try {
+                return await this.ftp.remoteFs(profile)
+            } catch (e) {
+                if (isCancelled(e)) {
+                    throw vscode.FileSystemError.Unavailable(t('{0}: connection cancelled', profile.name))
+                }
+                throw vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
+            }
         }
         let conn: SshConnection
         try {
@@ -421,12 +443,13 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         const events: vscode.FileChangeEvent[] = []
         await Promise.all([...this.watchers.values()].map(async w => {
             const conn = this.holds.get(w.uri.authority)
-            if (w.busy || conn?.state !== 'connected') {
+            const ftpHost = this.connectedFtp(w.uri.authority)
+            if (w.busy || (!ftpHost && conn?.state !== 'connected')) {
                 return
             }
             w.busy = true
             try {
-                const rfs = await this.remoteFor(conn)
+                const rfs = ftpHost ? await this.ftp!.remoteFs(ftpHost) : await this.remoteFor(conn!)
                 const p = remotePathOf(w.uri)
                 let st: ops.RemoteStat | undefined
                 try {
@@ -732,6 +755,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
         // An explicit disconnect also ends sudo for its files (a lost connection does not)
         this.disableSudo(hostId)
         this.caches.get(hostId)?.clear()
+        this.ftp?.disconnect(hostId)
         const conn = this.holds.get(hostId)
         if (conn) {
             this.holds.delete(hostId)

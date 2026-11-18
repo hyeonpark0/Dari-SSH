@@ -8,6 +8,7 @@ import * as path from 'path'
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { isFtpHost } from '../config/profile'
 import { CancelledError, isCancelled, shellQuote } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { formatBytes } from '../ssh/serverStatus'
@@ -391,6 +392,11 @@ async function uploadInto (ctx: CommandContext, profile: HostProfile, folder: st
  * Returns true when the folders were handled here (uploaded as archives, or the user cancelled).
  */
 export async function offerArchiveUpload (ctx: CommandContext, folders: vscode.Uri[], dir: vscode.Uri): Promise<boolean> {
+    const host = ctx.store.get(dir.authority)
+    if (host && isFtpHost(host)) {
+        // tar runs on the server over SSH; FTP hosts get the folders file by file
+        return false
+    }
     const local = folders.filter(f => f.scheme === 'file')
     if (!local.length || local.length !== folders.length) {
         return false

@@ -9,6 +9,7 @@
 - 원격 파일 편집: `sftp://` 로 원격 폴더를 탐색기에 열고 VS Code 에디터로 수정·저장
 - 호스트 관리: 사이드바에 내 호스트 + `~/.ssh/config` 호스트 표시
 - 인증: 비밀번호 / 개인 키(암호 포함) / SSH 에이전트 / 대화형(OTP, 2단계 인증)
+- SSH 가 없는 서버를 위한 FTP / FTPS 호스트: 파일을 같은 방식으로 열고 편집하고 올리고 받기 (파일만)
 - 점프 호스트(ProxyJump, 여러 단계) / ProxyCommand / SOCKS5·HTTP 프록시
 - 에이전트 포워딩, 끊기면 자동 다시 연결(선택)
 - 포트 포워딩: Local(-L) / Remote(-R) / Dynamic SOCKS5(-D), 사이드바에서 상태 확인
@@ -198,6 +199,21 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
 - **클립보드에 복사** / **새 문서로 열기**.
 
 별칭은 호스트 이름을 소문자로 바꾸고 영문자·숫자·`.`·`_`·`-` 이외는 `-` 로 바꾼 것 (`Web Server 1` → `web-server-1`), 겹치면 번호를 붙입니다. 쓰는 항목: `HostName`, `Port`, `User`, `IdentityFile` ("개인 키" 인증이면 `IdentitiesOnly` 도), 인증 방식을 정했으면 `PreferredAuthentications`, `ProxyJump` (점프 호스트는 내보낸 별칭으로, 고르지 않은 점프 호스트도 함께 내보냄), `ProxyCommand`, `ForwardAgent`, `ForwardX11`, `LocalForward` / `RemoteForward` / `DynamicForward`, `ServerAliveInterval` / `ServerAliveCountMax`, `ConnectTimeout`, `KexAlgorithms` / `Ciphers` / `HostKeyAlgorithms` / `MACs`, `Compression`. OpenSSH 로 나타낼 수 없는 것은 `# Dari: …` 주석으로 남깁니다: SOCKS/HTTP 프록시 (내 PC 에 OpenBSD netcat 이 있을 때 쓸 수 있는 `ProxyCommand nc -X …` 줄을 주석으로), 시작 폴더 (scp·Remote-SSH 가 안 되므로 `RemoteCommand` 를 주석으로), 로그인 스크립트, 터미널 옵션. 비밀번호는 절대 쓰지 않습니다. `~/.ssh/config` 에서 온 호스트는 이미 그 파일에 있으므로 선택되어 있지 않습니다.
+
+## FTP / FTPS 호스트
+
+FTP 만 열려 있는 서버 (웹 호스팅, NAS, 장비) 는 `"protocol": "ftps"` 로 호스트를 추가하거나 호스트 편집기에서 **프로토콜** 을 고릅니다. 이런 호스트는 **파일만** 됩니다: **원격 폴더 열기**, **원격 파일 열기**, 편집과 저장, 탐색기의 업로드·다운로드, 원격 폴더에 파일 끌어다 놓기. 터미널, 포트 포워딩, 서버 도구, 묶음 (tar) 전송은 SSH 가 필요해서 메뉴에 없습니다 (다른 길로 시작하면 이유를 알려 줌). 서버에 설치하는 것은 없고 FTP 서버만 있으면 됩니다.
+
+```jsonc
+"dari.hosts": [
+  { "id": "web-ftp", "name": "웹 호스팅", "host": "ftp.example.com", "protocol": "ftps", "user": "web", "remotePath": "/public_html" }
+]
+```
+
+- `protocol`: `ftps` — 명시적 TLS (AUTH TLS, 포트 21, 권장), `ftps-implicit` — 처음부터 TLS (포트 990), `ftp` — 암호화 없음 (포트 21). 암호화 없는 FTP 는 비밀번호와 파일이 네트워크에서 보일 수 있어서 창마다 한 번 묻고 연결합니다.
+- 비밀번호: 처음 쓸 때 묻고 SSH 비밀번호처럼 OS 키체인에 저장합니다 (**비밀번호 저장** / **비밀번호 삭제** 도 됨). 인증 프로필도 쓸 수 있습니다.
+- 인증서: 시스템이 신뢰하는 인증서는 묻지 않습니다. 아니면 (자체 서명, 이름 불일치, 만료) SHA-256 지문을 보여 주고 한 번 정하게 합니다 — 비밀번호를 보내기 전에. 나중에 바뀌면 경고합니다. 미리 고정하려면 `"dari.ftp.trustedCertificates": { "ftp.example.com:21": "AA:BB:…" }`.
+- 패시브 모드만 (NAT·대부분의 방화벽 뒤에서 됨). 파일은 제자리에 저장해 서버의 권한을 유지합니다. 서버에서 바뀐 것은 SFTP 와 같은 주기 확인으로 반영합니다. 서버가 쉬는 연결을 끊으면 다음 파일 작업 때 다시 연결합니다.
 
 ## 오래된 장비 (알고리즘)
 

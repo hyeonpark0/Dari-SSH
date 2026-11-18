@@ -12,6 +12,7 @@
 | ssh-config | MIT |
 | shell-quote | MIT |
 | js-yaml | MIT |
+| basic-ftp (Patrick Juchli) | MIT |
 
 ## Tabby
 
@@ -47,4 +48,4 @@ SOFTWARE.
 
 `dist/extension.js` bundles `ssh2` (MIT, Copyright Brian White), its dependencies
 `asn1` (MIT), `bcrypt-pbkdf` (BSD-3-Clause), `safer-buffer` (MIT), `tweetnacl` (Unlicense),
-`ssh-config` (MIT) and `shell-quote` (MIT).
+`ssh-config` (MIT), `shell-quote` (MIT) and `basic-ftp` (MIT, Copyright Patrick Juchli).
