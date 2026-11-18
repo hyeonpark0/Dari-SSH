@@ -14,6 +14,24 @@ export const AUTH_MODES: readonly AuthMode[] = ['auto', 'password', 'publicKey',
 
 export type ProfileSource = 'settings' | 'sshConfig' | 'quick'
 
+/**
+ * How the host is reached. `ssh` (default) is everything; the FTP kinds only have files (opened in
+ * the Explorer like SFTP): `ftps` = explicit TLS (AUTH TLS, port 21), `ftps-implicit` = TLS from
+ * the start (port 990), `ftp` = unencrypted.
+ */
+export type HostProtocol = 'ssh' | 'ftp' | 'ftps' | 'ftps-implicit'
+export const HOST_PROTOCOLS: readonly HostProtocol[] = ['ssh', 'ftps', 'ftps-implicit', 'ftp']
+
+/** Port used when a host sets none */
+export function defaultPort (protocol: HostProtocol): number {
+    return protocol === 'ssh' ? 22 : protocol === 'ftps-implicit' ? 990 : 21
+}
+
+/** An FTP / FTPS host: files only, no terminals, forwards or server tools */
+export function isFtpHost (p: { protocol?: HostProtocol }): boolean {
+    return !!p.protocol && p.protocol !== 'ssh'
+}
+
 export type BackspaceMode = 'backspace' | 'ctrl-h' | 'ctrl-?' | 'delete'
 export const BACKSPACE_MODES: readonly BackspaceMode[] = ['backspace', 'ctrl-h', 'ctrl-?', 'delete']
 
@@ -30,6 +48,8 @@ export const SESSION_END_MODES: readonly SessionEndMode[] = ['auto', 'keep', 'cl
 export interface HostProfile {
     id: string
     name: string
+    /** Undefined = ssh */
+    protocol?: HostProtocol
     /** Slash separated group path, e.g. "Prod/Web" */
     group?: string
     host: string
@@ -136,7 +156,15 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
     if (!host) {
         errors.push(t('host is empty'))
     }
-    const port = num(r.port, PROFILE_DEFAULTS.port)
+    let protocol: HostProtocol = 'ssh'
+    if (r.protocol !== undefined && r.protocol !== null && r.protocol !== '') {
+        if (HOST_PROTOCOLS.includes(r.protocol as HostProtocol)) {
+            protocol = r.protocol as HostProtocol
+        } else {
+            errors.push(t('Invalid protocol value: {0}', String(r.protocol)))
+        }
+    }
+    const port = num(r.port, defaultPort(protocol))
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
         errors.push(t('Invalid port value: {0}', String(r.port)))
     }
@@ -209,7 +237,8 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
     const user = str(r.user)
     const profile: HostProfile = {
         id: id!,
-        name: str(r.name) ?? `${user ? user + '@' : ''}${host}${port !== 22 ? ':' + port : ''}`,
+        name: str(r.name) ?? `${user ? user + '@' : ''}${host}${port !== defaultPort(protocol) ? ':' + port : ''}`,
+        ...(protocol !== 'ssh' ? { protocol } : {}),
         group: str(r.group)?.replace(/^\/+|\/+$/g, ''),
         host: host!,
         port,
@@ -244,10 +273,12 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
     return { profile, errors: [], plaintextPassword: typeof r.password === 'string' && r.password ? r.password : undefined }
 }
 
-/** `user@host:port` with the port omitted when it is 22. */
-export function describeProfile (p: Pick<HostProfile, 'user' | 'host' | 'port'>): string {
+/** `user@host:port` with the port omitted when it is the default; FTP hosts start with `ftp://` / `ftps://` */
+export function describeProfile (p: Pick<HostProfile, 'user' | 'host' | 'port'> & { protocol?: HostProtocol }): string {
     const host = p.host.includes(':') ? `[${p.host}]` : p.host
-    return `${p.user ? p.user + '@' : ''}${host}${p.port !== 22 ? ':' + p.port : ''}`
+    const protocol = p.protocol ?? 'ssh'
+    const scheme = protocol === 'ssh' ? '' : protocol === 'ftp' ? 'ftp://' : 'ftps://'
+    return `${scheme}${p.user ? p.user + '@' : ''}${host}${p.port !== defaultPort(protocol) ? ':' + p.port : ''}`
 }
 
 /**

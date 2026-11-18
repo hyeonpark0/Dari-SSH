@@ -9,7 +9,8 @@
  */
 import { Emitter, Event } from '../core/event'
 import { Logger, prefixedLogger } from '../core/log'
-import { HostProfile } from '../config/profile'
+import { HostProfile, isFtpHost } from '../config/profile'
+import { t } from '../core/l10n'
 import { ConnectionDeps, SshConnection } from './connection'
 import { HostKeyInfo } from './hostKey'
 
@@ -93,6 +94,10 @@ export class ConnectionManager {
      * Throws when the jump host chain cannot be resolved.
      */
     acquire (profile: HostProfile, opts: { shared?: boolean } = {}): SshConnection {
+        if (isFtpHost(profile)) {
+            // CONN-35: everything that needs SSH ends here for an FTP host, with a message that says why
+            throw new Error(t('{0} is an FTP host: terminals, port forwarding and server tools need SSH. Open its files with "Open Remote Folder".', profile.name))
+        }
         const chain = this.deps.resolveJumpChain?.(profile) ?? []
         let via: SshConnection | undefined
         for (const hop of chain) {

@@ -1559,11 +1559,28 @@
                 "type": "string",
                 "description": "%config.hosts.items.host.description%"
               },
+              "protocol": {
+                "type": "string",
+                "enum": [
+                  "ssh",
+                  "ftps",
+                  "ftps-implicit",
+                  "ftp"
+                ],
+                "default": "ssh",
+                "enumDescriptions": [
+                  "%config.hosts.items.protocol.enumDescriptions.ssh%",
+                  "%config.hosts.items.protocol.enumDescriptions.ftps%",
+                  "%config.hosts.items.protocol.enumDescriptions.ftps-implicit%",
+                  "%config.hosts.items.protocol.enumDescriptions.ftp%"
+                ],
+                "markdownDescription": "%config.hosts.items.protocol.description%"
+              },
               "port": {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 65535,
-                "default": 22
+                "markdownDescription": "%config.hosts.items.port.description%"
               },
               "user": {
                 "type": "string",
@@ -1886,6 +1903,16 @@
               }
             }
           }
+        },
+        "dari.ftp.trustedCertificates": {
+          "type": "object",
+          "default": {},
+          "scope": "application",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^([0-9A-Fa-f]{2}:?){32}$"
+          },
+          "markdownDescription": "%config.ftp.trustedCertificates.description%"
         },
         "dari.hostDefaults": {
           "type": "object",
@@ -2743,6 +2770,7 @@
     "test:zmodem": "npm run test:compile && node out/test/docker/zmodem.js"
   },
   "dependencies": {
+    "basic-ftp": "^6.2.6",
     "bcrypt-pbkdf": "^1.0.2",
     "js-yaml": "^4.3.2",
     "shell-quote": "^1.12.0",
@@ -2760,6 +2788,7 @@
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.14.0",
+    "ftp-srv": "^4.6.3",
     "typescript": "~5.9",
     "typescript-eslint": "^8.72.2"
   }

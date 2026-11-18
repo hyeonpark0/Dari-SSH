@@ -4,7 +4,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { describeProfile, HostProfile } from '../config/profile'
+import { describeProfile, HostProfile, isFtpHost } from '../config/profile'
 import { ProfileStore } from '../config/profileStore'
 import { ConnectionManager } from '../ssh/connectionManager'
 import { ActiveForward } from '../forward/forwarder'
@@ -86,8 +86,13 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
         private readonly store: ProfileStore,
         private readonly manager: ConnectionManager,
         private readonly status?: HostStatusSource,
+        /** CONN-35: connection state of FTP hosts */
+        private readonly ftp?: { isConnected (hostId: string): boolean, readonly onDidChange: vscode.Event<string> },
     ) {
         this.disposables.push(store.onDidChange(() => this.refresh()))
+        if (ftp) {
+            this.disposables.push(ftp.onDidChange(() => this.refresh()))
+        }
         const sub = manager.onDidChange(() => this.refresh())
         this.disposables.push(new vscode.Disposable(() => sub.dispose()))
         if (status) {
@@ -164,14 +169,16 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
             return item
         }
         const p = node.profile
-        const connected = this.manager.isConnected(p.id)
+        const ftpHost = isFtpHost(p)
+        const connected = ftpHost ? !!this.ftp?.isConnected(p.id) : this.manager.isConnected(p.id)
         const hasForwards = this.forwardsOf(p).length > 0
         const item = new vscode.TreeItem(p.name, hasForwards ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None)
         item.id = `host:${p.source}:${p.id}`
         item.description = connected ? t('{0}  ● connected', describeProfile(p)) : describeProfile(p)
-        item.contextValue = `host.${p.source}${connected ? '.connected' : ''}`
+        // FTP hosts: files only, so the menus show no terminal, forwards or server tools
+        item.contextValue = `${ftpHost ? 'ftp' : 'host'}.${p.source}${connected ? '.connected' : ''}`
         item.iconPath = new vscode.ThemeIcon(
-            p.icon ?? (connected ? 'vm-running' : 'vm'),
+            p.icon ?? (ftpHost ? 'cloud' : connected ? 'vm-running' : 'vm'),
             connected ? new vscode.ThemeColor('charts.green') : p.color ? new vscode.ThemeColor(p.color) : undefined,
         )
         // Server status of a connected host: the reading first (the end is cut off in a narrow sidebar)
@@ -189,7 +196,12 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
         const tip = new vscode.MarkdownString()
         tip.appendMarkdown(`**${p.name}**\n\n`)
         tip.appendText(`${describeProfile(p)}\n`)
-        tip.appendText((p.privateKeys.length ? t('Authentication: {0} (keys: {1})', p.auth, p.privateKeys.join(', ')) : t('Authentication: {0}', p.auth)) + '\n')
+        if (ftpHost) {
+            const kind = p.protocol === 'ftp' ? t('FTP (unencrypted)') : p.protocol === 'ftps-implicit' ? t('FTPS (implicit TLS)') : t('FTPS (explicit TLS)')
+            tip.appendText(t('Protocol: {0} (files only)', kind) + '\n')
+        } else {
+            tip.appendText((p.privateKeys.length ? t('Authentication: {0} (keys: {1})', p.auth, p.privateKeys.join(', ')) : t('Authentication: {0}', p.auth)) + '\n')
+        }
         if (p.remotePath) {
             tip.appendText(t('Remote path: {0}', p.remotePath) + '\n')
         }

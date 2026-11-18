@@ -8,7 +8,7 @@
  */
 import { t } from '../core/l10n'
 import { parseForwardSetting } from '../forward/spec'
-import { AUTH_MODES, BACKSPACE_MODES, normalizeProfile, PROFILE_DEFAULTS, SESSION_END_MODES } from './profile'
+import { AUTH_MODES, BACKSPACE_MODES, defaultPort, HOST_PROTOCOLS, HostProtocol, normalizeProfile, PROFILE_DEFAULTS, SESSION_END_MODES } from './profile'
 import { AlgorithmKind, supportedAlgorithms } from '../ssh/algorithms'
 
 const ALGORITHM_FIELDS: ['algoKex' | 'algoCipher' | 'algoHostKey' | 'algoMac', AlgorithmKind][] = [
@@ -40,6 +40,8 @@ export interface HostForm {
     name: string
     group: string
     host: string
+    /** CONN-35: ssh (default), ftps, ftps-implicit or ftp */
+    protocol: string
     port: string
     user: string
     auth: string
@@ -89,6 +91,7 @@ export function hostToForm (raw: Record<string, unknown>): HostForm {
         name: str(raw.name),
         group: str(raw.group),
         host: str(raw.host),
+        protocol: str(raw.protocol) || 'ssh',
         port: str(raw.port),
         user: str(raw.user),
         auth: str(raw.auth) || 'auto',
@@ -166,7 +169,8 @@ export function formToPatch (form: HostForm, raw: Record<string, unknown>, authP
     if (!patch.host) {
         errors.push({ field: 'host', message: t('Enter an address') })
     }
-    patch.port = int('port', 1, 65535, PROFILE_DEFAULTS.port)
+    patch.protocol = choice('protocol', HOST_PROTOCOLS, 'ssh')
+    patch.port = int('port', 1, 65535, defaultPort((patch.protocol as HostProtocol | undefined) ?? 'ssh'))
     patch.user = text('user')
     patch.auth = choice('auth', AUTH_MODES, PROFILE_DEFAULTS.auth)
     patch.authProfile = text('authProfile')

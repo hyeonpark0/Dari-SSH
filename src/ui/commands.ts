@@ -307,7 +307,7 @@ async function confirmDisconnect (hostIds: string[]): Promise<boolean> {
 }
 
 async function disconnect (ctx: CommandContext, arg: unknown): Promise<void> {
-    const profile = resolveHost(ctx, arg) ?? await pickHost(ctx, t('SSH: Disconnect'), { allowQuick: false, filter: p => ctx.manager.isConnected(p.id) })
+    const profile = resolveHost(ctx, arg) ?? await pickHost(ctx, t('SSH: Disconnect'), { allowQuick: false, filter: p => ctx.manager.isConnected(p.id) || !!ctx.fs.ftp?.isConnected(p.id) })
     if (!profile || !await confirmDisconnect([profile.id])) {
         return
     }
@@ -375,8 +375,12 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         reg('openRemoteFile', t('Open remote file'), arg => openRemoteFile(ctx, arg)),
         reg('disconnect', t('Disconnect'), arg => disconnect(ctx, arg)),
         reg('disconnectAll', t('Disconnect all'), async () => {
-            if (!await confirmDisconnect(ctx.manager.connections().map(c => c.profile.id))) {
+            const ftpIds = ctx.fs.ftp?.connectedIds() ?? []
+            if (!await confirmDisconnect([...ctx.manager.connections().map(c => c.profile.id), ...ftpIds])) {
                 return
+            }
+            for (const id of ftpIds) {
+                ctx.fs.release(id)
             }
             for (const c of ctx.manager.connections()) {
                 ctx.fs.release(c.profile.id)

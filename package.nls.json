@@ -246,5 +246,12 @@
   "config.terminal.dropUpload.description": "Files and folders dropped on an SSH terminal (from the Explorer, the desktop or a file manager) are uploaded into the folder the shell is in, instead of their local paths being typed. The folder is the one the shell reports (see \"Current path tracking\" in the README), or the one in a `user@host: dir` window title (the default prompt of Debian and Ubuntu); otherwise you pick it. Pasting the path of a local file that exists counts as a drop too.",
   "config.terminal.dropUpload.enumDescriptions.upload": "Upload into the current folder of the shell (ask for the folder only when it is not known)",
   "config.terminal.dropUpload.enumDescriptions.ask": "Ask each time: upload here, upload to another folder, or type the path",
-  "config.terminal.dropUpload.enumDescriptions.off": "Type the local path as VS Code does"
+  "config.terminal.dropUpload.enumDescriptions.off": "Type the local path as VS Code does",
+  "config.hosts.items.protocol.description": "How to reach the host. `ssh` (default) has everything. The FTP kinds have **files only** (Open Remote Folder, editing, upload and download in the Explorer) — no terminal, port forwarding or server tools, because those need SSH. Nothing is installed on the server; it only needs its FTP server. The password is saved in the OS keychain like SSH passwords.",
+  "config.hosts.items.protocol.enumDescriptions.ssh": "SSH (terminals, files over SFTP, port forwarding, server tools)",
+  "config.hosts.items.protocol.enumDescriptions.ftps": "FTPS with explicit TLS (AUTH TLS, port 21): files only, encrypted",
+  "config.hosts.items.protocol.enumDescriptions.ftps-implicit": "FTPS with implicit TLS (port 990): files only, encrypted",
+  "config.hosts.items.protocol.enumDescriptions.ftp": "FTP without encryption (port 21): files only; the password and files can be read on the network",
+  "config.hosts.items.port.description": "Port. Default: 22 for SSH, 21 for FTP and FTPS, 990 for FTPS with implicit TLS.",
+  "config.ftp.trustedCertificates.description": "FTPS server certificates to trust without asking, by `host:port` → SHA-256 fingerprint (`AA:BB:…`, as shown when you are asked). Use it to pin a self-signed certificate of your own server, e.g. `{ \"files.example.com:21\": \"3F:2A:…\" }`. Certificates that the system trusts need no entry."
 }

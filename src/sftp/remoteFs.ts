@@ -12,8 +12,8 @@ import { ShellRemoteFs } from './shellFs'
 export type RemoteEntry = { name: string, stat: ops.RemoteStat }
 
 export interface RemoteFs {
-    /** sudo: shell commands run through sudo (files that need root) */
-    readonly kind: 'sftp' | 'shell' | 'sudo'
+    /** sudo: shell commands run through sudo (files that need root); ftp: an FTP / FTPS host (CONN-35) */
+    readonly kind: 'sftp' | 'shell' | 'sudo' | 'ftp'
     /** Follows symlinks for size/mtime like a local stat (see sftpOps.statPath) */
     stat (p: string): Promise<ops.RemoteStat>
     list (p: string): Promise<RemoteEntry[]>

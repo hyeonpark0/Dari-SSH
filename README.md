@@ -9,6 +9,7 @@ The SSH feature design is based on [Tabby](https://github.com/Eugeny/tabby).
 - Remote file editing: open a remote folder in the Explorer via `sftp://` and edit and save files in the VS Code editor
 - Host management: your hosts and `~/.ssh/config` hosts in the sidebar
 - Authentication: password / private key (with passphrase) / SSH agent / keyboard-interactive (OTP, two-factor authentication)
+- FTP / FTPS hosts for servers without SSH: open, edit, upload and download their files the same way (files only)
 - Jump hosts (ProxyJump, multiple hops) / ProxyCommand / SOCKS5 and HTTP proxies
 - Agent forwarding, optional automatic reconnect on disconnect
 - Port forwarding: Local (-L) / Remote (-R) / Dynamic SOCKS5 (-D), with status in the sidebar
@@ -198,6 +199,21 @@ A host with the same address, port and user as one already in your list is skipp
 - **Copy to clipboard** / **Open as a new document**.
 
 The alias is the host name in lower case with anything but letters, digits, `.`, `_` and `-` replaced (`Web Server 1` → `web-server-1`), made unique. Written: `HostName`, `Port`, `User`, `IdentityFile` (+ `IdentitiesOnly` for "Private key"), `PreferredAuthentications` for a fixed auth method, `ProxyJump` (jump hosts by their exported alias; jump hosts that aren't selected are exported too), `ProxyCommand`, `ForwardAgent`, `ForwardX11`, `LocalForward` / `RemoteForward` / `DynamicForward`, `ServerAliveInterval` / `ServerAliveCountMax`, `ConnectTimeout`, `KexAlgorithms` / `Ciphers` / `HostKeyAlgorithms` / `MACs`, `Compression`. What OpenSSH can't express becomes a `# Dari: …` comment: a SOCKS/HTTP proxy (with a commented `ProxyCommand nc -X …` line for an OpenBSD netcat on your PC), the start folder (a commented `RemoteCommand`, since it would break scp and Remote-SSH), login scripts, terminal options. Passwords are never written. Hosts from `~/.ssh/config` are not ticked, as they are already there.
+
+## FTP / FTPS hosts
+
+For servers that only offer FTP (web hosting, NAS, devices), add a host with `"protocol": "ftps"`, or pick **Protocol** in the host editor. These hosts have **files only**: **Open Remote Folder**, **Open Remote File**, editing and saving, upload and download in the Explorer, dropping files on a remote folder. Terminals, port forwarding, server tools and archive (tar) transfers need SSH, so they are not offered (and say so if started another way). Nothing is installed on the server; it only needs its FTP server.
+
+```jsonc
+"dari.hosts": [
+  { "id": "web-ftp", "name": "Web hosting", "host": "ftp.example.com", "protocol": "ftps", "user": "web", "remotePath": "/public_html" }
+]
+```
+
+- `protocol`: `ftps` — explicit TLS (AUTH TLS, port 21; recommended), `ftps-implicit` — TLS from the start (port 990), `ftp` — no encryption (port 21). Plain FTP asks once per window before connecting, because the password and the files can be read on the network.
+- Password: asked on first use and saved in the OS keychain like SSH passwords (**Save Password** / **Delete Password** work too). An authentication profile works as well.
+- Certificates: one the system trusts is used without a question. Otherwise (self-signed, wrong name, expired) you see its SHA-256 fingerprint and decide once — before the password is sent; if it changes later, you are warned. Pin one ahead of time with `"dari.ftp.trustedCertificates": { "ftp.example.com:21": "AA:BB:…" }`.
+- Passive mode only (works through NAT and most firewalls). Files are saved in place, keeping their permissions on the server. Changes on the server are picked up by the same polling as SFTP. If the server closes an idle connection, the next file operation connects again.
 
 ## Old devices (algorithms)
 
