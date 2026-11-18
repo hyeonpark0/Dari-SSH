@@ -522,6 +522,10 @@ export async function startTestServer (): Promise<TestServer> {
                     // sz / rz (zmodemFake.ts): while one runs, it gets the bytes
                     let zmodem: FakeZmodem | undefined
                     let asking = false
+                    // plain-echo: echo like a real shell (Enter → new line, Backspace erases); ask-secret: a
+                    // password prompt whose answer is not echoed (command suggestions)
+                    let plainEcho = false
+                    let secret = false
                     stream.on('data', (d: Buffer) => {
                         if (zmodem) {
                             zmodem.feed(d)
@@ -530,7 +534,23 @@ export async function startTestServer (): Promise<TestServer> {
                         const s = d.toString('utf8')
                         events.push(`shell:data:${s}`)
                         buffer += s
-                        stream.write(`echo:${s}`)
+                        if (secret) {
+                            if (s.includes('\r')) {
+                                secret = false
+                                stream.write('\r\n')
+                            }
+                        } else if (plainEcho) {
+                            stream.write(s.replace(/\x7f/g, '\b \b').replace(/\r/g, '\r\n'))
+                        } else {
+                            stream.write(`echo:${s}`)
+                        }
+                        if (buffer.endsWith('plain-echo\r')) {
+                            plainEcho = true
+                        }
+                        if (buffer.endsWith('ask-secret\r')) {
+                            secret = true
+                            stream.write('Password: ')
+                        }
                         if (buffer.endsWith('xclient\r') || buffer.endsWith('xclient-bad\r')) {
                             openX11(buffer.endsWith('xclient\r'))
                         }

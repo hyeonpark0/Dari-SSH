@@ -22,6 +22,7 @@ import { createServerStatusBar } from './ui/serverStatusBar'
 import { watchSaves } from './ui/sync'
 import { watchLostConnections } from './ui/connectionLost'
 import { setupTerminalSessions } from './ui/terminalSession'
+import { initCommandHistory } from './ui/terminalSuggest'
 import { HostDragAndDrop } from './ui/hostMove'
 import { SnippetTreeProvider } from './ui/snippetView'
 import { registerFileSystemSafely, warnAboutOldExtension } from './ui/conflicts'
@@ -173,6 +174,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         createServerStatusBar(commandContext),
         watchSaves(commandContext),
         watchLostConnections(commandContext),
+        initCommandHistory(context.globalState),
         setupTerminalSessions(commandContext, context.workspaceState, context.globalState),
     )
 

@@ -31,6 +31,7 @@ import { registerPacedSendCommands } from './pacedSend'
 import { registerMultiRunCommands } from './multiRun'
 import { registerLogCommands } from './terminalLogging'
 import { registerHighlightCommands } from './terminalHighlight'
+import { registerSuggestCommands } from './terminalSuggest'
 import { registerTriggerCommands } from './terminalTriggers'
 import { registerSyncCommands } from './sync'
 import { registerServerStatusCommands } from './serverStatus'
@@ -335,6 +336,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerMultiRunCommands(ctx, reg),
         ...registerLogCommands(ctx, reg),
         ...registerHighlightCommands(ctx, reg),
+        ...registerSuggestCommands(ctx, reg),
         ...registerTriggerCommands(ctx, reg),
         ...registerSyncCommands(ctx, reg),
         ...registerServerStatusCommands(ctx, reg),
