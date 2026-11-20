@@ -16,6 +16,7 @@ import { SshConnection } from '../ssh/connection'
 import * as ops from './sftpOps'
 import { openRemoteFs, RemoteEntry, RemoteFs } from './remoteFs'
 import { StatCache } from './statCache'
+import { isListableName } from './safeNames'
 import { probeSudo, SudoAuth, SudoError, SudoProblem, SudoRemoteFs } from './sudoFs'
 import { diffListing, isBelow, Listing, listingOf, TrackedFolders, WatchExcludes } from './watchTracking'
 import { ID_COMMAND, isWritable, parseIdOutput, RemoteIdentity } from './writable'
@@ -608,7 +609,12 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
      */
     async readDirectory (uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
         const p = remotePathOf(uri)
-        const list = await this.run(uri, rfs => rfs.list(p))
+        const all = await this.run(uri, rfs => rfs.list(p))
+        // SEC-18: a name that would be a path on this PC is never listed (and so never downloaded)
+        const list = all.filter(e => isListableName(e.name))
+        if (list.length < all.length) {
+            this.logger.warn(`${uri.authority}:${p}: left out ${all.length - list.length} entr(ies) whose names would be paths on this PC: ${all.filter(e => !isListableName(e.name)).map(e => JSON.stringify(e.name)).join(', ')}`)
+        }
         this.cacheFor(uri.authority).setDir(p, list.map(e => [e.name, e.stat]))
         this.noteListing(uri, listingOf(list))
         return list.map(e => [e.name, toFileType(e.stat)])
