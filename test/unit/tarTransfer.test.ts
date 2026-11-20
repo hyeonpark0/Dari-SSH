@@ -5,7 +5,7 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { BLOCK, encodeHeader, endOfArchive, padding, paxRecord, parsePax, readNumber, TarHeader, TarReader, TarSink } from '../../src/sftp/tarFormat'
-import { countEntries, LocalExtractor, packFolder, safeEntryParts, newPackStats, UnsafeArchiveError, isDiskFull } from '../../src/sftp/tarLocal'
+import { countEntries, isNetworkLinkTarget, LocalExtractor, packFolder, safeEntryParts, newPackStats, UnsafeArchiveError, isDiskFull } from '../../src/sftp/tarLocal'
 import { classifyFailure, downloadCommand, parseTarProbe, splitRemoteFolder, stderrSummary, uploadCommand } from '../../src/sftp/tarTransfer'
 
 let tmp: string
@@ -301,6 +301,31 @@ describe('local folders ↔ archives', () => {
         } else {
             assert.deepEqual(ex.result.linksNotCreated, ['top/link'])
         }
+    })
+
+    it('never creates a link to a network share on Windows (SEC-19)', async () => {
+        assert.equal(isNetworkLinkTarget('\\\\attacker.example\\share\\x', 'win32'), true)
+        assert.equal(isNetworkLinkTarget('//attacker.example/share/x', 'win32'), true)
+        assert.equal(isNetworkLinkTarget('\\\\?\\UNC\\attacker.example\\share', 'win32'), true)
+        assert.equal(isNetworkLinkTarget('..\\real\\f.txt', 'win32'), false)
+        assert.equal(isNetworkLinkTarget('C:\\Users', 'win32'), false)
+        assert.equal(isNetworkLinkTarget('//srv/x', 'linux'), false)
+
+        const dest = path.join(tmp, 'links-unc')
+        fs.mkdirSync(dest, { recursive: true })
+        const ex = new LocalExtractor({ dest, root: 'top', platform: 'win32' })
+        const reader = new TarReader(ex)
+        await reader.push(Buffer.concat([
+            encodeHeader(entry('top/', 'directory')),
+            encodeHeader(entry('top/smb', 'symlink', { linkname: '\\\\attacker.example\\share\\x' })),
+            encodeHeader(entry('top/smb2', 'symlink', { linkname: '//attacker.example/share/x' })),
+            endOfArchive(),
+        ]))
+        await reader.end()
+        const result = await ex.finish()
+        assert.deepEqual(result.linksNotCreated, ['top/smb', 'top/smb2'])
+        assert.equal(result.symlinks, 0)
+        assert.ok(!fs.existsSync(path.join(dest, 'top', 'smb')) && !fs.existsSync(path.join(dest, 'top', 'smb2')))
     })
 
     it('copies hard-linked files and skips devices', async () => {
