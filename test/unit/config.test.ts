@@ -8,6 +8,8 @@ import { parseQuickConnect } from '../../src/config/quickConnect'
 import { parseSshConfigHosts, sshConfigHostId } from '../../src/config/sshConfigImport'
 import { passphraseKey, passwordKey } from '../../src/config/secrets'
 import { keysToMigrate, MIGRATED_KEYS } from '../../src/config/legacySettings'
+import { formatKnownHostsLine } from '../../src/ssh/knownHosts'
+import { connectViaProxy } from '../../src/ssh/proxy'
 
 describe('parseQuickConnect (TEST-01)', () => {
     const cases: [string, ReturnType<typeof parseQuickConnect>][] = [
@@ -31,6 +33,25 @@ describe('parseQuickConnect (TEST-01)', () => {
             assert.equal(parseQuickConnect(bad), null)
         })
     }
+})
+
+describe('host names that are patterns or break lines (SEC-21)', () => {
+    const bad = ['real.example,*', '*', 'a?b', '!a', 'a#b', 'a\r\nHost: b', 'a\tb', 'a\x00b']
+    it('quick connect, host settings and known_hosts refuse them', () => {
+        for (const host of bad) {
+            assert.equal(parseQuickConnect(`u@${host}`), null, JSON.stringify(host))
+            assert.equal(normalizeProfile({ id: 'x', host }, 'settings').profile, undefined, JSON.stringify(host))
+            assert.throws(() => formatKnownHostsLine(host, 22, 'ssh-ed25519', 'AAAA'), /Not a host name/, JSON.stringify(host))
+        }
+        for (const host of ['example.com', '10.0.0.1', 'fe80::1%eth0', 'my-host_1']) {
+            assert.ok(normalizeProfile({ id: 'x', host }, 'settings').profile, host)
+            assert.equal(formatKnownHostsLine(host, 22, 'ssh-ed25519', 'AAAA').split(' ').length, 3)
+        }
+    })
+
+    it('an HTTP proxy is never asked to CONNECT to one', async () => {
+        await assert.rejects(connectViaProxy({ type: 'http', host: '127.0.0.1', port: 9 }, 'a\r\nX: y', 22), /Not a host name/)
+    })
 })
 
 describe('normalizeProfile (TEST-03)', () => {

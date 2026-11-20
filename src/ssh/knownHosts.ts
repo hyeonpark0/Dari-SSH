@@ -7,6 +7,8 @@
 import * as crypto from 'crypto'
 import * as fs from 'fs/promises'
 import * as path from 'path'
+import { isPlainHostName } from '../config/quickConnect'
+import { t } from '../core/l10n'
 
 export interface KnownHostEntry {
     marker?: 'cert-authority' | 'revoked'
@@ -118,6 +120,10 @@ export function storedKeyTypes (entries: KnownHostEntry[], host: string, port: n
 }
 
 export function formatKnownHostsLine (host: string, port: number, keyType: string, keyBase64: string): string {
+    if (!isPlainHostName(host)) {
+        // SEC-21: "real.example,*" would match every host
+        throw new Error(t('Not a host name: {0}', JSON.stringify(host)))
+    }
     return `${knownHostName(host, port)} ${keyType} ${keyBase64}`
 }
 

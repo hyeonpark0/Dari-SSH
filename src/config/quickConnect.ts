@@ -58,10 +58,20 @@ export function parseQuickConnect (query: string): QuickConnectTarget | null {
         host = rest
     }
 
-    if (!host) {
+    if (!host || !isPlainHostName(host)) {
         return null
     }
     return { user, host, port }
+}
+
+/**
+ * SEC-21: false for a host name with whitespace, control characters or the pattern characters of
+ * known_hosts and ssh_config (`,` `*` `?` `!` `#`). "real.example,*" would otherwise be written to
+ * known_hosts as a line that matches every host, and a line break would end an HTTP CONNECT request.
+ */
+export function isPlainHostName (host: string): boolean {
+    // eslint-disable-next-line no-control-regex
+    return !/[\s,*?!#\x00-\x1f\x7f]/.test(host)
 }
 
 function parsePort (s: string): number | null {

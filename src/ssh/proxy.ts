@@ -6,6 +6,7 @@
 import { connect as netConnect, isIP, Socket } from 'net'
 import { t } from '../core/l10n'
 import { CancelledError } from '../core/util'
+import { isPlainHostName } from '../config/quickConnect'
 
 export type ProxyType = 'socks5' | 'http'
 
@@ -117,6 +118,10 @@ export function httpConnectResponse (buf: Buffer): { headerLength: number, statu
  * the proxy handshake (any extra bytes already read are pushed back), ready for ssh2's `sock`.
  */
 export function connectViaProxy (proxy: ProxySpec, host: string, port: number, signal?: AbortSignal): Promise<Socket> {
+    if (!isPlainHostName(host)) {
+        // SEC-21: a line break would end the CONNECT request and start another one
+        return Promise.reject(new Error(t('Not a host name: {0}', JSON.stringify(host))))
+    }
     return new Promise((resolve, reject) => {
         const sock = netConnect(proxy.port, proxy.host)
         let buf = Buffer.alloc(0)
