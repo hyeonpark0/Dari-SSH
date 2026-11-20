@@ -84,6 +84,20 @@ function convertAlgorithms (raw: unknown): Obj | undefined {
  * @param taken  ids already used by `dari.hosts`
  * @param existing  host/port/user of current hosts, to skip profiles imported before
  */
+/**
+ * SEC-33: Tabby login scripts often type a password (su, enable). Imported, they would sit in
+ * settings.json in plain text (and go up with Settings Sync), so the import asks first.
+ */
+export function hasLoginScripts (entry: Record<string, unknown>): boolean {
+    return Array.isArray(entry.loginScripts) && entry.loginScripts.length > 0
+}
+
+/** The entry without its login scripts */
+export function withoutLoginScripts (entry: Record<string, unknown>): Record<string, unknown> {
+    const { loginScripts: _scripts, ...rest } = entry
+    return rest
+}
+
 export function convertTabbyConfig (yamlText: string, taken: (id: string) => boolean, existing: (host: string, port: number, user: string | undefined) => boolean, random: () => string): TabbyImportResult {
     const config = load(yamlText)
     if (!isObj(config)) {

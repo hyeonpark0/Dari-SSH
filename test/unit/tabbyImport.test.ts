@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
 import * as path from 'path'
-import { convertTabbyConfig, defaultTabbyConfigPath } from '../../src/config/tabbyImport'
+import { convertTabbyConfig, defaultTabbyConfigPath, hasLoginScripts, withoutLoginScripts } from '../../src/config/tabbyImport'
 
 describe('import from Tabby (DATA-25)', () => {
     const yaml = `
@@ -87,6 +87,18 @@ profiles:
         assert.deepEqual(web.loginScripts, [{ expect: '$ ', send: 'sudo -i', optional: true }])
         assert.equal(web.backspace, 'ctrl-h')
         assert.deepEqual(web.algorithms, { kex: ['curve25519-sha256'], cipher: ['aes128-ctr'] })
+    })
+
+    it('finds and drops login scripts on request (SEC-33)', () => {
+        const scripted = result.hosts.filter(hasLoginScripts)
+        assert.ok(scripted.length >= 1)
+        for (const entry of scripted) {
+            const plain = withoutLoginScripts(entry)
+            assert.equal(hasLoginScripts(plain), false)
+            assert.equal('loginScripts' in plain, false)
+            assert.equal(plain.host, entry.host)
+        }
+        assert.equal(hasLoginScripts({ loginScripts: [] }), false)
     })
 
     it('skips profiles already present or without an address', () => {
