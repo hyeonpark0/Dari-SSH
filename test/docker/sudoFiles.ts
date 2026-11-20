@@ -9,6 +9,8 @@
  *     still reads the password (-k), and the password is in no file; requiretty → tty. ops (sudo only
  *     for systemctl / journalctl) → password, then denied.
  *   - Alpine (dari-openssh:test, BusyBox sh): subroot with its password, binary content exact.
+ *   - SEC-28: a symbolic link (absolute or relative) to a root file is refused with its target, on
+ *     GNU dd (Debian) and BusyBox (Alpine); the target stays, no temp files are left.
  *   - nothing installed: package lists before and after are the same.
  * Needs Docker and the two images (see README.md):
  *   npm run test:sudofiles
@@ -24,7 +26,7 @@ import { HostProfile, PROFILE_DEFAULTS } from '../../src/config/profile'
 import { MemorySecretStore } from '../../src/config/secrets'
 import { ConnectionUi, SshConnection } from '../../src/ssh/connection'
 import { KnownHostsStore } from '../../src/ssh/knownHosts'
-import { probeSudo, SudoAuth, SudoError, SudoRemoteFs } from '../../src/sftp/sudoFs'
+import { probeSudo, SudoAuth, SudoError, SudoRemoteFs, SudoSymlinkError } from '../../src/sftp/sudoFs'
 
 const DEBIAN = { name: 'sudofiles-debian', port: 2397 }
 const ALPINE = { name: 'sudofiles-alpine', port: 2398 }
@@ -107,6 +109,43 @@ async function check (title: string, fn: () => Promise<{ problems: (string | fal
     }
 }
 
+/**
+ * SEC-28: a file in a folder another account may change (/srv/drop, 1777 like /tmp) is a link to a
+ * root file; saving it through sudo is refused with the target, and nothing is written there
+ */
+async function symlinkCheck (c: { name: string }, rfs: SudoRemoteFs): Promise<{ problems: (string | false | undefined)[], line: string }> {
+    root(c, "mkdir -p /srv/drop && chmod 1777 /srv/drop && printf 'root only\\n' > /etc/dari-guarded && chmod 600 /etc/dari-guarded && ln -sf /etc/dari-guarded /srv/drop/app.conf && ln -sf ../../etc/dari-guarded /srv/drop/rel.conf")
+    let abs = ''
+    let rel = ''
+    for (const [p, set] of [['/srv/drop/app.conf', (v: string) => { abs = v }], ['/srv/drop/rel.conf', (v: string) => { rel = v }]] as const) {
+        try {
+            await rfs.writeFile(p, Buffer.from('evil\n'))
+            set('saved')
+        } catch (e) {
+            set(e instanceof SudoSymlinkError ? `refused → ${e.target}` : errorMessage(e))
+        }
+    }
+    const guarded = root(c, 'cat /etc/dari-guarded')
+    const links = root(c, 'readlink /srv/drop/app.conf; readlink /srv/drop/rel.conf').trim().split('\n')
+    const leftovers = root(c, 'ls -a /srv/drop /tmp | grep -c dari- || true').trim()
+    // a regular file in the same folder is still saved in place
+    root(c, "printf 'old\\n' > /srv/drop/plain.conf && chmod 640 /srv/drop/plain.conf")
+    const how = await rfs.writeFile('/srv/drop/plain.conf', Buffer.from('new\n'))
+    const plain = root(c, 'cat /srv/drop/plain.conf; stat -c %a /srv/drop/plain.conf')
+    root(c, 'rm -rf /srv/drop /etc/dari-guarded')
+    return {
+        problems: [
+            abs !== 'refused → /etc/dari-guarded' && `절대 링크 ${abs}`,
+            rel !== 'refused → /etc/dari-guarded' && `상대 링크 ${rel}`,
+            guarded !== 'root only\n' && `링크 대상 바뀜 ${JSON.stringify(guarded)}`,
+            !same(links, ['/etc/dari-guarded', '../../etc/dari-guarded']) && `링크 ${links.join(',')}`,
+            leftovers !== '0' && `임시 파일 ${leftovers}`,
+            (how !== 'in-place' || plain !== 'new\n640\n') && `일반 파일 ${how} ${JSON.stringify(plain)}`,
+        ],
+        line: `절대 링크 ${abs}, 상대 링크 ${rel}, /etc/dari-guarded 그대로, 링크 그대로, /srv/drop·/tmp 에 임시 파일 없음, 같은 폴더의 일반 파일은 ${how} (모드 640 유지)`,
+    }
+}
+
 async function main (): Promise<void> {
     for (const c of [DEBIAN, ALPINE]) {
         spawnSync('docker', ['rm', '-f', c.name], { env })
@@ -149,6 +188,9 @@ async function main (): Promise<void> {
                 ],
                 line: `sudo -n → nopasswd, /root/secret.txt (600, uid 0) 읽기·/root 목록, /etc/dari-test.conf ${before} → ${how} → ${after}, 하드 링크로도 새 내용, 새 파일 ${created} ${newAttrs}, dari- 로 시작하는 파일은 원래 파일·하드 링크·새 파일 3개뿐 (임시 파일 없음)`,
             }
+        })
+        await check('SEC-28. 파일에 sudo 사용, Debian 12 (GNU dd) — 심볼릭 링크는 저장하지 않고 대상을 알림, 링크 대상은 그대로, 임시 파일 없음', async () => {
+            return symlinkCheck(DEBIAN, new SudoRemoteFs(alice, { kind: 'nopasswd' }))
         })
         alice.dispose()
 
@@ -235,6 +277,9 @@ async function main (): Promise<void> {
                 ],
                 line: `${probe.ok ? probe.auth.kind : '실패'}, 16 KB (0~255) ${how}, sha256 같음, ${attrs}`,
             }
+        })
+        await check('SEC-28. 파일에 sudo 사용, Alpine (BusyBox dd, nofollow 없음) — 심볼릭 링크는 저장하지 않고 대상을 알림, 링크 대상은 그대로, 임시 파일 없음', async () => {
+            return symlinkCheck(ALPINE, new SudoRemoteFs(alpine, { kind: 'password', password: 'testpass' }))
         })
         alpine.dispose()
 
