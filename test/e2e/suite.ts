@@ -24,7 +24,8 @@ interface DariApi {
     hostTreeGroups(): { path: string, item: vscode.TreeItem }[]
     trackedFolders(root: vscode.Uri): string[]
     terminalOutput(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
-    hostEditorMessage(hostId: string, message: { type: string, [key: string]: unknown }, options?: { confirm?: boolean }): Promise<unknown[]>
+    /** Only in extension tests (it can read a saved password) */
+    hostEditorMessage?(hostId: string, message: { type: string, [key: string]: unknown }, options?: { confirm?: boolean }): Promise<unknown[]>
 }
 
 const HOST_ID = 'e2e-host'
@@ -875,7 +876,7 @@ export async function run (): Promise<void> {
             const tabs = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(tab => tab.input instanceof vscode.TabInputWebview && tab.label === 'Host: E2E')
             type Reply = { type: string, form?: Record<string, unknown>, password?: { available: boolean, saved: boolean }, value?: string, saved?: boolean }
             const message = async (msg: { type: string, [key: string]: unknown }, options?: { confirm?: boolean }) =>
-                await api!.hostEditorMessage(HOST_ID, msg, options) as Reply[]
+                await api!.hostEditorMessage!(HOST_ID, msg, options) as Reply[]
             const reply = (replies: Reply[], type: string) => {
                 const r = replies.find(x => x.type === type)
                 assert.ok(r, `${type} in ${JSON.stringify(replies.map(x => x.type))}`)
