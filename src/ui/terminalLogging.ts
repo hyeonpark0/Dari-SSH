@@ -43,9 +43,10 @@ export function startLog (pty: SshPseudoterminal, logger: { warn: (m: string) =>
     }
     try {
         const dir = logDirectory()
-        fs.mkdirSync(dir, { recursive: true })
+        // SEC-22: transcripts are for this user only (Linux / macOS; Windows keeps the folder's ACL)
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
         const file = path.join(dir, logFileName(pty.profile.name, new Date()))
-        const stream = fs.createWriteStream(file, { flags: 'a', encoding: 'utf8' })
+        const stream = fs.createWriteStream(file, { flags: 'a', encoding: 'utf8', mode: 0o600 })
         stream.on('error', e => {
             logger.warn(`terminal log ${file}: ${errorMessage(e)}`)
             logs.delete(pty)
