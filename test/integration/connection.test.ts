@@ -164,6 +164,26 @@ describe('host key verification', () => {
         assert.deepEqual(ui.calls, ['hostkey:changed'])
     })
 
+    it('warns when the server presents a key type other than the stored one (SEC-20)', async () => {
+        const khFile = path.join(tmp, 'kh_other_type')
+        // Stored: an RSA key. The server only has its ed25519 key (as a man in the middle without the RSA key would)
+        const rsa = utils.generateKeyPairSync('rsa', { bits: 2048 })
+        const rsaBlob = (utils.parseKey(rsa.public) as { getPublicSSH(): Buffer }).getPublicSSH().toString('base64')
+        fs.writeFileSync(khFile, `[127.0.0.1]:${server.port} ssh-rsa ${rsaBlob}\n`)
+        const ui = new FakeUi()
+        ui.hostKeyDecision = 'reject'
+        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui, new MemorySecretStore(), khFile)), /host key was not trusted/)
+        assert.deepEqual(ui.calls, ['hostkey:unknown'])
+        assert.equal(ui.hostKeyQuestions[0].keyType, 'ssh-ed25519')
+        assert.deepEqual(ui.hostKeyQuestions[0].otherKeyTypes, ['ssh-rsa'])
+
+        // Nothing stored: the plain first-connection question
+        const ui2 = new FakeUi()
+        ui2.hostKeyDecision = 'reject'
+        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui2)), /host key was not trusted/)
+        assert.equal(ui2.hostKeyQuestions[0].otherKeyTypes, undefined)
+    })
+
     it('stops when the user rejects an unknown key', async () => {
         const ui = new FakeUi()
         ui.hostKeyDecision = 'reject'

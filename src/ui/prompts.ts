@@ -191,6 +191,21 @@ export class VscodeConnectionUi implements ConnectionUi {
     confirmHostKey (profile: HostProfile, q: HostKeyQuestion): Promise<HostKeyDecision> {
         return this.queue.run(async () => {
             const where = `${profile.host}${profile.port !== 22 ? ':' + profile.port : ''}`
+            if (q.status === 'unknown' && q.otherKeyTypes?.length) {
+                // SEC-20: OpenSSH warns here too; the server used to show a key of another type
+                const trust = t('Trust and save')
+                const once = t('Connect once')
+                const pick = await vscode.window.showErrorMessage(
+                    t('Warning: {0} ({1}) presents a key of a type that is not stored for it', profile.name, where),
+                    {
+                        modal: true,
+                        detail: t('known_hosts has a {0} key for this server, but the server now presents a {1} key:\n{2}\n\nThis can happen after a server update, or when someone intercepts the connection (man-in-the-middle attack). Connect only if your server administrator confirms this fingerprint.\n"Trust and save" stores it in {3}.', q.otherKeyTypes.join(', '), q.keyType, q.fingerprint, q.knownHostsPath),
+                    },
+                    trust,
+                    once,
+                )
+                return pick === trust ? 'trust' : pick === once ? 'once' : 'reject'
+            }
             if (q.status === 'unknown') {
                 const trust = t('Trust and save')
                 const once = t('Connect once')
