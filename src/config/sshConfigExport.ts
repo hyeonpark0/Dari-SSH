@@ -242,11 +242,12 @@ function hostBlock (p: HostProfile, alias: string, jumpAlias: (ref: string) => s
     if (rest.length) {
         comments.push(`not in OpenSSH: ${rest.join(', ')}`)
     }
+    // SEC-17: every line once more, so no value (forward, algorithm list, term …) can start a new directive
     return [
         header,
-        ...comments.map(c => `# Dari: ${c}`),
+        ...comments.map(c => `# Dari: ${oneLine(c)}`),
         `Host ${alias}`,
-        ...lines.map(l => `    ${l}`),
+        ...lines.map(l => `    ${oneLine(l)}`),
     ]
 }
 
