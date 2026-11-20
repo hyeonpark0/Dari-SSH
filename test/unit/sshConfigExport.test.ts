@@ -111,6 +111,18 @@ describe('export hosts to ssh_config (DATA-26)', () => {
         assert.equal(parseSshConfigHosts(text).length, 1)
     })
 
+    it('never lets a forward, an algorithm list or the terminal type start a new directive (SEC-17)', () => {
+        const evil = '\n    ProxyCommand calc'
+        const p = host({
+            id: 'z', name: 'z', host: 'h', user: 'u', term: `xterm${evil}`,
+            forwards: [{ type: 'Local', port: 8080, targetAddress: `db${evil}`, targetPort: 5432 }, { type: 'Remote', host: `10.0.0.1${evil}`, port: 9000, targetAddress: 'a', targetPort: 1 }],
+            algorithms: { kex: `curve25519-sha256${evil}`, cipher: ['aes128-ctr', `x${evil}`] },
+        })
+        const text = buildSshConfigExport([p], { lookup: () => undefined }).text
+        assert.doesNotMatch(text, /^\s*ProxyCommand/m)
+        assert.equal(parseSshConfigHosts(text).length, 1)
+    })
+
     it('adds a managed block above the first Host section, and replaces only that block later', () => {
         const original = '\uFEFFUser global\r\nInclude config.d/*\r\n\r\n# my work server\r\nHost work\r\n    HostName work.example\r\n\r\nHost *\r\n    User root\r\n'
         const first = upsertManagedBlock(original, 'Host a\n    HostName a1\n')
