@@ -20,7 +20,7 @@ import { formatBytes } from '../ssh/serverStatus'
 import { plainTerminalName, SshPseudoterminal, sshPtyFor, ZmodemTransfer } from '../terminal/sshPty'
 import { FileOffer, ReceiveFolder, safeFileName, uniqueFileName, ZmodemStart } from '../terminal/zmodem'
 import {
-    FileSink, FileSource, TransferProgress, TransferResult, ZmodemIo, ZmodemReceiver, ZmodemSender,
+    FileSink, FileSource, limitUndecided, TransferProgress, TransferResult, UNDECIDED_LIMIT, ZmodemIo, ZmodemReceiver, ZmodemSender,
 } from '../terminal/zmodemSession'
 import type { Register } from './commands'
 
@@ -225,6 +225,8 @@ function startReceive (pty: SshPseudoterminal, io: ZmodemIo, done: (rest: Buffer
     let dialogs: Promise<unknown> = Promise.resolve()
     /** The folder for the files after the first decision (SEC-25: only as many as the user agreed to) */
     const receiveFolder = new ReceiveFolder(plan?.folder)
+    /** SEC-40: bytes of files whose destination is not decided yet */
+    const undecided = { used: 0, limit: UNDECIDED_LIMIT }
     let endedWith: TransferResult['status'] | undefined
     const host = pty.profile.name
     const progress = showProgress(pty, t('ZModem: receiving from {0}', host), () => total)
@@ -291,8 +293,13 @@ function startReceive (pty: SshPseudoterminal, io: ZmodemIo, done: (rest: Buffer
             }
             const name = safeFileName(offer.name)
             const tmp = path.join(tmpDir, `${index}`)
-            incoming.push({ offer, name, tmp, target: decide(offer, name) })
-            return fileSink(tmp)
+            const target = decide(offer, name)
+            let decided = false
+            void target.finally(() => (decided = true)).catch(() => undefined)
+            incoming.push({ offer, name, tmp, target })
+            // SEC-40: while the save dialog is open, at most UNDECIDED_LIMIT bytes wait in temporary files
+            return limitUndecided(fileSink(tmp), undecided, () => !decided, () => session.cancel(
+                t('ZModem: the server sent more than {0} before you chose where to save. Choose sooner, or use SFTP for large files.', formatBytes(UNDECIDED_LIMIT))))
         },
     })
 

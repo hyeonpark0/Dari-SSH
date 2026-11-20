@@ -1538,6 +1538,7 @@
     "ZModem: sent {0} ({1} in {2} s)": "ZModem: {0} 보냄 ({1}, {2}초)",
     "ZModem: the server is waiting for files (rz)   [Ctrl+C] Cancel": "ZModem: 서버가 파일을 기다립니다 (rz)   [Ctrl+C] 취소",
     "ZModem: the server sends files (sz)   [Ctrl+C] Cancel": "ZModem: 서버가 파일을 보냅니다 (sz)   [Ctrl+C] 취소",
+    "ZModem: the server sent more than {0} before you chose where to save. Choose sooner, or use SFTP for large files.": "ZModem: 저장할 곳을 고르기 전에 서버가 {0}보다 많이 보냈습니다. 더 빨리 고르거나, 큰 파일은 SFTP로 받으세요.",
     "ZModem: transfer cancelled": "ZModem: 전송을 취소했습니다",
     "ZModem: transfer failed: {0}": "ZModem: 전송 실패: {0}",
     "[Enter] Reconnect   [Any other key] Close terminal": "[Enter] 다시 연결   [다른 키] 터미널 닫기",

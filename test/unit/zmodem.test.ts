@@ -9,7 +9,7 @@ import {
     ZCRCE, ZCRCG, ZCRCW, ZDATA, ZEOF, ZEvent, ZFILE, ZFIN, ZHEX, ZmodemDetector, ZReader, ZRINIT, ZRPOS, ZRQINIT,
 } from '../../src/terminal/zmodem'
 import {
-    FileSink, FileSource, SessionOptions, shellOutputAfter, TransferProgress, TransferResult, ZmodemReceiver, ZmodemSender,
+    FileSink, FileSource, limitUndecided, SessionOptions, shellOutputAfter, TransferProgress, TransferResult, ZmodemReceiver, ZmodemSender,
 } from '../../src/terminal/zmodemSession'
 
 /** Recorded with lrzsz 0.12.21rc (Debian 12): `sz lines.txt ctl.bin` (seq 1 700, and control bytes) */
@@ -467,6 +467,45 @@ describe('ZModem sender ↔ receiver', () => {
         assert.ok(damaged)
         assert.equal(sent.status, 'done')
         assert.equal(received.files[0].bytes, 70000)
+    })
+})
+
+describe('ZModem data waiting for the save dialog (SEC-40)', () => {
+    const memorySink = () => {
+        const got: Buffer[] = []
+        return { got, sink: { write: (c: Buffer) => void got.push(c), close: async () => undefined, abort: async () => undefined } }
+    }
+
+    it('cancels once the undecided data passes the shared limit, and drops the rest', () => {
+        const budget = { used: 0, limit: 10 }
+        let overflows = 0
+        const a = memorySink()
+        const b = memorySink()
+        const sa = limitUndecided(a.sink, budget, () => true, () => overflows++)
+        const sb = limitUndecided(b.sink, budget, () => true, () => overflows++)
+        sa.write(Buffer.alloc(6))
+        sb.write(Buffer.alloc(4))
+        assert.equal(overflows, 0)
+        sb.write(Buffer.alloc(1)) // 11 > 10, counted over both files
+        sb.write(Buffer.alloc(1))
+        assert.equal(overflows, 1)
+        assert.equal(b.got.length, 1, 'data after the limit is dropped')
+    })
+
+    it('stops counting a file once its destination is chosen', async () => {
+        const budget = { used: 0, limit: 10 }
+        let decided = false
+        let overflows = 0
+        const m = memorySink()
+        const s = limitUndecided(m.sink, budget, () => !decided, () => overflows++)
+        s.write(Buffer.alloc(8))
+        decided = true
+        s.write(Buffer.alloc(100))
+        assert.equal(budget.used, 0)
+        assert.equal(overflows, 0)
+        assert.equal(m.got.length, 2)
+        await s.close()
+        assert.equal(budget.used, 0)
     })
 })
 
