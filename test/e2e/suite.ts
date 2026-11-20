@@ -16,6 +16,7 @@ import { keyPair, startTestServer, TestServer } from '../integration/testServer'
 import { SUDO_PASSWORD } from '../integration/sudoFake'
 import { makeSmallFiles, snapshot } from '../integration/sftpFolderCopy'
 import { startFtpServer } from '../integration/ftpServer'
+import type { FtpDialog } from '../../src/ftp/ftpConnections'
 import { sshConfigHostId } from '../../src/config/sshConfigImport'
 
 interface DariApi {
@@ -27,6 +28,9 @@ interface DariApi {
     terminalOutput?(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
     /** Only in extension tests (it can read a saved password) */
     hostEditorMessage?(hostId: string, message: { type: string, [key: string]: unknown }, options?: { confirm?: boolean }): Promise<unknown[]>
+    /** SEC-29: answers the FTPS certificate dialogs (index of the button) instead of showing them */
+    ftpCertificateDialogs?(hook: ((dialog: FtpDialog) => number | undefined) | undefined): void
+    ftpSavedCertificates?(value?: Record<string, string>): Promise<Record<string, string>>
 }
 
 const HOST_ID = 'e2e-host'
@@ -133,7 +137,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'newGroup', 'deleteGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig', 'zmodemSend', 'zmodemReceive', 'zmodemCancel', 'terminalToggleHighlight', 'editHighlightRules']) {
+                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'newGroup', 'deleteGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig', 'zmodemSend', 'zmodemReceive', 'zmodemCancel', 'terminalToggleHighlight', 'editHighlightRules', 'replaceFtpCertificate']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -2185,14 +2189,14 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 await settings().update('hosts', [...hosts, { id: 'e2e-ftp', name: 'E2E FTP', host: '127.0.0.1', port: ftp.port, protocol: 'ftps', authProfile: profileId }], vscode.ConfigurationTarget.Global)
                 await waitFor('the FTP host is listed', () => !!api!.hostTreeItem('e2e-ftp'))
                 const item = api!.hostTreeItem('e2e-ftp')!
-                assert.equal(item.contextValue, 'ftp.settings', 'FTP menus, not SSH ones')
+                assert.equal(item.contextValue, 'ftp.settings.tls', 'FTP menus, not SSH ones; FTPS ones have the certificate command')
                 assert.equal(item.description, `ftps://webuser@127.0.0.1:${ftp.port}`)
 
                 const uri = (p: string): vscode.Uri => vscode.Uri.parse(`sftp://e2e-ftp${p}`)
                 assert.deepEqual(await vscode.workspace.fs.readDirectory(uri('/')), [['site', vscode.FileType.Directory]])
                 assert.equal(Buffer.from(await vscode.workspace.fs.readFile(uri('/site/index.html'))).toString(), '<h1>ftp</h1>')
                 assert.deepEqual(ftp.events, ['login:webuser'], 'logged in once, with the saved password')
-                assert.equal(api!.hostTreeItem('e2e-ftp')!.contextValue, 'ftp.settings.connected')
+                assert.equal(api!.hostTreeItem('e2e-ftp')!.contextValue, 'ftp.settings.tls.connected')
 
                 await vscode.workspace.fs.writeFile(uri('/site/new page.html'), Buffer.from('새 페이지'))
                 assert.equal(fs.readFileSync(path.join(ftp.root, 'site', 'new page.html'), 'utf8'), '새 페이지')
@@ -2224,7 +2228,7 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 term.dispose()
 
                 await vscode.commands.executeCommand('dari.disconnect', { profileId: 'e2e-ftp' })
-                await waitFor('disconnected', () => api!.hostTreeItem('e2e-ftp')?.contextValue === 'ftp.settings')
+                await waitFor('disconnected', () => api!.hostTreeItem('e2e-ftp')?.contextValue === 'ftp.settings.tls')
             } finally {
                 await settings().update('hosts', hosts, vscode.ConfigurationTarget.Global)
                 if (profileId) {
@@ -2233,6 +2237,112 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 await settings().update('ftp.trustedCertificates', undefined, vscode.ConfigurationTarget.Global)
                 await ftp.close()
                 fs.rmSync(ftp.root, { recursive: true, force: true })
+            }
+        })
+
+        await step('FTPS: a changed certificate is refused without a trust button; replacing it fetches it again without logging in and asks once more; a pinned setting is changed by the user (SEC-29)', async () => {
+            const users = { webuser: 'webpass' }
+            let ftp = await startFtpServer({ tls: 'explicit', users })
+            const root = ftp.root
+            const port = ftp.port
+            const fingerprintOf = (s: typeof ftp): string => new crypto.X509Certificate(s.cert!.cert).fingerprint256
+            const first = fingerprintOf(ftp)
+            const settings = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('dari')
+            const hosts = settings().get<object[]>('hosts') ?? []
+            const savedBefore = await api!.ftpSavedCertificates!()
+            const dialogs: FtpDialog[] = []
+            // The button each dialog kind gets (undefined = closed)
+            const answers: Partial<Record<FtpDialog['kind'], number>> = { trust: 0 }
+            api!.ftpCertificateDialogs!(d => {
+                dialogs.push(d)
+                return answers[d.kind]
+            })
+            const kinds = (): string[] => dialogs.map(d => d.kind)
+            const uri = vscode.Uri.parse('sftp://e2e-ftps-cert/')
+            const listRoot = async (): Promise<string[]> => (await vscode.workspace.fs.readDirectory(uri)).map(([name]) => name)
+            const disconnect = async (): Promise<void> => {
+                await vscode.commands.executeCommand('dari.disconnect', { profileId: 'e2e-ftps-cert' })
+                await waitFor('disconnected', () => !/\.connected$/.test(api!.hostTreeItem('e2e-ftps-cert')?.contextValue ?? ''))
+            }
+            let profileId: string | undefined
+            try {
+                fs.writeFileSync(path.join(root, 'index.html'), 'x')
+                profileId = await vscode.commands.executeCommand<string>('dari.manageAuthProfiles', { action: 'add', name: 'E2E FTPS cert login', user: 'webuser', auth: 'password', password: 'webpass' })
+                await settings().update('hosts', [...hosts, { id: 'e2e-ftps-cert', name: 'E2E FTPS cert', host: '127.0.0.1', port, protocol: 'ftps', authProfile: profileId }], vscode.ConfigurationTarget.Global)
+                await waitFor('the FTPS host is listed', () => !!api!.hostTreeItem('e2e-ftps-cert'))
+
+                // First time: one question ("Trust and connect"), unchanged
+                assert.deepEqual(await listRoot(), ['index.html'])
+                assert.deepEqual(kinds(), ['trust'])
+                assert.equal((await api!.ftpSavedCertificates!())[`127.0.0.1:${port}`], first)
+                await disconnect()
+
+                // The same server with another certificate: refused, the dialog has no button that trusts it
+                await ftp.close()
+                ftp = await startFtpServer({ tls: 'explicit', users, root, port })
+                const second = fingerprintOf(ftp)
+                assert.notEqual(second, first)
+                dialogs.length = 0
+                await assert.rejects(Promise.resolve(vscode.workspace.fs.readDirectory(uri)))
+                assert.deepEqual(kinds(), ['changed'])
+                assert.equal(dialogs[0].severity, 'error')
+                assert.equal(dialogs[0].buttons.length, 1, 'only the way to replace it')
+                assert.ok(dialogs[0].detail.includes(first) && dialogs[0].detail.includes(second), 'both fingerprints')
+                assert.deepEqual(ftp.events, [], 'the password was not sent')
+                assert.equal((await api!.ftpSavedCertificates!())[`127.0.0.1:${port}`], first, 'still the old one')
+
+                // Checking only reports (no dialog, no login, nothing changed)
+                dialogs.length = 0
+                const status = await vscode.commands.executeCommand<{ plan: string, certificate: { fingerprint: string }, pin?: { source: string, fingerprint: string } }>('dari.replaceFtpCertificate', { profileId: 'e2e-ftps-cert', action: 'check' })
+                assert.equal(status?.plan, 'replace')
+                assert.equal(status?.certificate.fingerprint, second)
+                assert.deepEqual(status?.pin, { source: 'saved', fingerprint: first })
+                assert.deepEqual(kinds(), [])
+
+                // Replace: fetched again, both fingerprints, a second confirmation; closing it changes nothing
+                type Replaced = { plan: string, replaced: boolean, fingerprint: string, trusted?: string }
+                const cancelled = await vscode.commands.executeCommand<Replaced>('dari.replaceFtpCertificate', { profileId: 'e2e-ftps-cert' })
+                assert.deepEqual([cancelled?.plan, cancelled?.replaced], ['replace', false])
+                assert.deepEqual(kinds(), ['replace'])
+                assert.ok(dialogs[0].detail.includes(first) && dialogs[0].detail.includes(second), 'old and new fingerprints')
+                assert.equal((await api!.ftpSavedCertificates!())[`127.0.0.1:${port}`], first)
+                answers.replace = 0
+                const replaced = await vscode.commands.executeCommand<Replaced>('dari.replaceFtpCertificate', { profileId: 'e2e-ftps-cert' })
+                assert.deepEqual([replaced?.replaced, replaced?.fingerprint, replaced?.trusted], [true, second, first])
+                assert.equal((await api!.ftpSavedCertificates!())[`127.0.0.1:${port}`], second)
+                assert.deepEqual(ftp.events, [], 'replacing logs in to nothing')
+
+                // Now it connects without a question
+                dialogs.length = 0
+                assert.deepEqual(await listRoot(), ['index.html'])
+                assert.deepEqual(kinds(), [])
+                assert.deepEqual(ftp.events, ['login:webuser'])
+                await disconnect()
+
+                // Pinned in the user setting: refused too, and not replaceable from here
+                await settings().update('ftp.trustedCertificates', { [`127.0.0.1:${port}`]: first }, vscode.ConfigurationTarget.Global)
+                dialogs.length = 0
+                await assert.rejects(Promise.resolve(vscode.workspace.fs.readDirectory(uri)))
+                assert.deepEqual(kinds(), ['changed'])
+                assert.match(dialogs[0].detail, /dari\.ftp\.trustedCertificates/)
+                const fromSettings = await vscode.commands.executeCommand<Replaced>('dari.replaceFtpCertificate', { profileId: 'e2e-ftps-cert' })
+                assert.deepEqual([fromSettings?.plan, fromSettings?.replaced], ['settings', false])
+                assert.deepEqual(kinds(), ['changed', 'settings'])
+                assert.equal((await api!.ftpSavedCertificates!())[`127.0.0.1:${port}`], second, 'the saved one is left alone')
+                assert.deepEqual(ftp.events, ['login:webuser'], 'no login while refused')
+            } finally {
+                api!.ftpCertificateDialogs!(undefined)
+                if (/\.connected$/.test(api!.hostTreeItem('e2e-ftps-cert')?.contextValue ?? '')) {
+                    await vscode.commands.executeCommand('dari.disconnect', { profileId: 'e2e-ftps-cert' })
+                }
+                await settings().update('hosts', hosts, vscode.ConfigurationTarget.Global)
+                if (profileId) {
+                    await vscode.commands.executeCommand('dari.manageAuthProfiles', { action: 'delete', id: profileId, copyToHosts: false })
+                }
+                await settings().update('ftp.trustedCertificates', undefined, vscode.ConfigurationTarget.Global)
+                await api!.ftpSavedCertificates!(savedBefore)
+                await ftp.close()
+                fs.rmSync(root, { recursive: true, force: true })
             }
         })
 

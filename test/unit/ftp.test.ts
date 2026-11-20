@@ -4,6 +4,7 @@ import { FileInfo, FileType } from 'basic-ftp'
 import { defaultPort, describeProfile, isFtpHost, normalizeProfile } from '../../src/config/profile'
 import { formToPatch, hostToForm } from '../../src/config/hostForm'
 import { ftpErrorCode, ftpPath, parseListDate, toRemoteStat } from '../../src/ftp/ftpSession'
+import { certificateKey, certificatePin, checkCertificate, normalizeFingerprint, replacePlan, sameFingerprint } from '../../src/ftp/ftpTrust'
 import { SFTP_STATUS } from '../../src/sftp/sftpOps'
 
 describe('FTP hosts: the host model (CONN-35)', () => {
@@ -90,5 +91,51 @@ describe('FTP hosts: listings and errors (CONN-35)', () => {
         assert.equal(ftpPath('\\', '.'), '/', 'Windows servers answer PWD with a backslash')
         assert.equal(ftpPath('\\sites\\a', 'b'), '/sites/a/b')
         assert.equal(ftpPath('', ''), '/')
+    })
+})
+
+describe('FTP hosts: trusted FTPS certificates (SEC-29)', () => {
+    const A = 'AB:'.repeat(31) + 'AB'
+    const B = 'CD:'.repeat(31) + 'CD'
+
+    it('fingerprints compare with or without separators and in any case', () => {
+        assert.equal(normalizeFingerprint(A.replace(/:/g, '').toLowerCase()), A)
+        assert.equal(normalizeFingerprint(A.replace(/:/g, ' ')), A)
+        assert.equal(normalizeFingerprint('AB:CD'), undefined)
+        assert.equal(normalizeFingerprint(42), undefined)
+        assert.ok(sameFingerprint(A, A.toLowerCase()))
+        assert.ok(!sameFingerprint(A, B))
+        assert.ok(!sameFingerprint('', ''), 'no fingerprint matches nothing')
+        assert.equal(certificateKey('ftp.example.com', 21), 'ftp.example.com:21')
+    })
+
+    it('the user setting wins over a fingerprint trusted in a dialog', () => {
+        const key = 'h:21'
+        assert.deepEqual(certificatePin(key, { [key]: A }, { [key]: B }), { source: 'settings', fingerprint: A })
+        assert.deepEqual(certificatePin(key, {}, { [key]: B }), { source: 'saved', fingerprint: B })
+        assert.deepEqual(certificatePin(key, { 'other:21': A }, undefined), undefined)
+        assert.deepEqual(certificatePin(key, { [key]: '  ' }, { [key]: B }), { source: 'saved', fingerprint: B }, 'an empty setting pins nothing')
+        assert.deepEqual(certificatePin(key, { [key]: 'not hex' }, {}), { source: 'settings', fingerprint: 'not hex' }, 'a malformed setting still pins (and matches nothing)')
+    })
+
+    it('a certificate other than the pinned one is refused, not asked about', () => {
+        assert.equal(checkCertificate(A, undefined), 'unknown')
+        assert.equal(checkCertificate(A, { source: 'saved', fingerprint: A }), 'pinned')
+        assert.equal(checkCertificate(A, { source: 'settings', fingerprint: A.replace(/:/g, '').toLowerCase() }), 'pinned')
+        assert.equal(checkCertificate(B, { source: 'saved', fingerprint: A }), 'changed')
+        assert.equal(checkCertificate(B, { source: 'settings', fingerprint: A }), 'changed')
+        assert.equal(checkCertificate('', { source: 'saved', fingerprint: A }), 'changed', 'no certificate at all')
+        assert.equal(checkCertificate(A, { source: 'settings', fingerprint: 'not hex' }), 'changed')
+    })
+
+    it('replacing: only a saved pin is replaced, a setting is changed by the user', () => {
+        const untrusted = (fingerprint: string): { fingerprint: string, trusted: boolean } => ({ fingerprint, trusted: false })
+        assert.equal(replacePlan(untrusted(B), { source: 'saved', fingerprint: A }), 'replace')
+        assert.equal(replacePlan(untrusted(B), { source: 'settings', fingerprint: A }), 'settings')
+        assert.equal(replacePlan(untrusted(A), { source: 'saved', fingerprint: A }), 'same')
+        assert.equal(replacePlan(untrusted(A), { source: 'settings', fingerprint: A }), 'same')
+        assert.equal(replacePlan(untrusted(A), undefined), 'none')
+        assert.equal(replacePlan({ fingerprint: B, trusted: true }, { source: 'saved', fingerprint: A }), 'system', 'the system trusts it: no pin is checked')
+        assert.equal(replacePlan({ fingerprint: B, trusted: true }, undefined), 'system')
     })
 })

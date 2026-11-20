@@ -46,11 +46,12 @@ function freePort (): Promise<number> {
     })
 }
 
-export async function startFtpServer (opts: { tls?: 'explicit' | 'implicit', users?: Record<string, string>, root?: string } = {}): Promise<TestFtpServer> {
+/** `port`: listen there again (e.g. the same server with a new certificate); a free port by default */
+export async function startFtpServer (opts: { tls?: 'explicit' | 'implicit', users?: Record<string, string>, root?: string, port?: number } = {}): Promise<TestFtpServer> {
     const root = opts.root ?? fs.mkdtempSync(path.join(os.tmpdir(), 'dari-ftp-'))
     const users = opts.users ?? { ftpuser: 'ftppass' }
     const events: string[] = []
-    const port = await freePort()
+    const port = opts.port ?? await freePort()
     const pasvBase = 40000 + Math.floor(Math.random() * 200) * 100
     const cert = opts.tls ? makeCert({ cn: 'ftp.test', altNames: ['ftp.test'], notAfter: Date.now() + 86400000 }) : undefined
     const server = new FtpSrv({
