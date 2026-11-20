@@ -11,21 +11,22 @@
  * touches the file: when sudo did not read the password line, the script sees it instead of the
  * header and stops, so a password can never end up in a file. An existing file is overwritten in
  * place (from a temp copy, once the content arrived completely), so its owner, group, mode, ACLs
- * and SELinux label stay as they are — like sudoedit.
+ * and SELinux label stay as they are — like sudoedit. Like sudoedit, it never writes through a
+ * symbolic link (SEC-28, see sudoScripts.write).
  *
  * No `vscode` import (command builders, stdin and error classification are unit tested).
  */
 import { posix as posixPath } from 'path'
-import { randomId, shellQuote } from '../core/util'
+import { shellQuote } from '../core/util'
 import { t } from '../core/l10n'
 import type { ExecResult } from '../ssh/connection'
 import type { RemoteHost } from './remoteFs'
-import { scripts as shellScripts, sh, SHELL_OK_MARKER, ShellRemoteFs } from './shellFs'
+import { scripts as shellScripts, sh, shellError, SHELL_OK_MARKER, ShellRemoteFs } from './shellFs'
 import { SFTP_STATUS } from './sftpOps'
 
 export type SudoAuth = { kind: 'nopasswd' } | { kind: 'password', password: string }
 
-export type SudoProblem = 'password' | 'wrong-password' | 'denied' | 'missing' | 'tty' | 'no-shell' | 'other'
+export type SudoProblem = 'password' | 'wrong-password' | 'denied' | 'missing' | 'tty' | 'no-shell' | 'symlink' | 'other'
 
 /** The line a write sends before the file content */
 export const SUDO_INPUT_HEADER = 'DARI-SUDO-INPUT'
@@ -89,6 +90,7 @@ export function sudoProblemText (problem: SudoProblem): string {
         case 'missing': return t('the server has no sudo')
         case 'tty': return t('sudo on this server only runs in a terminal (requiretty)')
         case 'no-shell': return t('the server cannot run the file commands (sh, stat -c, cat) through sudo')
+        case 'symlink': return t('the file is a symbolic link')
         case 'other': return t('sudo failed')
     }
 }
@@ -101,17 +103,80 @@ export class SudoError extends Error {
     }
 }
 
+/** SEC-28: a sudo save refused because the file is a symbolic link (root would write to its target) */
+export class SudoSymlinkError extends SudoError {
+    /** The target as an absolute path ('' when the server could not read it) */
+    readonly target: string
+
+    constructor (readonly link: string, target: string) {
+        super('symlink')
+        this.target = target && posixPath.resolve(posixPath.dirname(link), target)
+        this.message = this.target
+            ? t('{0} is a symbolic link to {1}. sudo for files does not save through links; open {1} instead.', link, this.target)
+            : t('{0} is a symbolic link. sudo for files does not save through links; open its target instead.', link)
+    }
+}
+
+/** SEC-28: exit code and first stdout line of a write refused because the file is a symbolic link */
+export const SUDO_SYMLINK_EXIT = 97
+export const SUDO_SYMLINK_MARKER = 'dari-symlink'
+
+/**
+ * The link's target when a sudo write was refused because the file is a symbolic link (SEC-28);
+ * '' when the server could not read the target, undefined for any other result
+ */
+export function symlinkRefusal (code: number | null, stdout: Uint8Array | string): string | undefined {
+    const text = Buffer.from(stdout).toString('utf8')
+    if (code !== SUDO_SYMLINK_EXIT || !text.startsWith(SUDO_SYMLINK_MARKER + '\n')) {
+        return undefined
+    }
+    return text.slice(SUDO_SYMLINK_MARKER.length + 1).replace(/\n$/, '')
+}
+
 export const sudoScripts = {
-    /** stdin = header line + the new content (see the file comment) */
-    write: (p: string, tmpName: string): string => [
+    /**
+     * stdin = header line + the new content (see the file comment).
+     *
+     * SEC-28: root never writes through a symbolic link, and never through a name someone else
+     * could have prepared. Whoever may write to the file's folder can replace the file or the temp
+     * file with a link (to /etc/sudoers, say) between opening and saving:
+     * - the file: a symbolic link is refused (like sudoedit), with its target on stdout. GNU dd
+     *   (`oflag=nofollow`) also refuses a link swapped in after that check; BusyBox dd has no
+     *   nofollow, so there the check runs right before the write.
+     * - the temp file: its name comes from the server's random source (the script itself is visible
+     *   in `ps`), and it is created and written in one exclusive open (`set -C`), so an existing
+     *   file or link is never written through. The copy of an existing file waits in /tmp, where
+     *   the sticky bit keeps others from replacing root's file before it is read back.
+     */
+    write: (p: string): string => [
         `IFS= read -r H || exit 98`,
         `[ "$H" = ${SUDO_INPUT_HEADER} ] || { echo 'dari: unexpected input before the file content' >&2; exit 98; }`,
         `P=${shellQuote(p)}`,
-        `T=${shellQuote(posixPath.join(posixPath.dirname(p), tmpName))}`,
-        'cat > "$T" || { rm -f -- "$T"; exit 1; }',
-        // An existing file: overwrite it in place, keeping owner, group, mode, ACLs and labels
-        'if [ -e "$P" ] && [ ! -d "$P" ]; then cat -- "$T" > "$P" || { rm -f -- "$T"; exit 1; }; rm -f -- "$T"; echo in-place; exit 0; fi',
-        'chmod 644 "$T"',
+        'R=$(od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -cd 0-9a-f)',
+        '[ ${#R} -eq 16 ] || R=$(mktemp -u XXXXXXXXXXXX 2>/dev/null | tr -cd 0-9A-Za-z)',
+        `[ \${#R} -ge 12 ] || { echo 'dari: no random name for the temp file (od or mktemp is needed)' >&2; exit 1; }`,
+        // An existing file is overwritten in place; a new one is renamed into place (atomic)
+        'if [ -e "$P" ] || [ -L "$P" ]; then',
+        '  K=in-place; umask 077',
+        `  if [ -d /tmp ] && [ -k /tmp ]; then T=/tmp/.dari-sudo-$R; else T=${shellQuote(posixPath.join(posixPath.dirname(p), `.${posixPath.basename(p)}.dari-`))}$R.tmp; fi`,
+        'else',
+        `  K=new; umask 022; T=${shellQuote(posixPath.join(posixPath.dirname(p), `.${posixPath.basename(p)}.dari-`))}$R.tmp`,
+        'fi',
+        `if [ -e "$T" ] || [ -L "$T" ]; then echo "dari: $T already exists" >&2; exit 1; fi`,
+        '( set -C; cat > "$T" ) || { rm -f -- "$T"; exit 1; }',
+        'if [ $K = in-place ]; then',
+        '  if dd if=/dev/null of=/dev/null oflag=nofollow conv=nocreat 2>/dev/null; then N=1; else N=; fi',
+        `  if [ -L "$P" ]; then rm -f -- "$T"; echo ${SUDO_SYMLINK_MARKER}; readlink -- "$P" 2>/dev/null; exit ${SUDO_SYMLINK_EXIT}; fi`,
+        `  if [ ! -e "$P" ] || [ -d "$P" ]; then rm -f -- "$T"; echo "dari: $P was removed or replaced while saving" >&2; exit 1; fi`,
+        // Overwrite in place, keeping owner, group, mode, ACLs and labels
+        '  if [ -n "$N" ]; then',
+        '    E=$(dd if="$T" of="$P" bs=65536 oflag=nofollow conv=nocreat 2>&1) || { echo "$E" >&2; rm -f -- "$T"; exit 1; }',
+        '  else',
+        '    cat -- "$T" > "$P" || { rm -f -- "$T"; exit 1; }',
+        '  fi',
+        '  rm -f -- "$T"; echo in-place; exit 0',
+        'fi',
+        // rename() replaces a link at "$P" itself, it never writes through it
         'mv -f -- "$T" "$P" || { rm -f -- "$T"; exit 1; }',
         'echo atomic',
     ].join('\n'),
@@ -135,9 +200,15 @@ export class SudoRemoteFs extends ShellRemoteFs {
     }
 
     override async writeFile (p: string, data: Uint8Array): Promise<'atomic' | 'in-place'> {
-        const tmp = `.${posixPath.basename(p)}.dari-${randomId().slice(0, 8)}.tmp`
-        const out = (await this.run(sudoScripts.write(p, tmp), p, { stdin: data })).toString().trim()
-        return out.endsWith('in-place') ? 'in-place' : 'atomic'
+        const r = await this.exec(sudoScripts.write(p), { stdin: data, maxBytes: 64 * 1024 })
+        const target = symlinkRefusal(r.code, r.stdout)
+        if (target !== undefined) {
+            throw new SudoSymlinkError(p, target)
+        }
+        if (r.code !== 0) {
+            throw shellError(r.stderr, p)
+        }
+        return r.stdout.toString().trim().endsWith('in-place') ? 'in-place' : 'atomic'
     }
 }
 

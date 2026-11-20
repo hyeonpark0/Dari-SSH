@@ -2,7 +2,8 @@
  * A fake `sudo` for the E2E test server (sudo for files, SFTP-36): the test user needs the password
  * SUDO_PASSWORD (`sudo -n` says a password is required), and the file scripts of the shell backend
  * run "as root" — answered in Node on the served folder, with uid 0, writing even files the test
- * user may not (read-only on Windows: the mode is lifted for the write and put back).
+ * user may not (read-only on Windows: the mode is lifted for the write and put back). A write to a
+ * symbolic link is refused like the real script does (SEC-28).
  */
 import * as fs from 'fs'
 import * as path from 'path'
@@ -77,6 +78,13 @@ export function handleSudoExec (command: string, stream: ServerChannel, root: st
             }
             const data = stdin.subarray(nl + 1)
             events.push(`sudo:write:${shellVar(script, 'P')}`)
+            if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) {
+                // SEC-28: a symbolic link is refused, with its target
+                events.push(`sudo:symlink:${shellVar(script, 'P')}`)
+                stream.write(`dari-symlink\n${fs.readlinkSync(p)}\n`)
+                finish(97)
+                return
+            }
             if (fs.existsSync(p)) {
                 const mode = fs.statSync(p).mode & 0o777
                 fs.chmodSync(p, 0o666)
