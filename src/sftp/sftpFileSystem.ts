@@ -17,7 +17,7 @@ import * as ops from './sftpOps'
 import { openRemoteFs, RemoteEntry, RemoteFs } from './remoteFs'
 import { StatCache } from './statCache'
 import { isListableName } from './safeNames'
-import { probeSudo, SudoAuth, SudoError, SudoProblem, SudoRemoteFs } from './sudoFs'
+import { probeSudo, SudoAuth, SudoError, SudoProblem, SudoRemoteFs, SudoSymlinkError } from './sudoFs'
 import { diffListing, isBelow, Listing, listingOf, TrackedFolders, WatchExcludes } from './watchTracking'
 import { ID_COMMAND, isWritable, parseIdOutput, RemoteIdentity } from './writable'
 
@@ -308,6 +308,10 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     private mapError (e: unknown, uri: vscode.Uri): Error {
         if (e instanceof vscode.FileSystemError) {
             return e
+        }
+        if (e instanceof SudoSymlinkError) {
+            // SEC-28: the message names the link and its target
+            return vscode.FileSystemError.NoPermissions(e.message)
         }
         if (e instanceof SudoError) {
             return vscode.FileSystemError.NoPermissions(`${remotePathOf(uri)}: ${e.message}`)

@@ -272,6 +272,21 @@ export async function run (): Promise<void> {
                 assert.equal(fs.statSync(local('/srv/root-owned/site.conf')).mode & 0o222, 0, 'still read-only for the test user (mode kept)')
                 assert.ok(srv.events.includes('sudo:write:/srv/root-owned/site.conf'), srv.events.join(' | '))
                 assert.ok(!srv.events.some(e => e.includes(SUDO_PASSWORD)), 'the password is never on a command line')
+                // SEC-28: root never saves through a symbolic link; the error names the link's target
+                let linked = false
+                try {
+                    fs.symlinkSync('site.conf', local('/srv/root-owned/link.conf'))
+                    linked = true
+                } catch {
+                    // no symlinks on this PC (Windows without developer mode)
+                }
+                if (linked) {
+                    srv.events.length = 0
+                    await assert.rejects(Promise.resolve(vscode.workspace.fs.writeFile(uri('/srv/root-owned/link.conf'), Buffer.from('evil'))),
+                        (e: vscode.FileSystemError) => e.code === 'NoPermissions' && e.message.includes('open /srv/root-owned/site.conf instead'))
+                    assert.ok(srv.events.includes('sudo:symlink:/srv/root-owned/link.conf'), srv.events.join(' | '))
+                    assert.equal(fs.readFileSync(local('/srv/root-owned/site.conf'), 'utf8'), '# listen 80;\n')
+                }
                 // files the user can read and write still go through SFTP
                 srv.events.length = 0
                 await vscode.workspace.fs.writeFile(uri('/home/plain-under-sudo.txt'), Buffer.from('plain'))
@@ -285,6 +300,7 @@ export async function run (): Promise<void> {
             } finally {
                 await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
                 fs.chmodSync(local('/srv/root-owned/site.conf'), 0o644)
+                fs.rmSync(local('/srv/root-owned/link.conf'), { force: true })
             }
         })
 
