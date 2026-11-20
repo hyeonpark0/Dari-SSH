@@ -36,6 +36,21 @@ export function isNetworkLinkTarget (linkname: string, platform: NodeJS.Platform
 }
 
 /**
+ * SEC-37: true when a symlink at `linkPath` with target `linkname` (as it will be written on this
+ * PC) points into `root`, the downloaded folder. Links that point elsewhere — absolute targets,
+ * network shares, `../..` out of the folder — are not created: a later write or sync through them
+ * would land outside, and an archive from the server decides where they point.
+ */
+export function linkStaysInside (linkPath: string, linkname: string, root: string, platform: NodeJS.Platform = process.platform): boolean {
+    const api = platform === 'win32' ? path.win32 : path.posix
+    if (!linkname || isNetworkLinkTarget(linkname, platform) || api.isAbsolute(linkname) || (platform === 'win32' && /^([a-zA-Z]:|[\\/])/.test(linkname))) {
+        return false
+    }
+    const rel = api.relative(root, api.resolve(api.dirname(linkPath), linkname))
+    return rel !== '..' && !rel.startsWith(`..${api.sep}`) && !api.isAbsolute(rel)
+}
+
+/**
  * Checks an archive entry path and returns its components. Refuses absolute paths ("/x", "C:\x",
  * "\\server"), "..", backslashes and NUL; on Windows also ":" (drive letters, alternate data streams).
  */
@@ -269,6 +284,8 @@ export interface ExtractResult {
     bytes: number
     /** Symlinks that could not be created (Windows without Developer Mode / admin rights) */
     linksNotCreated: string[]
+    /** SEC-37: symlinks not created because they point outside the downloaded folder ("path → target") */
+    linksOutside: string[]
     /** Devices, FIFOs and other entries that were not extracted */
     skipped: string[]
 }
@@ -290,7 +307,7 @@ export class LocalExtractor implements TarSink {
     private readonly dirs: { abs: string, mode: number, mtime: number }[] = []
     private readonly links: PendingLink[] = []
     private current?: { abs: string, header: TarHeader, parts: Buffer[], handle?: fs.promises.FileHandle } | { skip: true }
-    readonly result: ExtractResult = { files: 0, directories: 0, symlinks: 0, bytes: 0, linksNotCreated: [], skipped: [] }
+    readonly result: ExtractResult = { files: 0, directories: 0, symlinks: 0, bytes: 0, linksNotCreated: [], linksOutside: [], skipped: [] }
 
     constructor (private readonly opts: ExtractOptions) {
         this.dest = path.resolve(opts.dest)
@@ -338,6 +355,19 @@ export class LocalExtractor implements TarSink {
             throw new Error(`${dir} exists and is not a folder`)
         }
         this.safeDirs.add(dir)
+    }
+
+    /** Throws when a folder between dest and `abs` is a symlink (without creating anything) */
+    private async assertNoLinkedFolder (abs: string, entry: string): Promise<void> {
+        for (let dir = path.dirname(abs); dir !== this.dest && dir.startsWith(this.dest); dir = path.dirname(dir)) {
+            if (this.safeDirs.has(dir)) {
+                return
+            }
+            const st = await fs.promises.lstat(dir).catch(() => undefined)
+            if (st?.isSymbolicLink()) {
+                throw new UnsafeArchiveError(entry, 'hard link through a symlink')
+            }
+        }
     }
 
     /** Removes a symlink or file in the way (never a folder), so nothing is written through a link */
@@ -391,6 +421,8 @@ export class LocalExtractor implements TarSink {
                 await this.ensureDir(path.dirname(abs), header.path)
                 await this.clear(abs)
                 if (from) {
+                    // SEC-37: the source is read through no symlinked folder either (one left by an earlier archive)
+                    await this.assertNoLinkedFolder(from.abs, header.path)
                     const st = await fs.promises.lstat(from.abs)
                     if (!st.isFile()) {
                         throw new UnsafeArchiveError(header.path, 'hard link to something that is not a file')
@@ -501,23 +533,21 @@ export class LocalExtractor implements TarSink {
 
     async finish (): Promise<ExtractResult> {
         await this.drain()
+        // The downloaded folder: links must point inside it (SEC-37)
+        const linkRoot = this.opts.root !== undefined ? path.join(this.dest, this.opts.root) : this.dest
         for (const link of this.links) {
-            await this.clear(link.target)
             const linkname = this.platform === 'win32' && !link.linkname.startsWith('/') ? link.linkname.replace(/\//g, '\\') : link.linkname
-            // SEC-19: never created, never looked at
-            if (isNetworkLinkTarget(linkname, this.platform)) {
-                this.result.linksNotCreated.push(link.rel)
+            // SEC-19, SEC-37: never created, and the target is never looked at (a network share would be contacted)
+            if (!linkStaysInside(link.target, linkname, linkRoot, this.platform)) {
+                this.result.linksOutside.push(`${link.rel} → ${link.linkname}`)
                 continue
             }
+            await this.clear(link.target)
             let type: 'file' | 'dir' = 'file'
             const resolved = path.resolve(path.dirname(link.target), linkname)
-            const inside = path.relative(this.dest, resolved)
-            // Only a target inside the folder is looked at, to pick a file or folder link
-            if (inside && !inside.startsWith('..') && !path.isAbsolute(inside)) {
-                try {
-                    type = (await fs.promises.stat(resolved)).isDirectory() ? 'dir' : 'file'
-                } catch { /* dangling links are created as file links */ }
-            }
+            try {
+                type = (await fs.promises.stat(resolved)).isDirectory() ? 'dir' : 'file'
+            } catch { /* dangling links are created as file links */ }
             try {
                 await fs.promises.symlink(linkname, link.target, type)
                 this.result.symlinks++

@@ -2066,6 +2066,7 @@
     "{0} stopped": "{0} 중지함",
     "{0} subcommand": "{0} 하위 명령",
     "{0} symbolic link(s) could not be created (on Windows this needs Developer Mode or administrator rights): {1}": "심볼릭 링크 {0}개를 만들지 못했습니다 (Windows 에서는 개발자 모드나 관리자 권한이 필요합니다): {1}",
+    "{0} symbolic link(s) point outside the downloaded folder and were not created: {1}": "심볼릭 링크 {0}개가 내려받은 폴더 밖을 가리켜서 만들지 않았습니다: {1}",
     "{0} takes no value: sshd ignores the line": "{0} 에는 값을 쓰지 않음: sshd 가 이 줄을 무시함",
     "{0} unhealthy": "unhealthy {0}개",
     "{0} updates": "업데이트 {0}개",

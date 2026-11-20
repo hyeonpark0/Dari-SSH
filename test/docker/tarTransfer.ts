@@ -262,9 +262,11 @@ async function scenario (srv: typeof SERVERS[number], work: string, src: string)
         const links = d.extracted!
         report(`31. ${srv.title}: 내려받기 (node_modules 제외)`, [
             downDiff, fs.existsSync(path.join(down, 'proj', 'node_modules')) && 'node_modules 가 받아짐',
-            links.symlinks + links.linksNotCreated.length !== 2 && `심볼릭 링크 ${links.symlinks}+${links.linksNotCreated.length}`,
+            links.symlinks + links.linksNotCreated.length !== 1 && `심볼릭 링크 ${links.symlinks}+${links.linksNotCreated.length}`,
+            // SEC-37: /etc/hostname points outside the downloaded folder, so that link is not created
+            !links.linksOutside.some(l => l.startsWith('proj/abs-link')) && `폴더 밖 링크 ${links.linksOutside.join(', ')}`,
             d.warnings && `경고 ${d.warnings}`,
-        ], `파일 ${links.files}개, SSH 로 ${(d.transferred / 1024).toFixed(0)} KB, md5 모두 같음, 심볼릭 링크 2개 (${links.symlinks ? '만듦' : `이 PC 에서 만들 권한 없음 → 알림: ${links.linksNotCreated.join(', ')}`}); tar ${tarDown} ms, SFTP 파일 하나씩 ${sftpDown} ms (${sftpDownFiles}개, ${(sftpDown / tarDown).toFixed(1)}배)`)
+        ], `파일 ${links.files}개, SSH 로 ${(d.transferred / 1024).toFixed(0)} KB, md5 모두 같음, 심볼릭 링크 1개 (${links.symlinks ? '만듦' : `이 PC 에서 만들 권한 없음 → 알림: ${links.linksNotCreated.join(', ')}`}), 폴더 밖을 가리키는 abs-link 는 만들지 않음; tar ${tarDown} ms, SFTP 파일 하나씩 ${sftpDown} ms (${sftpDownFiles}개, ${(sftpDown / tarDown).toFixed(1)}배)`)
         timings.push(`| ${srv.title} | 내려받기 | ${tarDown} ms | ${sftpDown} ms | ${(sftpDown / tarDown).toFixed(1)}배 |`)
 
         await withLatency(srv, home, src, work, tar)
