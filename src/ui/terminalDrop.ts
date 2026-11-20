@@ -1,8 +1,11 @@
 /**
  * Files and folders dropped on an SSH terminal are uploaded into the shell's current folder
- * (TERM-30) instead of their local paths being typed. `dari.terminal.dropUpload`: `upload`
- * (default), `ask` (pick: upload here / another folder / type the paths) or `off` (VS Code's usual
- * behavior: the path is typed).
+ * (TERM-30) instead of their local paths being typed. `dari.terminal.dropUpload`: `ask` (default;
+ * pick: upload here / another folder / type the paths), `upload` (one confirmation naming the items
+ * and the folder, then upload) or `off` (VS Code's usual behavior: the path is typed).
+ *
+ * SEC-27: a pasted local path that exists counts as a drop, and the server picks the current folder
+ * (OSC 7 or the title), so nothing is uploaded before the user confirms.
  *
  * Uploads go over SFTP like the Explorer's upload (same overwrite questions; a folder with many
  * files is offered as one tar archive). Nothing is installed on the server.
@@ -13,17 +16,14 @@ import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { sftpUri } from '../sftp/sftpFileSystem'
-import { droppedPaths, expandHome, remoteTarget, titleFolder } from '../terminal/dropUpload'
+import { DropUploadMode, dropItemNames, droppedPaths, dropUploadMode, expandHome, remoteTarget, titleFolder } from '../terminal/dropUpload'
 import { SshPseudoterminal } from '../terminal/sshPty'
 import { offerArchiveUpload } from './archiveTransfer'
 import { askRemotePath, CommandContext, reportError } from './common'
 import { copyAll } from './sftpCommands'
 
-export type DropUploadMode = 'upload' | 'ask' | 'off'
-
 function mode (): DropUploadMode {
-    const v = vscode.workspace.getConfiguration(CONFIG_SECTION).get<string>('terminal.dropUpload', 'upload')
-    return v === 'ask' || v === 'off' ? v : 'upload'
+    return dropUploadMode(vscode.workspace.getConfiguration(CONFIG_SECTION).get<string>('terminal.dropUpload', 'ask'))
 }
 
 /** The shell's current folder: reported by the shell (OSC 7), or read from a `user@host: dir` title */
@@ -54,17 +54,33 @@ function describe (paths: string[]): string {
     return paths.length === 1 ? first : t('{0} and {1} more', first, paths.length - 1)
 }
 
+/** All the dropped names (up to a few) for the confirmation, so a pasted path is easy to spot */
+function listNames (paths: string[]): string {
+    const { names, more } = dropItemNames(paths)
+    return more ? t('{0} and {1} more', names.join(', '), more) : names.join(', ')
+}
+
 /** Where to upload; undefined: cancelled, or 'type' to type the paths as VS Code would */
 async function chooseFolder (ctx: CommandContext, pty: SshPseudoterminal, paths: string[], m: DropUploadMode): Promise<string | 'type' | undefined> {
     const known = await currentFolder(ctx, pty)
     const pickTitle = t('Upload {0} into which folder of {1}?', describe(paths), pty.profile.name)
-    if (m === 'upload') {
-        return known ?? askRemotePath(ctx, pty.profile, pickTitle, pty.cwd, { selectLabel: t('Upload here') })
+    if (m === 'upload' && !known) {
+        return askRemotePath(ctx, pty.profile, pickTitle, pty.cwd, { selectLabel: t('Upload here') })
     }
     type Item = vscode.QuickPickItem & { action: 'here' | 'other' | 'type' }
+    // SEC-27: the folder the shell is in is chosen by the server; upload there only once confirmed
+    const here: Item[] = known
+        ? [{
+            label: `$(cloud-upload) ${t('Upload {0} item(s) to {1}', paths.length, known)}`,
+            description: t('current folder of the shell'),
+            detail: listNames(paths),
+            action: 'here',
+        }]
+        : []
     const items: Item[] = [
-        ...(known ? [{ label: `$(cloud-upload) ${t('Upload to {0}', known)}`, description: t('current folder of the shell'), action: 'here' as const }] : []),
-        { label: `$(folder-opened) ${t('Upload to another folder…')}`, action: 'other' },
+        ...here,
+        // `upload` is a single confirmation; `ask` also offers another folder
+        ...(m === 'ask' ? [{ label: `$(folder-opened) ${t('Upload to another folder…')}`, action: 'other' as const }] : []),
         { label: `$(terminal) ${t('Type the path instead')}`, description: t('as VS Code does without Dari SSH'), action: 'type' },
     ]
     const pick = await vscode.window.showQuickPick(items, { title: t('SSH: {0} dropped on the terminal of {1}', describe(paths), pty.profile.name) })

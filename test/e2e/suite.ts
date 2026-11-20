@@ -2102,8 +2102,16 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await shown
         })
 
-        await step('drop to upload: files and a folder dropped on an SSH terminal go into the shell folder (OSC 7, else the title), not typed; off types the path (TERM-30)', async () => {
+        await step('drop to upload: files and a folder dropped on an SSH terminal go into the shell folder (OSC 7, else the title) once confirmed, not typed; ask (the default) can type the path; off types it (TERM-30, SEC-27)', async () => {
             const config = vscode.workspace.getConfiguration('dari')
+            const saved = config.inspect('terminal.dropUpload')?.globalValue
+            const accept = async (next = 0): Promise<void> => {
+                await new Promise(r => setTimeout(r, 500))
+                for (let i = 0; i < next; i++) {
+                    await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext')
+                }
+                await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem')
+            }
             const local = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-drop-'))
             const file = path.join(local, 'drop me.txt')
             fs.writeFileSync(file, 'alpha')
@@ -2130,7 +2138,8 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 return term
             }
             try {
-                await config.update('terminal.dropUpload', undefined, vscode.ConfigurationTarget.Global)
+                // upload: one confirmation (the first item, Upload) before anything goes up
+                await config.update('terminal.dropUpload', 'upload', vscode.ConfigurationTarget.Global)
                 srv.events.length = 0
 
                 // The shell reports its folder (OSC 7): a file with a space and a folder, dropped together
@@ -2139,6 +2148,9 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 await waitFor('the folder is reported', () => typed('report-cwd /home/drop1'))
                 await new Promise(r => setTimeout(r, 300))
                 ssh.sendText(`${file} ${folder}`, false)
+                await new Promise(r => setTimeout(r, 300))
+                assert.ok(!fs.existsSync(path.join(first, 'drop me.txt')), 'nothing is uploaded before the confirmation (SEC-27)')
+                await accept()
                 await waitFor('uploaded into the reported folder', () => fs.existsSync(path.join(first, 'drop me.txt')) && fs.existsSync(path.join(first, 'dropdir', 'b.txt')))
                 assert.equal(fs.readFileSync(path.join(first, 'drop me.txt'), 'utf8'), 'alpha')
                 assert.equal(fs.readFileSync(path.join(first, 'dropdir', 'b.txt'), 'utf8'), 'beta')
@@ -2150,6 +2162,7 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 await waitFor('the title is set', () => typed('set-title pw@e2e'))
                 await new Promise(r => setTimeout(r, 300))
                 ssh2.sendText(`'${file}'`, false)
+                await accept()
                 await waitFor('uploaded into the folder of the title', () => fs.existsSync(path.join(second, 'drop me.txt')))
                 assert.ok(!typed('drop me.txt'))
 
@@ -2157,12 +2170,27 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 ssh2.sendText(`cat ${file}`, false)
                 await waitFor('a command is typed', () => typed(`cat ${file}`))
 
+                // ask (the default, SEC-27): a pasted path that exists locally is not uploaded unless picked
+                await config.update('terminal.dropUpload', undefined, vscode.ConfigurationTarget.Global)
+                const pasted = `\x1b[200~${folder}\x1b[201~`
+                ssh2.sendText(pasted, false)
+                await new Promise(r => setTimeout(r, 500))
+                await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+                await new Promise(r => setTimeout(r, 300))
+                assert.ok(!fs.existsSync(path.join(second, 'dropdir')), 'closing the question uploads nothing')
+                assert.ok(!typed(folder), 'closing the question types nothing')
+                // upload here / another folder / type the path: the third types it as pasted
+                ssh2.sendText(pasted, false)
+                await accept(2)
+                await waitFor('the pasted path is typed', () => typed(folder))
+                assert.ok(!fs.existsSync(path.join(second, 'dropdir')), 'typed, not uploaded')
+
                 // off: VS Code's usual behavior, the path is typed
                 await config.update('terminal.dropUpload', 'off', vscode.ConfigurationTarget.Global)
                 ssh2.sendText(folder, false)
                 await waitFor('the path is typed when off', () => srv.events.includes(`shell:data:${folder}`))
             } finally {
-                await config.update('terminal.dropUpload', undefined, vscode.ConfigurationTarget.Global)
+                await config.update('terminal.dropUpload', saved, vscode.ConfigurationTarget.Global)
                 for (const term of terminals) {
                     term.dispose()
                 }
