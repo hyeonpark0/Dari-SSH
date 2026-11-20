@@ -344,7 +344,12 @@ export class TarReader {
         }
         const pax = this.pax
         if (pax.has('size')) {
-            size = Number(pax.get('size'))
+            // SEC-39: a negative, fractional or non-numeric size would move the reader backwards or stall it
+            const text = pax.get('size') ?? ''
+            size = Number(text)
+            if (!/^\d+$/.test(text) || !Number.isSafeInteger(size)) {
+                throw new TarFormatError(`bad size in an extended header: ${JSON.stringify(text.slice(0, 40))}`)
+            }
         }
         const linkname = readString(block, 157, 100)
         const header: TarHeader = {

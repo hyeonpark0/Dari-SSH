@@ -175,6 +175,24 @@ describe('tar format', () => {
         assert.equal(readNumber(big, 0, 12), 9 * 1024 ** 3)
     })
 
+    it('refuses a PAX size that is negative, fractional or not a number (SEC-39)', async () => {
+        const withPaxSize = (value: string): Buffer => {
+            // a long name makes encodeHeader write a PAX header; its body is replaced by one size record
+            const blocks = encodeHeader(entry(`top/${LONG_DIR}/${LONG_NAME}`, 'file', { size: 2 }))
+            const pax = Buffer.from(blocks.subarray(0, BLOCK))
+            const body = Buffer.from(paxRecord('size', value))
+            pax.write(body.length.toString(8).padStart(11, '0') + '\0', 124)
+            pax.fill(0x20, 148, 156)
+            pax.write(pax.reduce((s, x) => s + x, 0).toString(8).padStart(6, '0') + '\0 ', 148)
+            return Buffer.concat([pax, body, padding(body.length), blocks.subarray(BLOCK * 2), Buffer.from('hi'), padding(2), endOfArchive()])
+        }
+        for (const bad of ['-512', '1.5', 'abc', '', '1e3']) {
+            await assert.rejects(readArchive(withPaxSize(bad)), /bad size/, bad)
+        }
+        const ok = await readArchive(withPaxSize('2'))
+        assert.equal(ok[0].data.toString(), 'hi')
+    })
+
     it('refuses a truncated archive, a damaged header and something that is no tar at all', async () => {
         const archive = Buffer.concat([file('top/a', 'x'.repeat(2000)), endOfArchive()])
         await assert.rejects(readArchive(archive.subarray(0, 1200)), /ended early/)
