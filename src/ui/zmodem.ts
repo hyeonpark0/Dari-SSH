@@ -17,7 +17,7 @@ import { shellQuote } from '../core/util'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { formatBytes } from '../ssh/serverStatus'
 import { plainTerminalName, SshPseudoterminal, sshPtyFor, ZmodemTransfer } from '../terminal/sshPty'
-import { FileOffer, safeFileName, uniqueFileName, ZmodemStart } from '../terminal/zmodem'
+import { FileOffer, ReceiveFolder, safeFileName, uniqueFileName, ZmodemStart } from '../terminal/zmodem'
 import {
     FileSink, FileSource, TransferProgress, TransferResult, ZmodemIo, ZmodemReceiver, ZmodemSender,
 } from '../terminal/zmodemSession'
@@ -222,8 +222,8 @@ function startReceive (pty: SshPseudoterminal, io: ZmodemIo, done: (rest: Buffer
     let total: number | undefined
     /** Dialogs one after another */
     let dialogs: Promise<unknown> = Promise.resolve()
-    /** The folder for the files after the first decision */
-    let folder: string | undefined = plan?.folder
+    /** The folder for the files after the first decision (SEC-25: only as many as the user agreed to) */
+    const receiveFolder = new ReceiveFolder(plan?.folder)
     let endedWith: TransferResult['status'] | undefined
     const host = pty.profile.name
     const progress = showProgress(pty, t('ZModem: receiving from {0}', host), () => total)
@@ -233,6 +233,7 @@ function startReceive (pty: SshPseudoterminal, io: ZmodemIo, done: (rest: Buffer
             if (endedWith === 'cancelled') {
                 return undefined
             }
+            const folder = receiveFolder.next()
             if (folder) {
                 return targetIn(folder, name, plan?.onExists ?? 'ask')
             }
@@ -248,8 +249,8 @@ function startReceive (pty: SshPseudoterminal, io: ZmodemIo, done: (rest: Buffer
                     session.cancel()
                     return undefined
                 }
-                folder = picked[0].fsPath
-                return targetIn(folder, name, 'ask')
+                receiveFolder.approve(picked[0].fsPath, offer.filesLeft ?? 1)
+                return targetIn(picked[0].fsPath, name, 'ask')
             }
             // The save dialog itself asks before replacing a file
             const picked = await vscode.window.showSaveDialog({
@@ -263,7 +264,7 @@ function startReceive (pty: SshPseudoterminal, io: ZmodemIo, done: (rest: Buffer
                 }
                 return undefined
             }
-            folder = path.dirname(picked.fsPath)
+            receiveFolder.approve(path.dirname(picked.fsPath), 1)
             return picked.fsPath
         })
         dialogs = next.catch(() => undefined)
@@ -277,7 +278,7 @@ function startReceive (pty: SshPseudoterminal, io: ZmodemIo, done: (rest: Buffer
             endedWith = result.status
             progress.end()
             void finishReceive(result).then(r => {
-                pty.notice(summary(r, folder))
+                pty.notice(summary(r, receiveFolder.folder))
                 done(rest)
                 plan?.resolve(r)
             })
