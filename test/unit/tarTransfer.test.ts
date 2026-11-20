@@ -5,7 +5,7 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { BLOCK, encodeHeader, endOfArchive, padding, paxRecord, parsePax, readNumber, TarHeader, TarReader, TarSink } from '../../src/sftp/tarFormat'
-import { countEntries, isNetworkLinkTarget, LocalExtractor, packFolder, safeEntryParts, newPackStats, UnsafeArchiveError, isDiskFull } from '../../src/sftp/tarLocal'
+import { countEntries, isNetworkLinkTarget, linkStaysInside, LocalExtractor, packFolder, safeEntryParts, newPackStats, UnsafeArchiveError, isDiskFull } from '../../src/sftp/tarLocal'
 import { classifyFailure, downloadCommand, parseTarProbe, splitRemoteFolder, stderrSummary, uploadCommand } from '../../src/sftp/tarTransfer'
 
 let tmp: string
@@ -210,7 +210,8 @@ describe('archive paths', () => {
             assert.ok(!fs.existsSync(path.join(tmp, 'evil.txt')))
         }
 
-        // a symlink followed by a file "inside" it: links are created last, so the file can't go through it
+        // a symlink followed by a file "inside" it: links are created last, so the file can't go through
+        // it, and a link pointing outside the folder is not created at all (SEC-37)
         const dest = path.join(tmp, 'trav-link')
         const viaLink = Buffer.concat([
             encodeHeader(entry('top/', 'directory')),
@@ -218,8 +219,41 @@ describe('archive paths', () => {
             file('top/esc/evil.txt', 'x'),
             endOfArchive(),
         ])
-        await assert.rejects(extract(viaLink, dest, { root: 'top' }), /is a folder/)
+        const ex = await extract(viaLink, dest, { root: 'top' })
+        assert.deepEqual(ex.result.linksOutside, [`top/esc → ${tmp}`])
+        assert.ok(fs.existsSync(path.join(dest, 'top', 'esc', 'evil.txt')))
         assert.ok(!fs.existsSync(path.join(tmp, 'evil.txt')))
+    })
+
+    it('creates only links that point inside the downloaded folder (SEC-37)', () => {
+        const root = '/dl/top'
+        assert.equal(linkStaysInside('/dl/top/a/link', '../b.txt', root, 'linux'), true)
+        assert.equal(linkStaysInside('/dl/top/link', '.', root, 'linux'), true)
+        for (const target of ['/etc/hostname', '../other', '../../x', '../top2/x', '']) {
+            assert.equal(linkStaysInside('/dl/top/link', target, root, 'linux'), false, target)
+        }
+        const win = 'C:\\dl\\top'
+        assert.equal(linkStaysInside('C:\\dl\\top\\a\\link', '..\\b.txt', win, 'win32'), true)
+        for (const target of ['C:\\Users\\me\\.ssh', 'C:foo', '\\Windows', '/etc/hostname', '\\\\srv\\share', '..\\..\\x']) {
+            assert.equal(linkStaysInside('C:\\dl\\top\\link', target, win, 'win32'), false, target)
+        }
+    })
+
+    it('refuses a hard link whose source goes through a symlinked folder (SEC-37)', async () => {
+        const outside = path.join(tmp, 'hl-outside')
+        fs.mkdirSync(outside, { recursive: true })
+        fs.writeFileSync(path.join(outside, 'id_ed25519'), 'secret')
+        const dest = path.join(tmp, 'hl-dest')
+        fs.mkdirSync(path.join(dest, 'top'), { recursive: true })
+        // left behind by an earlier archive or made by someone else; a junction works without admin rights
+        fs.symlinkSync(outside, path.join(dest, 'top', 'd'), 'junction')
+        const archive = Buffer.concat([
+            encodeHeader(entry('top/', 'directory')),
+            encodeHeader(entry('top/copy', 'hardlink', { linkname: 'top/d/id_ed25519' })),
+            endOfArchive(),
+        ])
+        await assert.rejects(extract(archive, dest, { root: 'top' }), /hard link through a symlink/)
+        assert.ok(!fs.existsSync(path.join(dest, 'top', 'copy')))
     })
 
     it('extraction refuses to write through a symlink or junction already in the destination', async () => {
@@ -323,7 +357,8 @@ describe('local folders ↔ archives', () => {
         ]))
         await reader.end()
         const result = await ex.finish()
-        assert.deepEqual(result.linksNotCreated, ['top/smb', 'top/smb2'])
+        assert.deepEqual(result.linksOutside, ['top/smb → \\\\attacker.example\\share\\x', 'top/smb2 → //attacker.example/share/x'])
+        assert.deepEqual(result.linksNotCreated, [])
         assert.equal(result.symlinks, 0)
         assert.ok(!fs.existsSync(path.join(dest, 'top', 'smb')) && !fs.existsSync(path.join(dest, 'top', 'smb2')))
     })

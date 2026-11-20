@@ -55,6 +55,8 @@ export interface ArchiveTransferSummary {
     /** Local folder / archive file, or remote folder */
     target: string
     linksNotCreated: string[]
+    /** SEC-37: links not created because they point outside the downloaded folder */
+    linksOutside: string[]
     warnings: string
 }
 
@@ -257,6 +259,7 @@ export async function downloadFolderArchive (ctx: CommandContext, clicked: unkno
                 seconds: (Date.now() - started) / 1000,
                 target: mode === 'extract' ? path.join(dest!, name) : dest!,
                 linksNotCreated: x?.linksNotCreated ?? [],
+                linksOutside: x?.linksOutside ?? [],
                 warnings: r.warnings,
             }
             ctx.logger.info(`${profile.name}: archive download ${uri.path} → ${summary.target}: ${summary.files} files, ${summary.bytes} bytes, ${summary.transferred} over SSH, ${summary.seconds.toFixed(2)} s`)
@@ -279,6 +282,11 @@ async function showDownloadDone (ctx: CommandContext, s: ArchiveTransferSummary,
     if (s.linksNotCreated.length) {
         void vscode.window.showWarningMessage(t('{0} symbolic link(s) could not be created (on Windows this needs Developer Mode or administrator rights): {1}',
             s.linksNotCreated.length, s.linksNotCreated.slice(0, 5).join(', ')))
+    }
+    if (s.linksOutside.length) {
+        ctx.logger.warn(`tar: links pointing outside the downloaded folder were not created: ${s.linksOutside.join(', ')}`)
+        void vscode.window.showWarningMessage(t('{0} symbolic link(s) point outside the downloaded folder and were not created: {1}',
+            s.linksOutside.length, s.linksOutside.slice(0, 5).join(', ')))
     }
     if (s.warnings) {
         ctx.logger.warn(`tar: ${s.warnings}`)
@@ -366,6 +374,7 @@ async function uploadInto (ctx: CommandContext, profile: HostProfile, folder: st
                 seconds: (Date.now() - started) / 1000,
                 target: targetUri.path,
                 linksNotCreated: [],
+                linksOutside: [],
                 warnings: r.stats.skipped.length ? t('{0} item(s) were not readable or not regular files: {1}', r.stats.skipped.length, r.stats.skipped.slice(0, 5).join(', ')) : '',
             }
             ctx.logger.info(`${profile.name}: archive upload ${folder} → ${summary.target}: ${summary.files} files, ${summary.bytes} bytes, ${summary.transferred} over SSH, ${summary.seconds.toFixed(2)} s`)
