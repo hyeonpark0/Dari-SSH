@@ -4,7 +4,7 @@ import * as crypto from 'crypto'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { escapeMarkdown, hasControlChars, mapLimit, SerialQueue, shellQuote, TimeoutError, typedCdLine } from '../../src/core/util'
+import { escapeMarkdown, hasControlChars, mapLimit, plainLabel, SerialQueue, shellQuote, TimeoutError, typedCdLine } from '../../src/core/util'
 import { selectNextAuthMethod, updateAuthPlanAfterFailure } from '../../src/ssh/authSelection'
 import { isEncryptedKeyError, jumpFailureMessage } from '../../src/ssh/connection'
 import { describeHostKey } from '../../src/ssh/hostKey'
@@ -154,6 +154,13 @@ describe('utilities', () => {
             assert.equal(typedCdLine(dir), undefined, JSON.stringify(dir))
         }
         assert.equal(hasControlChars('/home/me/été dir'), false)
+    })
+
+    it('server text in a picker label never becomes an icon (SEC-43)', () => {
+        const shown = plainLabel('$(check) Trusted $(shield) key.txt')
+        assert.doesNotMatch(shown, /\$\(/)
+        assert.equal(shown.replace(/\u200b/g, ''), '$(check) Trusted $(shield) key.txt', 'looks the same')
+        assert.equal(plainLabel('report.pdf'), 'report.pdf')
     })
 
     it('Markdown text never becomes an image, a link or HTML (SEC-24)', () => {

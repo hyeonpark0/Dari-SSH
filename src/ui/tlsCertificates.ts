@@ -8,7 +8,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { errorMessage } from '../core/util'
+import { errorMessage, plainLabel } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { SshConnection } from '../ssh/connection'
 import { CertLocation, readTlsCertificates, TlsCertificate, TlsReport, WARN_DAYS } from '../ssh/tlsCertificates'
@@ -158,7 +158,7 @@ interface CertPick extends vscode.QuickPickItem {
 
 function items (r: TlsReport): CertPick[] {
     const out: CertPick[] = r.certificates.map(c => ({
-        label: `$(${icon(c)}) ${c.name}`,
+        label: `$(${icon(c)}) ${plainLabel(c.name)}`,
         description: `${remaining(c)} · ${date(c.notAfter)}`,
         detail: [c.locations.map(where).join(', '), c.selfSigned ? t('self-signed') : t('issuer: {0}', c.issuerName)].join(' · '),
         cert: c,

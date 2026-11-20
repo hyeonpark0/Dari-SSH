@@ -5,7 +5,7 @@
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { errorMessage, isCancelled } from '../core/util'
+import { errorMessage, isCancelled, plainLabel } from '../core/util'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { SFTP_SCHEME, sftpUri } from '../sftp/sftpFileSystem'
 import {
@@ -174,10 +174,10 @@ async function searchText (ctx: CommandContext, clicked: unknown): Promise<void>
     for (const m of items) {
         if (m.path !== current) {
             current = m.path
-            picks.push({ label: relativeTo(root.path, m.path), kind: vscode.QuickPickItemKind.Separator })
+            picks.push({ label: plainLabel(relativeTo(root.path, m.path)), kind: vscode.QuickPickItemKind.Separator })
         }
         picks.push({
-            label: previewLine(m.text, query) || ' ',
+            label: plainLabel(previewLine(m.text, query)) || ' ',
             description: `${posixPath.basename(m.path)}:${m.line}`,
             uri: root.with({ path: m.path }),
             range: matchRange(m.text, m.line, query),
@@ -214,7 +214,7 @@ async function searchFiles (ctx: CommandContext, clicked: unknown): Promise<void
     }
     await showResults(
         items.map(p => ({
-            label: `$(file) ${posixPath.basename(p)}`,
+            label: `$(file) ${plainLabel(posixPath.basename(p))}`,
             description: posixPath.dirname(relativeTo(root.path, p)).replace(/^\.$/, ''),
             uri: root.with({ path: p }),
         })),

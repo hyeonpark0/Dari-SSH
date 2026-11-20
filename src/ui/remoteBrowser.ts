@@ -3,7 +3,7 @@
  * Typing a path (/…, ~/…, ../…) and pressing Enter jumps there; any other text filters the list.
  */
 import * as vscode from 'vscode'
-import { errorMessage } from '../core/util'
+import { errorMessage, plainLabel } from '../core/util'
 import { t } from '../core/l10n'
 import { HostProfile } from '../config/profile'
 import { sftpUri } from '../sftp/sftpFileSystem'
@@ -28,8 +28,8 @@ function toPick (item: BrowserItem, selectLabel: string): Pick {
         case 'select': return { label: `$(check) ${selectLabel}`, description: item.path, item, alwaysShow: true }
         case 'up': return { label: '$(arrow-up) ..', description: item.path, item, alwaysShow: true }
         case 'home': return { label: `$(home) ${t('Home folder')}`, description: item.path, item }
-        case 'directory': return { label: `$(folder) ${item.name}`, item }
-        case 'file': return { label: `$(file) ${item.name}`, item }
+        case 'directory': return { label: `$(folder) ${plainLabel(item.name)}`, item }
+        case 'file': return { label: `$(file) ${plainLabel(item.name)}`, item }
     }
 }
 

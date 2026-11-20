@@ -9,7 +9,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { errorMessage } from '../core/util'
+import { errorMessage, plainLabel } from '../core/util'
 import { HostProfile } from '../config/profile'
 import {
     Account, AccountChange, AccountList, ACCOUNTS_SCRIPT, addUserCommand, changeCommand, isAdmin, isLocked, parseAccounts, summarize,
@@ -325,7 +325,7 @@ interface AccountPick extends vscode.QuickPickItem {
 function items (list: AccountList, showAll: boolean, buttons: vscode.QuickInputButton[]): { items: AccountPick[], hidden: number } {
     const sep = (label: string): AccountPick => ({ label, kind: vscode.QuickPickItemKind.Separator })
     const row = (a: Account): AccountPick => ({
-        label: `$(${icon(a)}) ${a.name}`,
+        label: `$(${icon(a)}) ${plainLabel(a.name)}`,
         description: [a.current ? t('you') : '', `uid ${a.uid}`, a.shell, a.gecos, a.directory ? t('directory') : ''].filter(Boolean).join(' · '),
         detail: [sudoLabel(a), passwordLabel(a), a.loginShell ? lastLoginLabel(list, a) : undefined, keysLabel(a), a.groups.length > 1 ? t('groups: {0}', a.groups.join(', ')) : undefined]
             .filter(Boolean).join(' · ') || undefined,

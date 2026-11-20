@@ -7,7 +7,7 @@
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { errorMessage } from '../core/util'
+import { errorMessage, plainLabel } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { sftpUri, SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { sh } from '../sftp/shellFs'
@@ -71,7 +71,7 @@ async function showDiskUsage (ctx: CommandContext, profile: HostProfile, startDi
         const total = Math.max(u.totalKb, 1)
         for (const e of u.entries) {
             items.push({
-                label: `$(${e.mount ? 'database' : e.dir ? 'folder' : 'file'}) ${e.name}`,
+                label: `$(${e.mount ? 'database' : e.dir ? 'folder' : 'file'}) ${plainLabel(e.name)}`,
                 description: e.mount ? t('another disk — open it to measure') : formatKb(e.kb),
                 detail: e.mount ? undefined : `${bar(e.kb / total)} ${Math.round(e.kb / total * 100)}%`,
                 buttons: [...e.dir ? [terminal] : [], copy, ...canDelete(e.path) ? [trash] : []],

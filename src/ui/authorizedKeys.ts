@@ -19,7 +19,7 @@ import * as path from 'path'
 import { randomBytes } from 'crypto'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { errorMessage } from '../core/util'
+import { errorMessage, plainLabel } from '../core/util'
 import { HostProfile } from '../config/profile'
 import {
     allKeys, appendKeys, AuthorizedKeyLine, AuthorizedKeys, blobId, checkRemoval, fingerprintOf, isKey, isRestricted, KeyEntry, KeyFile, KeyFileName,
@@ -212,7 +212,7 @@ function items (l: Loaded, local: Map<string, string>, buttons: vscode.QuickInpu
         for (const x of f.lines) {
             if (x.kind === 'key') {
                 out.push({
-                    label: `$(${inUseId(l.auth) === blobId(x.blob) ? 'star-full' : 'key'}) ${x.comment || t('(no comment)')}`,
+                    label: `$(${inUseId(l.auth) === blobId(x.blob) ? 'star-full' : 'key'}) ${x.comment ? plainLabel(x.comment) : t('(no comment)')}`,
                     description: `${x.label}${x.bits ? ` ${x.bits}` : ''} · ${x.fingerprint}`,
                     detail: keyDetail(l, x, local),
                     buttons,
@@ -229,7 +229,7 @@ function items (l: Loaded, local: Map<string, string>, buttons: vscode.QuickInpu
                     entry: x,
                 })
             } else if (x.kind === 'comment') {
-                out.push({ label: `$(comment) ${x.raw.trim().slice(0, 120)}`, file: f, entry: x })
+                out.push({ label: `$(comment) ${plainLabel(x.raw.trim().slice(0, 120))}`, file: f, entry: x })
             }
         }
     }

@@ -28,6 +28,14 @@ export function escapeMarkdown (s: string): string {
 }
 
 /**
+ * SEC-43: server-provided text for a QuickPick label, with `$(name)` kept from turning into an
+ * icon (a zero-width space after the `$`), so a file or process name can't pose as UI.
+ */
+export function plainLabel (s: string): string {
+    return s.replace(/\$\(/g, '$\u200b(')
+}
+
+/**
  * The `cd` line typed into a new shell to start in `dir`; undefined when `dir` must not be typed (SEC-16).
  * The leading space keeps it out of shell history with HISTCONTROL=ignorespace (as Tabby does).
  */
