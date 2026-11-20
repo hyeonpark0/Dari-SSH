@@ -129,6 +129,16 @@ export class VscodeConnectionUi implements ConnectionUi {
         return pick === save
     }
 
+    /** SEC-34: the saved password did not log in; deleting it is the user's call (it may be shared) */
+    async confirmForgetPassword (_profile: HostProfile, q: { label: string, sharedBy?: string }): Promise<boolean> {
+        const remove = t('Delete Saved Password')
+        const keep = t('Keep')
+        const message = q.sharedBy
+            ? t('SSH: login to {0} failed with the saved password of the authentication profile {1}. Delete it? Every host that uses the profile loses it.', q.label, q.sharedBy)
+            : t('SSH: login to {0} failed with the saved password. Delete it?', q.label)
+        return await vscode.window.showWarningMessage(message, remove, keep) === remove
+    }
+
     /** SEC-08: a ProxyCommand runs a program on this PC — confirm each distinct command once. */
     confirmProxyCommand (profile: HostProfile, command: string): Promise<boolean> {
         const approved = this.state.get<string[]>(APPROVED_PROXY_KEY, [])

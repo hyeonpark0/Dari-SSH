@@ -81,6 +81,12 @@ export interface ConnectionUi {
     showError(message: string): void
     /** FWD-09: the forward's port is taken; resolve true to listen on `port` instead */
     confirmAlternativePort?(profile: HostProfile, forward: string, port: number): Promise<boolean>
+    /**
+     * SEC-34: login failed after the saved password was tried; resolve true to delete it.
+     * `sharedBy` is the authentication profile whose hosts all use this password. Without this
+     * method the password is kept.
+     */
+    confirmForgetPassword?(profile: HostProfile, question: { label: string, sharedBy?: string }): Promise<boolean>
 }
 
 /** Incoming connection on a remote (server side) port forward */
@@ -516,8 +522,9 @@ export class SshConnection {
                     fail(this.authError)
                 } else if (err.level === 'client-authentication') {
                     if (this.triedSavedPassword) {
-                        // Same as Tabby: a stored password that no longer works is forgotten (DATA-20)
-                        void this.deps.secrets.delete(hostPasswordKey(p, username))
+                        // DATA-20, SEC-34: a stored password that no longer works is forgotten, but only
+                        // when the user agrees (the failure may be a later factor, PAM or a locked account)
+                        void this.offerToForgetPassword(p, username)
                     }
                     // `level` stays on the error so callers can tell the kind apart from the translated text
                     fail(Object.assign(new Error(t('Authentication failed (all available authentication methods were tried)')), { level: err.level }))
@@ -609,6 +616,19 @@ export class SshConnection {
             } catch (e) {
                 this.deps.logger.error(`could not save ${s.offer.kind}: ${errorMessage(e)}`)
             }
+        }
+    }
+
+    /** SEC-34: asks before deleting a saved password that did not log in */
+    private async offerToForgetPassword (p: HostProfile, username: string): Promise<void> {
+        try {
+            const sharedBy = p.authProfilePassword && p.authProfileName ? p.authProfileName : undefined
+            const label = describeProfile({ ...p, user: username })
+            if (await this.deps.ui.confirmForgetPassword?.(p, { label, ...(sharedBy ? { sharedBy } : {}) })) {
+                await this.deps.secrets.delete(hostPasswordKey(p, username))
+            }
+        } catch (e) {
+            this.deps.logger.warn(`could not forget the saved password: ${errorMessage(e)}`)
         }
     }
 

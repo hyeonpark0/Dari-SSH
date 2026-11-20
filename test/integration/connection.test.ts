@@ -69,6 +69,14 @@ export class FakeUi implements ConnectionUi {
         this.offers.push(offer)
         return this.acceptOffers
     }
+
+    forgetQuestions: { label: string, sharedBy?: string }[] = []
+    forgetPassword = true
+
+    async confirmForgetPassword (_p: HostProfile, q: { label: string, sharedBy?: string }): Promise<boolean> {
+        this.forgetQuestions.push(q)
+        return this.forgetPassword
+    }
 }
 
 async function until (check: () => boolean | Promise<boolean>, what: string): Promise<void> {
@@ -215,7 +223,28 @@ describe('password authentication', () => {
         ui.passwords.push(undefined) // cancel the prompt → nothing left to try
         await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets)), /Authentication failed/)
         assert.ok(ui.calls.includes('password:pw:saved-failed'), 'prompt says the saved password failed')
-        assert.equal(await secrets.get(passwordKey('pw', '127.0.0.1', server.port)), undefined)
+        await until(async () => (await secrets.get(passwordKey('pw', '127.0.0.1', server.port))) === undefined, 'forgotten after the user agreed')
+        assert.deepEqual(ui.forgetQuestions, [{ label: `pw@127.0.0.1:${server.port}` }])
+    })
+
+    it('keeps a saved password that failed when the user says so, or when nobody can be asked (SEC-34)', async () => {
+        const key = passwordKey('pw', '127.0.0.1', server.port)
+        const secrets = new MemorySecretStore()
+        await secrets.set(key, 'stale')
+        const ui = new FakeUi()
+        ui.forgetPassword = false
+        ui.passwords.push(undefined)
+        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(ui, secrets)), /Authentication failed/)
+        await until(() => ui.forgetQuestions.length === 1, 'asked')
+        assert.equal(await secrets.get(key), 'stale')
+
+        // A UI without the question (older callers): never deleted
+        const quiet = new FakeUi()
+        ;(quiet as { confirmForgetPassword?: unknown }).confirmForgetPassword = undefined
+        quiet.passwords.push(undefined)
+        await assert.rejects(connect(profile({ user: 'pw', auth: 'password' }), deps(quiet, secrets)), /Authentication failed/)
+        await new Promise(r => setTimeout(r, 50))
+        assert.equal(await secrets.get(key), 'stale')
     })
 
     it('asks for the user name when the profile has none', async () => {
