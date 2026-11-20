@@ -14,7 +14,7 @@
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { errorMessage, withTimeout } from '../core/util'
+import { errorMessage, hasControlChars, withTimeout } from '../core/util'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { sftpUri } from '../sftp/sftpFileSystem'
 import { catalogCommand, commandCatalog } from '../terminal/commandCatalog'
@@ -200,7 +200,8 @@ async function filesFor (ctx: CommandContext, pty: SshPseudoterminal, word: stri
         return []
     }
     return entries
-        .filter(([name]) => name.startsWith(base) && (!name.startsWith('.') || base.startsWith('.')))
+        // SEC-16: a name with control characters would act as keystrokes when typed
+        .filter(([name]) => name.startsWith(base) && (!name.startsWith('.') || base.startsWith('.')) && !hasControlChars(name))
         .sort((a, b) => (a[1] & vscode.FileType.Directory ? 0 : 1) - (b[1] & vscode.FileType.Directory ? 0 : 1) || a[0].localeCompare(b[0]))
         .slice(0, MAX_FILES)
         .map(([name, type]) => {
