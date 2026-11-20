@@ -8,7 +8,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { errorMessage } from '../core/util'
+import { errorMessage, plainLabel } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { DEFAULT_WINDOW, ERROR_WINDOWS, ErrorGroup, errorsScript, parseRecentErrors, Priority, RecentErrors } from '../ssh/recentErrors'
 import { journalScript } from '../ssh/systemd'
@@ -134,7 +134,7 @@ function items (r: RecentErrors, follow: vscode.QuickInputButton): ErrorPick[] {
     const out: ErrorPick[] = r.groups.map(g => {
         const severity = priorityLabel(g.priority)
         return {
-            label: `$(${g.kernel ? 'circuit-board' : severity ? 'flame' : 'error'}) ${groupTitle(g)}`,
+            label: `$(${g.kernel ? 'circuit-board' : severity ? 'flame' : 'error'}) ${plainLabel(groupTitle(g))}`,
             description: [
                 t('{0}× · last {1}', String(g.count), when(g.last)),
                 severity,

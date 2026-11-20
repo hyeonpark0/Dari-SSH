@@ -14,7 +14,7 @@
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { errorMessage, hasControlChars, withTimeout } from '../core/util'
+import { errorMessage, hasControlChars, plainLabel, withTimeout } from '../core/util'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { sftpUri } from '../sftp/sftpFileSystem'
 import { catalogCommand, commandCatalog } from '../terminal/commandCatalog'
@@ -210,7 +210,7 @@ async function filesFor (ctx: CommandContext, pty: SshPseudoterminal, word: stri
                 source: 'word' as const,
                 value: dirPart + name + (folder ? '/' : ''),
                 after: folder ? '' : ' ',
-                label: `$(${folder ? 'folder' : 'file'}) ${dirPart}${name}${folder ? '/' : ''}`,
+                label: `$(${folder ? 'folder' : 'file'}) ${plainLabel(`${dirPart}${name}${folder ? '/' : ''}`)}`,
                 description: folder ? t('folder on the server') : t('file on the server'),
             }
         })
@@ -235,7 +235,7 @@ export async function suggestionsFor (ctx: CommandContext, pty: SshPseudotermina
 
     if (history) {
         for (const e of historyOf(pty.profile.id).matching(line.trim() ? line.trimStart() : '', 30)) {
-            push({ source: 'line', value: e.cmd, label: `$(history) ${e.cmd}`, description: t('history, {0} time(s)', e.count) })
+            push({ source: 'line', value: e.cmd, label: `$(history) ${plainLabel(e.cmd)}`, description: t('history, {0} time(s)', e.count) })
         }
     }
     const needle = word.toLowerCase()

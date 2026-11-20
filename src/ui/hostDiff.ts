@@ -16,7 +16,7 @@
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { errorMessage, isCancelled } from '../core/util'
+import { errorMessage, isCancelled, plainLabel } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { CONFIG_SECTION } from '../config/profileStore'
 import {
@@ -275,19 +275,19 @@ function showFolderDiff (a: Side, b: Side, r: FolderCompareResult): void {
     }
     if (r.changed.length) {
         items.push(sep(t('Changed ({0})', String(r.changed.length))))
-        items.push(...r.changed.map(e => ({ label: `$(diff) ${e.path}`, description: changeText(e), entry: e, side: 'both' as const })))
+        items.push(...r.changed.map(e => ({ label: `$(diff) ${plainLabel(e.path)}`, description: changeText(e), entry: e, side: 'both' as const })))
     }
     if (r.onlyA.length) {
         items.push(sep(t('Only on {0} ({1})', a.host.name, String(r.onlyA.length))))
-        items.push(...r.onlyA.map(e => ({ label: `$(arrow-left) ${e.path}`, description: e.a?.type === 'link' ? `→ ${e.a.target ?? '?'}` : formatBytes(e.a?.size ?? 0), entry: e, side: 'a' as const })))
+        items.push(...r.onlyA.map(e => ({ label: `$(arrow-left) ${plainLabel(e.path)}`, description: e.a?.type === 'link' ? `→ ${e.a.target ?? '?'}` : formatBytes(e.a?.size ?? 0), entry: e, side: 'a' as const })))
     }
     if (r.onlyB.length) {
         items.push(sep(t('Only on {0} ({1})', b.host.name, String(r.onlyB.length))))
-        items.push(...r.onlyB.map(e => ({ label: `$(arrow-right) ${e.path}`, description: e.b?.type === 'link' ? `→ ${e.b.target ?? '?'}` : formatBytes(e.b?.size ?? 0), entry: e, side: 'b' as const })))
+        items.push(...r.onlyB.map(e => ({ label: `$(arrow-right) ${plainLabel(e.path)}`, description: e.b?.type === 'link' ? `→ ${e.b.target ?? '?'}` : formatBytes(e.b?.size ?? 0), entry: e, side: 'b' as const })))
     }
     if (r.unknown.length) {
         items.push(sep(t('Not compared ({0})', String(r.unknown.length))))
-        items.push(...r.unknown.map(e => ({ label: `$(question) ${e.path}`, description: unknownText(e), entry: e, side: 'both' as const })))
+        items.push(...r.unknown.map(e => ({ label: `$(question) ${plainLabel(e.path)}`, description: unknownText(e), entry: e, side: 'both' as const })))
     }
     if (!r.changed.length && !r.onlyA.length && !r.onlyB.length && !r.unknown.length) {
         items.push({ label: `$(check) ${t('No differences: {0} identical files', String(r.identical))}`, alwaysShow: true })

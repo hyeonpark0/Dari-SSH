@@ -19,7 +19,7 @@
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { runsUnattended } from '../core/unattended'
-import { errorMessage } from '../core/util'
+import { errorMessage, plainLabel } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { sftpUri } from '../sftp/sftpFileSystem'
 import { classifySudoError } from '../ssh/systemd'
@@ -254,7 +254,7 @@ async function pickLog (ctx: CommandContext, profile: HostProfile, logs: string[
         throw new Error(t('{0}: no log files in the config', profile.name))
     }
     const path = logs.length === 1 ? logs[0] : (await vscode.window.showQuickPick(logs.map(l => ({
-        label: `$(output) ${l.slice(l.lastIndexOf('/') + 1)}`, description: l, path: l,
+        label: `$(output) ${plainLabel(l.slice(l.lastIndexOf('/') + 1))}`, description: l, path: l,
     })), { title: t('Follow a log ({0})', profile.name), placeHolder: t('Pick a log file') }))?.path
     if (path) {
         await followLog(ctx, profile, path, true)
@@ -438,7 +438,7 @@ async function showWebServers (ctx: CommandContext, profile: HostProfile): Promi
             })
             for (const site of s.sites) {
                 items.push({
-                    label: `$(${site.loaded ? 'globe' : 'circle-slash'}) ${siteLabel(site)}`,
+                    label: `$(${site.loaded ? 'globe' : 'circle-slash'}) ${plainLabel(siteLabel(site))}`,
                     description: siteDescription(site),
                     detail: siteDetail(site, s),
                     buttons: site.accessLogs.length ? [open, log] : [open],

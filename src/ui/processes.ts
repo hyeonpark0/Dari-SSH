@@ -10,7 +10,7 @@
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { mustConfirm } from '../core/unattended'
-import { errorMessage } from '../core/util'
+import { errorMessage, plainLabel } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { sh } from '../sftp/shellFs'
 import {
@@ -141,7 +141,7 @@ async function showProcesses (ctx: CommandContext, profile: HostProfile): Promis
             procs.sort((a, b) => b.memoryBytes - a.memoryBytes || b.cpu - a.cpu)
         }
         qp.items = procs.map(p => ({
-            label: `${p.cpu >= 50 ? '$(flame) ' : ''}${p.name}`,
+            label: `${p.cpu >= 50 ? '$(flame) ' : ''}${plainLabel(p.name)}`,
             description: `CPU ${p.cpu}%  ·  ${formatBytes(p.memoryBytes)}${p.memory !== undefined ? ` (${p.memory}%)` : ''}  ·  ${p.user}`,
             detail: `${p.pid}${p.state === 'Z' ? ' · zombie' : ''}  ${p.command}`,
             buttons: p.pid > 1 ? [endButton] : [],
