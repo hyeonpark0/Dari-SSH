@@ -24,6 +24,7 @@ interface DariApi {
     hostTreeGroups(): { path: string, item: vscode.TreeItem }[]
     trackedFolders(root: vscode.Uri): string[]
     terminalOutput(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
+    hostEditorMessage(hostId: string, message: { type: string, [key: string]: unknown }, options?: { confirm?: boolean }): Promise<unknown[]>
 }
 
 const HOST_ID = 'e2e-host'
@@ -866,6 +867,49 @@ export async function run (): Promise<void> {
             await vscode.commands.executeCommand('dari.editHost', { profileId: HOST_ID })
             assert.equal(tabs().length, 1, 'reuses the open editor')
             await vscode.window.tabGroups.close(tabs())
+        })
+
+        await step('host editor password: saved, shown only on request, deleted after asking (SEC-14)', async () => {
+            const hostsBefore = vscode.workspace.getConfiguration('dari').get<unknown[]>('hosts')
+            const secret = 'e2e-Pa55-word'
+            const tabs = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(tab => tab.input instanceof vscode.TabInputWebview && tab.label === 'Host: E2E')
+            type Reply = { type: string, form?: Record<string, unknown>, password?: { available: boolean, saved: boolean }, value?: string, saved?: boolean }
+            const message = async (msg: { type: string, [key: string]: unknown }, options?: { confirm?: boolean }) =>
+                await api!.hostEditorMessage(HOST_ID, msg, options) as Reply[]
+            const reply = (replies: Reply[], type: string) => {
+                const r = replies.find(x => x.type === type)
+                assert.ok(r, `${type} in ${JSON.stringify(replies.map(x => x.type))}`)
+                return r
+            }
+            try {
+                await vscode.commands.executeCommand('dari.editHost', { profileId: HOST_ID })
+                await waitFor('editor tab', () => tabs().length === 1)
+                const init = reply(await message({ type: 'ready' }), 'init')
+                assert.deepEqual([init.password?.available, init.password?.saved], [true, false])
+                const form = init.form!
+
+                // untouched field: nothing saved
+                assert.deepEqual(reply(await message({ type: 'save', form }), 'saved').password?.saved, false)
+                // typed: saved to SecretStorage, not to the settings
+                assert.equal(reply(await message({ type: 'save', form, password: secret }), 'saved').password?.saved, true)
+                assert.ok(!JSON.stringify(vscode.workspace.getConfiguration('dari').get('hosts')).includes(secret), 'not in settings.json')
+
+                // the page learns that one is saved, not the value, until it asks
+                const again = await message({ type: 'ready' })
+                assert.equal(reply(again, 'init').password?.saved, true)
+                assert.ok(!JSON.stringify(again).includes(secret), 'not in the init message')
+                assert.deepEqual(reply(await message({ type: 'revealPassword' }), 'password'), { type: 'password', saved: true, value: secret })
+
+                // emptied field: asks first; "no" saves nothing
+                assert.equal((await message({ type: 'save', form, password: '' }, { confirm: false })).length, 0, 'cancelled save sends nothing')
+                assert.equal(reply(await message({ type: 'revealPassword' }), 'password').value, secret)
+                assert.equal(reply(await message({ type: 'save', form, password: '' }, { confirm: true }), 'saved').password?.saved, false)
+                assert.deepEqual(reply(await message({ type: 'revealPassword' }), 'password'), { type: 'password', saved: false, value: '' })
+            } finally {
+                await vscode.commands.executeCommand('dari.forgetPassword', { profileId: HOST_ID })
+                await vscode.workspace.getConfiguration('dari').update('hosts', hostsBefore, vscode.ConfigurationTarget.Global)
+                await vscode.window.tabGroups.close(tabs())
+            }
         })
 
         await step('server status: a panel that samples over exec, and stops when closed', async () => {

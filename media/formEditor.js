@@ -14,6 +14,13 @@
     let dirty = false
     let activeTab = (vscode.getState() || {}).tab || 'general'
     /** @type {{field: string, message: string}[]} */ let errors = []
+    // SEC-14: the password field of the host editor. Never part of the form or the saved page state;
+    // the saved value only comes when the eye is clicked, and is dropped again when it is hidden.
+    let pw = passwordState(null)
+
+    function passwordState (status) {
+        return { available: !!(status && status.available), saved: !!(status && status.saved), note: (status && status.note) || '', value: '', edited: false, loaded: false, shown: false }
+    }
 
     function h (tag, attrs, ...children) {
         const el = document.createElement(tag)
@@ -50,7 +57,7 @@
     }
 
     function save () {
-        vscode.postMessage({ type: 'save', form })
+        vscode.postMessage({ type: 'save', form, password: pw.edited ? pw.value : undefined })
     }
 
     function fieldId (key) { return 'f-' + key }
@@ -119,6 +126,8 @@
                     f.help && h('div', { id: helpId, class: 'help' }, f.help),
                     errs.length > 0 && h('div', { id: id + '-err', class: 'error-text', role: 'alert' }, errs.join(' ')))
             }
+            case 'password':
+                return renderPassword(f)
             case 'forwards':
                 return renderForwards(f)
             case 'loginScripts':
@@ -136,6 +145,73 @@
             f.action ? h('div', { class: 'with-action' }, input, h('button', { class: 'secondary', type: 'button', onclick: () => vscode.postMessage({ type: f.action.type }) }, f.action.label)) : input,
             f.help && h('div', { id: helpId, class: 'help' }, f.help),
             errs.length > 0 && h('div', { id: id + '-err', class: 'error-text', role: 'alert' }, errs.join(' ')))
+    }
+
+    function eyeIcon (crossed) {
+        const ns = 'http://www.w3.org/2000/svg'
+        const svg = document.createElementNS(ns, 'svg')
+        for (const [k, v] of Object.entries({ viewBox: '0 0 16 16', width: '16', height: '16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3', 'stroke-linecap': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v)
+        const paths = ['M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z', 'M8 5.75a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 1 0 0-4.5z']
+        if (crossed) paths.push('M2.5 2.5l11 11')
+        for (const d of paths) {
+            const p = document.createElementNS(ns, 'path')
+            p.setAttribute('d', d)
+            svg.append(p)
+        }
+        return svg
+    }
+
+    function passwordHint () {
+        if (!pw.available) return ''
+        if (pw.edited) return pw.value ? S.passwordWillSet : pw.saved ? S.passwordWillDelete : S.passwordNone
+        return pw.saved ? S.passwordSaved : S.passwordNone
+    }
+
+    function renderPassword (f) {
+        const id = fieldId(f.key)
+        const errs = errorFor(f.key)
+        const input = h('input', {
+            id, type: pw.shown ? 'text' : 'password', value: pw.value, autocomplete: 'new-password', spellcheck: 'false',
+            // dots stand for the saved password until it is shown or replaced
+            placeholder: !pw.available ? undefined : pw.saved && !pw.edited && !pw.loaded ? '••••••••' : S.passwordNew,
+            disabled: !pw.available,
+            'aria-describedby': [id + '-status', id + '-help', errs.length ? id + '-err' : ''].filter(Boolean).join(' '),
+            'aria-invalid': errs.length ? 'true' : undefined, class: errs.length ? 'invalid' : undefined,
+            oninput: e => {
+                pw.value = e.target.value
+                pw.edited = true
+                markDirty()
+                const status = document.getElementById(id + '-status')
+                if (status) status.textContent = passwordHint()
+            },
+        })
+        const label = pw.shown ? S.hidePassword : S.showPassword
+        const eye = h('button', { id: id + '-eye', class: 'icon eye', type: 'button', disabled: !pw.available, title: label, 'aria-label': label, onclick: togglePassword }, eyeIcon(pw.shown))
+        return h('div', { class: 'field' },
+            h('label', { for: id }, f.label),
+            h('div', { class: 'with-action' }, input, eye),
+            h('div', { id: id + '-status', class: 'help', 'aria-live': 'polite' }, passwordHint()),
+            h('div', { id: id + '-help', class: 'help' }, pw.note),
+            errs.length > 0 && h('div', { id: id + '-err', class: 'error-text', role: 'alert' }, errs.join(' ')))
+    }
+
+    function togglePassword () {
+        if (pw.shown) {
+            pw.shown = false
+            // A saved password that was only looked at leaves the page again
+            if (pw.loaded && !pw.edited) {
+                pw.value = ''
+                pw.loaded = false
+            }
+        } else if (pw.saved && !pw.edited && !pw.loaded) {
+            // Asked from the extension only now; the answer ('password') shows it
+            vscode.postMessage({ type: 'revealPassword' })
+            return
+        } else {
+            pw.shown = true
+        }
+        render()
+        document.getElementById(fieldId('password') + '-eye')?.focus()
     }
 
     function rowInput (row, key, label, extra) {
@@ -252,9 +328,20 @@
                 form = state.dirty && state.form && !msg.fresh ? state.form : msg.form
                 dirty = !!(state.dirty && state.form && !msg.fresh)
                 errors = []
+                pw = passwordState(msg.password)
                 render()
                 break
             }
+            case 'password':
+                pw.saved = msg.saved
+                if (!pw.edited) {
+                    pw.value = msg.value
+                    pw.loaded = msg.saved
+                }
+                pw.shown = true
+                render()
+                document.getElementById(fieldId('password') + '-eye')?.focus()
+                break
             case 'errors': {
                 errors = msg.errors
                 const withError = layout.find(tabHasError)
@@ -267,6 +354,7 @@
                 title = msg.title
                 dirty = false
                 errors = []
+                pw = passwordState(msg.password)
                 vscode.setState({ tab: activeTab, form, dirty })
                 render()
                 document.getElementById('status').textContent = S.saved
