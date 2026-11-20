@@ -13,6 +13,7 @@ import { CommandContext } from './common'
 import type { Register } from './commands'
 import { GroupNode, HostNode } from './hostTree'
 import { SnippetNode } from './snippetView'
+import { redactSecrets } from '../core/redact'
 
 /** Hosts connected and run at the same time (also used by the Fleet Overview) */
 export const PARALLEL = 5
@@ -99,7 +100,8 @@ async function runOnHosts (ctx: CommandContext, clicked: unknown, selected: unkn
         values[p.label] = v
     }
     const finalCommand = fillPlaceholders(command, values)
-    ctx.logger.info(`run on ${hosts.length} host(s): ${finalCommand}`)
+    // SEC-31: the command as written, not the values typed for its placeholders (they may be secrets)
+    ctx.logger.info(`run on ${hosts.length} host(s): ${redactSecrets(command)}`)
 
     const results = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: t('SSH: running on {0} host(s)…', hosts.length), cancellable: true },
