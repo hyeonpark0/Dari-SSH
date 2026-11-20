@@ -12,6 +12,7 @@
  *
  * No `vscode` import (unit tested).
  */
+import { redactSecrets } from '../core/redact'
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[P^_X][^\x1b]*\x1b\\|\x1b[ -/]*[0-~]/g
@@ -28,7 +29,13 @@ export function looksSecret (line: string): boolean {
         /\bmysql(dump|admin)?\b.*\s-p\S/.test(line) ||
         /\bsshpass\b/.test(line) ||
         /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i.test(line) ||
-        /\s-u\s+\S+:\S+/.test(line)
+        /\s-u\s+\S+:\S+/.test(line) ||
+        // SEC-32: what the log masks (…_KEY=, --service-token-secret, Bearer …) and a few more
+        redactSecrets(line) !== line ||
+        /\bdocker\s+login\b.*\s-p\s*\S/.test(line) ||
+        /\bhtpasswd\b.*\s-\w*b\b/.test(line) ||
+        /\|\s*sudo\b.*\s-S\b/.test(line) ||
+        /\s-U\s*\S+%\S+/.test(line)
 }
 
 export interface SubmittedLine {
