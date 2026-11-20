@@ -627,6 +627,11 @@
         "category": "SSH"
       },
       {
+        "command": "dari.replaceFtpCertificate",
+        "title": "%command.replaceFtpCertificate.title%",
+        "category": "SSH"
+      },
+      {
         "command": "dari.firewall",
         "title": "%command.firewall.title%",
         "category": "SSH",
@@ -947,6 +952,11 @@
           "command": "dari.forgetHostKey",
           "when": "view == dari.hosts && viewItem =~ /^host\\./",
           "group": "4_secret@3"
+        },
+        {
+          "command": "dari.replaceFtpCertificate",
+          "when": "view == dari.hosts && viewItem =~ /^ftp\\.[^.]+\\.tls/",
+          "group": "4_secret@4"
         },
         {
           "command": "dari.editHost",
