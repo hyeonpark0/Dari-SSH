@@ -93,6 +93,11 @@ export interface CommandContext {
     knownHosts: KnownHostsStore
     /** Root of the installed extension (Webview assets) */
     extensionUri: vscode.Uri
+    /**
+     * SEC-26: running under the extension test host (ExtensionMode.Test). Only then do command
+     * arguments skip confirmations, pickers and previews (src/core/unattended.ts).
+     */
+    testMode: boolean
 }
 
 /** Quick pick labels per auth mode (a function: translations are only available after activation). */

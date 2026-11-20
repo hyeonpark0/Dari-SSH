@@ -8,6 +8,7 @@ import * as os from 'os'
 import * as path from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { runsUnattended } from '../core/unattended'
 import { describeProfile, HostProfile } from '../config/profile'
 import { buildSshConfigExport, ExportedHost, MANAGED_BEGIN, upsertManagedBlock } from '../config/sshConfigExport'
 import { CommandContext } from './common'
@@ -16,7 +17,7 @@ import { GroupNode, HostNode, SectionNode } from './hostTree'
 
 export type ExportDestination = 'clipboard' | 'document' | 'file'
 
-/** Command arguments (tests, keybindings): host ids, where to, and the file for "file" */
+/** Command arguments (tests, keybindings): host ids, where to, and the file for "file" (SEC-26: test mode only) */
 export interface ExportArgs {
     hosts?: string[]
     destination?: ExportDestination
@@ -176,7 +177,8 @@ async function exportHosts (ctx: CommandContext, arg: unknown): Promise<ExportRe
         // ~/.ssh/config already defines these aliases
         reserved: ctx.store.sshConfigHosts().filter(p => !chosen.has(p.id)).map(p => p.name),
     })
-    const target = args?.destination
+    // SEC-26: writing a file without the picker only in test mode; clipboard and document need no question
+    const target = args?.destination && runsUnattended(ctx.testMode, args.destination, ['clipboard', 'document'])
         ? { destination: args.destination, file: args.file ?? (args.destination === 'file' ? ctx.store.sshConfigPath() : undefined) }
         : await pickDestination(ctx)
     if (!target) {

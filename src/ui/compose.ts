@@ -11,6 +11,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { runsUnattended } from '../core/unattended'
 import { errorMessage } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { SFTP_SCHEME } from '../sftp/sftpFileSystem'
@@ -294,7 +295,8 @@ async function direct (ctx: CommandContext, profile: HostProfile, name: string, 
     if (!p) {
         throw new Error(t('{0}: no compose project {1}', profile.name, name))
     }
-    if (typeof action === 'string' && (ACTIONS as string[]).includes(action)) {
+    // SEC-26: a change runs straight away only in test mode; otherwise the action menu (and its confirmation)
+    if (typeof action === 'string' && (ACTIONS as string[]).includes(action) && runsUnattended(ctx.testMode, action, ['open', 'ps', 'logs'])) {
         await runAction(ctx, profile, found, p, action as Action, false)
     } else {
         await pickProjectAction(ctx, profile, found, p)

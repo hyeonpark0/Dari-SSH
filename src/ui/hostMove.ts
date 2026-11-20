@@ -5,6 +5,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { mustConfirm, testOnly } from '../core/unattended'
 import {
     allGroups, checkNewGroup, deleteGroup, GroupChanges, GroupNameProblem, moveGroup, moveHosts, moveSavedGroups, normalizeGroup,
     pruneSavedGroups, renameGroup, renameSavedGroups,
@@ -150,7 +151,10 @@ function isArgs (arg: unknown): boolean {
     return !!arg && typeof arg === 'object' && !(arg instanceof GroupNode) && !(arg instanceof HostNode) && !(arg instanceof SectionNode)
 }
 
-/** Scripted rename: `{ from, to }` (full paths; an empty `to` lifts the contents to the top level) */
+/**
+ * Scripted rename: `{ from, to }` (full paths; an empty `to` lifts the contents to the top level).
+ * SEC-26: outside test mode `to` only fills in the name box.
+ */
 interface RenameArgs { from?: string, to?: string }
 
 async function renameGroupCommand (ctx: CommandContext, clicked: unknown): Promise<string | undefined> {
@@ -162,10 +166,10 @@ async function renameGroupCommand (ctx: CommandContext, clicked: unknown): Promi
     if (!from) {
         return undefined
     }
-    const to = a.to ?? await vscode.window.showInputBox({
+    const to = testOnly(ctx.testMode, a.to, undefined) ?? await vscode.window.showInputBox({
         title: t('SSH: Rename group {0}', from),
         prompt: t('New name; a full path moves it (e.g. Prod/Web). Empty: hosts go to the top level'),
-        value: from,
+        value: a.to ?? from,
         ignoreFocusOut: true,
     })
     if (to === undefined) {
@@ -186,7 +190,10 @@ function problemText (problem: GroupNameProblem, path: string): string {
     }
 }
 
-/** Scripted: `{ parent, name }`; parent = full path of the group to make it in (none: the top level) */
+/**
+ * Scripted: `{ parent, name }`; parent = full path of the group to make it in (none: the top level).
+ * SEC-26: outside test mode `name` only fills in the name box.
+ */
 interface NewGroupArgs { parent?: string, name?: string }
 type NewGroupResult = { path: string } | { refused: GroupNameProblem }
 
@@ -203,11 +210,13 @@ function newGroupParent (arg: unknown): string | undefined {
 
 async function newGroup (ctx: CommandContext, arg: unknown): Promise<NewGroupResult | undefined> {
     const parent = newGroupParent(arg)
-    let name = isArgs(arg) ? (arg as NewGroupArgs).name : undefined
+    const given = isArgs(arg) ? (arg as NewGroupArgs).name : undefined
+    let name = testOnly(ctx.testMode, given, undefined)
     if (name === undefined) {
         name = await vscode.window.showInputBox({
             title: parent ? t('SSH: New group in {0}', parent) : t('SSH: New group'),
             prompt: t('Group name (use / for sub-groups, e.g. Prod/Web)'),
+            value: given,
             ignoreFocusOut: true,
             validateInput: v => {
                 const r = checkNewGroup(parent, v, knownGroups(ctx))
@@ -226,7 +235,7 @@ async function newGroup (ctx: CommandContext, arg: unknown): Promise<NewGroupRes
     return { path: r.path }
 }
 
-/** Scripted: `{ path, confirm }`; `confirm: false` deletes a group that has hosts without asking */
+/** Scripted: `{ path, confirm }`; `confirm: false` deletes a group that has hosts without asking (test mode only, SEC-26) */
 interface DeleteGroupArgs { path?: string, confirm?: boolean }
 type DeleteGroupResult = { path: string, movedHosts: number, movedTo: string } | { refused: 'notFound' | 'readOnly' }
 
@@ -247,7 +256,7 @@ async function deleteGroupCommand (ctx: CommandContext, arg: unknown): Promise<D
         return { refused: 'notFound' }
     }
     const d = deleteGroup(ctx.store.userHosts(), ctx.store.savedGroups(), path)
-    if (d.changes.size && a.confirm !== false) {
+    if (d.changes.size && mustConfirm(ctx.testMode, a.confirm)) {
         // Hosts are never deleted with a group: they move up one level
         const yes = t('Delete Group')
         const detail = d.parent

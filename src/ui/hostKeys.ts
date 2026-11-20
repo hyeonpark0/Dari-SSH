@@ -10,6 +10,8 @@
  *
  * `executeCommand('dari.manageHostKeys', { host | profileId, port?, action })` with action
  * `list` | `recheck` | `forget` | `replace` returns the result without showing anything.
+ * SEC-26: outside test mode `forget` and `replace` ask first, as "Forget Host Key" and
+ * "Re-check" do (and return nothing).
  */
 import * as os from 'os'
 import * as vscode from 'vscode'
@@ -18,6 +20,7 @@ import { HostProfile, PROFILE_DEFAULTS } from '../config/profile'
 import { defaultServerHostKeyAlgorithms, supportedAlgorithms } from '../ssh/algorithms'
 import { HostKeyCatalog, HostKeyCheck, HostKeyRecord, preferredHostKeyAlgorithms, profilesForRecord, recordsForHost, recordTarget } from '../ssh/hostKeyCatalog'
 import { knownHostName } from '../ssh/knownHosts'
+import { runsUnattended } from '../core/unattended'
 import { CommandContext, hostArg, resolveHost } from './common'
 import type { Register } from './commands'
 
@@ -395,7 +398,11 @@ export function registerHostKeyCommands (ctx: CommandContext, reg: Register): vs
             const a: HostKeyArgs = arg && typeof arg === 'object' ? arg as HostKeyArgs : {}
             const target = targetFromArgs(ctx, a)
             if (a.action === 'list' || a.action === 'recheck' || a.action === 'forget' || a.action === 'replace') {
-                return runAction(ctx, catalog, a.action, target)
+                if (runsUnattended(ctx.testMode, a.action, ['list', 'recheck']) || !target) {
+                    return runAction(ctx, catalog, a.action, target)
+                }
+                await (a.action === 'forget' ? forgetHostKeyInteractive(ctx, catalog, target) : recheckInteractive(ctx, catalog, target))
+                return undefined
             }
             await manageInteractive(ctx, catalog, target)
             return undefined

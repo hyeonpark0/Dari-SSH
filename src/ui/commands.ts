@@ -7,6 +7,7 @@ import * as os from 'os'
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { mustConfirm } from '../core/unattended'
 import { AUTH_MODES, describeProfile, resolveUsername } from '../config/profile'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { parseQuickConnect } from '../config/quickConnect'
@@ -14,6 +15,7 @@ import { hostPasswordKey } from '../config/secrets'
 import { sftpUri, SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { openSshTerminal } from '../terminal/sshPty'
 import { addRemoteFolder, askRemotePath, authLabels, CommandContext, ensurePersistent, hostArg, pickHost, reportError , resolveHost } from './common'
+import { profileFromArg } from './hostTree'
 import { registerEditHostCommands } from './editHost'
 import { registerForwardCommands } from './forwardCommands'
 import { registerSftpCommands } from './sftpCommands'
@@ -234,6 +236,8 @@ async function setPassword (ctx: CommandContext, arg: unknown): Promise<void> {
 }
 
 async function forgetPassword (ctx: CommandContext, arg: unknown): Promise<void> {
+    // SEC-26: a host picked or clicked in the tree is the user's choice; one named in an argument is asked about first
+    const named = profileFromArg(arg) === undefined && resolveHost(ctx, arg) !== undefined
     const profile = await hostArg(ctx, arg, t('SSH: Delete saved password'), false)
     if (!profile) {
         return
@@ -242,6 +246,16 @@ async function forgetPassword (ctx: CommandContext, arg: unknown): Promise<void>
     if (!user && !profile.authProfilePassword) {
         void vscode.window.showInformationMessage(t('SSH: This host has no user name set.'))
         return
+    }
+    if (named && mustConfirm(ctx.testMode, false)) {
+        const del = t('Delete')
+        const question = profile.authProfilePassword && profile.authProfileName
+            ? t('Delete the password saved for the authentication profile {0}?', profile.authProfileName)
+            : t('Delete the saved password for {0}@{1}?', user ?? '', profile.host)
+        const detail = t('It is removed from the OS keychain. The password is asked again when connecting.')
+        if (await vscode.window.showWarningMessage(question, { modal: true, detail }, del) !== del) {
+            return
+        }
     }
     await ctx.secrets.delete(hostPasswordKey(profile, user ?? ''))
     void vscode.window.showInformationMessage(profile.authProfilePassword && profile.authProfileName
@@ -363,9 +377,9 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         ...registerFleetCommands(ctx, reg),
         registerOutputDocuments(),
         ...registerTerminalCommands(ctx, reg),
-        ...setupBroadcast(reg),
+        ...setupBroadcast(reg, ctx.testMode),
         ...registerTerminalNotifyCommands(reg),
-        ...registerZmodemCommands(reg),
+        ...registerZmodemCommands(reg, ctx.testMode),
         ...registerEditHostCommands(ctx, reg),
         ...registerAuthProfileCommands(ctx, reg),
         reg('connect', t('Connect'), arg => openTerminal(ctx, arg)),

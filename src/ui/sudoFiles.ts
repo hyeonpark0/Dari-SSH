@@ -8,6 +8,7 @@
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { harmlessArgs } from '../core/unattended'
 import { hostPasswordKey } from '../config/secrets'
 import { HostProfile } from '../config/profile'
 import { SFTP_SCHEME } from '../sftp/sftpFileSystem'
@@ -15,7 +16,11 @@ import { SudoAuth, SudoProblem, sudoProblemText, usablePassword } from '../sftp/
 import { CommandContext, pickHost, resolveHost } from './common'
 import type { Register } from './commands'
 
-/** `{ host, password?, interactive? }` from other extensions and tests: no prompts when not interactive */
+/**
+ * `{ host, password?, interactive? }` for tests: no prompts when not interactive. SEC-26: outside
+ * test mode `password` and `interactive` are ignored (the saved password is not used silently, and
+ * the command cannot be used to try passwords); `host` still preselects the host.
+ */
 export interface SudoArgs {
     host?: string
     profileId?: string
@@ -106,7 +111,8 @@ export async function useSudo (ctx: CommandContext, profile: HostProfile, opts: 
 }
 
 async function useSudoCommand (ctx: CommandContext, arg: unknown): Promise<SudoResult | undefined> {
-    const args = arg && typeof arg === 'object' && !(arg instanceof vscode.Uri) ? arg as SudoArgs : undefined
+    const given = arg && typeof arg === 'object' && !(arg instanceof vscode.Uri) ? arg as SudoArgs : undefined
+    const args = given && harmlessArgs(ctx.testMode, given, ['host', 'profileId'])
     const interactive = args?.interactive ?? args?.password === undefined
     const profile = hostOf(ctx, arg) ?? (interactive
         ? await pickHost(ctx, t('Use sudo for files on which host?'), { allowQuick: false })

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **확인을 건너뛰는 명령 인자는 테스트에서만** (보안): 다른 확장이 `executeCommand('dari.…', 인자)` 로 확인 창 없이 키를 추가·삭제하거나, 서비스를 멈추거나, 터미널에 입력하게 할 수 없음. VS Code 는 사용자가 만든 키 바인딩과 다른 확장의 호출을 구분해 주지 않으므로, 이런 인자는 확장 테스트 (E2E) 에서만 그대로 따르고 평소에는 명령 팔레트와 같은 확인·선택 창을 보여 줌
+  - 호스트·터미널·트리 항목 미리 고르기, `list`·`report` 같은 읽기 전용 동작은 그대로
+  - 키 바인딩에 쓰던 인자가 이제 한 번 묻는 것: `terminalPasteSlowly {text}`·`terminalSendFile {path}` (입력할 내용 미리보기와 확인), `services`·`timers`·`dockerContainers`·`dockerCompose`·`webServer` 의 바꾸는 동작 (그 항목의 동작 메뉴), `processes {pid}` (끝낼지 확인), `serverPorts {port}` (포트 목록), `runSnippet {broadcast: true}` (어디서 실행할지), `forgetPassword` 에 호스트를 넘긴 경우 (삭제 확인)
+  - `terminalBroadcast {confirm: false}` 는 확인 창을 띄움. 확인 없이 모든 SSH 터미널에 바로 시작하려면 **여러 터미널 동시 입력 켜기/끄기** (Ctrl+Alt+Shift+B)
+  - 그 밖에 테스트에서만 따르는 인자: `authorizedKeys` 의 `add`·`remove`·`force`, `useSudo` 의 `password`·`interactive`, `setupKeyAuth {keyPath}`, `manageHostKeys` 의 `forget`·`replace`, `importInventory {text|file}` (미리보기를 거침), `manageKeys` 의 `list`·`copyPublicKey` 밖의 동작, `manageAuthProfiles` 의 동작, `downloadArchive`·`uploadArchive` 의 대상·`merge`, `zmodemSend {files}`·`zmodemReceive {folder, onExists}`, `exportSshConfig {destination: 'file'}`, `renameGroup {to}`·`newGroup {name}` (이름 칸에 채워 줌), `deleteGroup {confirm: false}`
+
 ## 0.44.0
 
 - **호스트 편집기에서 비밀번호 보기·바꾸기**: 호스트 편집 → 일반 탭 → **비밀번호** 칸. 평소에는 가려져 있고 저장되어 있는지만 보임, **눈 아이콘** 을 누르면 평문으로, 다시 누르면 가림

@@ -3,9 +3,13 @@
  * line by line (settings `dari.terminal.send.*`), with a progress notification that can cancel.
  * src/terminal/pacedSend.ts does the pacing; the text goes in like a snippet's (handleInput with
  * mirror false: typed into this terminal only, never into a broadcast group).
+ *
+ * SEC-26: text or a file given as a command argument is typed without asking only in test mode;
+ * otherwise a dialog shows the start of it first (a keybinding and another extension look the same).
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { mustConfirm } from '../core/unattended'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { compilePrompt, estimateMs, PacedSender, PacedSendResult, PacedSendSettings, splitLines } from '../terminal/pacedSend'
 import { SshPseudoterminal, sshPtyFor } from '../terminal/sshPty'
@@ -68,8 +72,20 @@ function duration (ms: number): string {
     return s < 120 ? t('about {0} seconds', s) : t('about {0} minutes', Math.ceil(s / 60))
 }
 
-/** Sends `text` to `terminal` with the settings now; undefined when it did not start */
-async function send (terminal: vscode.Terminal, text: string, what: string): Promise<PacedSendResult | undefined> {
+const PREVIEW_LINES = 10
+const PREVIEW_WIDTH = 120
+
+/** The first lines of `text`, for the confirmation */
+function preview (lines: string[]): string {
+    const shown = lines.slice(0, PREVIEW_LINES).map(l => (l.length > PREVIEW_WIDTH ? l.slice(0, PREVIEW_WIDTH) + '…' : l))
+    return (lines.length > PREVIEW_LINES ? [...shown, t('… and {0} more lines', lines.length - PREVIEW_LINES)] : shown).join('\n')
+}
+
+/**
+ * Sends `text` to `terminal` with the settings now; undefined when it did not start.
+ * `ask`: the text came from a command argument, so show it and ask first (SEC-26).
+ */
+async function send (terminal: vscode.Terminal, text: string, what: string, ask = false): Promise<PacedSendResult | undefined> {
     const pty = sshPtyFor(terminal)
     if (!pty) {
         return undefined
@@ -94,6 +110,15 @@ async function send (terminal: vscode.Terminal, text: string, what: string): Pro
     }
     const lines = splitLines(text)
     const kb = Math.ceil(Buffer.byteLength(text) / 1024)
+    if (ask) {
+        const go = t('Type It')
+        const answer = await vscode.window.showWarningMessage(
+            t('SSH: type {0} ({1} lines) into {2}?', what, lines.length, terminal.name),
+            { modal: true, detail: t('Another extension or a keybinding asked for this. Each line runs as a command in the shell.') + '\n\n' + preview(lines) }, go)
+        if (answer !== go) {
+            return undefined
+        }
+    }
     if (kb > setting('warnSizeKb', 256, 1, 1024 * 1024)) {
         const go = t('Send')
         const answer = await vscode.window.showWarningMessage(
@@ -170,9 +195,10 @@ function args (arg: unknown): SendArgs {
 }
 
 /** arg: a Uri, `{ path, terminal? }` (keybindings, tests), or nothing (pick a file) */
-async function sendFile (arg: unknown): Promise<PacedSendResult | undefined> {
+async function sendFile (ctx: CommandContext, arg: unknown): Promise<PacedSendResult | undefined> {
     const a = args(arg)
     let uri = arg instanceof vscode.Uri ? arg : typeof a.path === 'string' ? vscode.Uri.file(a.path) : undefined
+    const ask = uri !== undefined && mustConfirm(ctx.testMode, false)
     if (!uri) {
         const picked = await vscode.window.showOpenDialog({ title: t('Text file to send to the terminal'), canSelectMany: false, openLabel: t('Send') })
         uri = picked?.[0]
@@ -190,7 +216,7 @@ async function sendFile (arg: unknown): Promise<PacedSendResult | undefined> {
         void vscode.window.showErrorMessage(t('SSH: {0} looks like a binary file. Send it with ZModem (rz) or SFTP instead.', name))
         return undefined
     }
-    return send(terminal, new TextDecoder('utf-8').decode(bytes), name)
+    return send(terminal, new TextDecoder('utf-8').decode(bytes), name, ask)
 }
 
 /** The selection of the active editor (all selections, one per line) */
@@ -200,9 +226,10 @@ function editorSelection (): string {
 }
 
 /** arg: `{ text, terminal? }` (keybindings, tests), or nothing (the clipboard or the editor selection) */
-async function pasteSlowly (arg: unknown): Promise<PacedSendResult | undefined> {
+async function pasteSlowly (ctx: CommandContext, arg: unknown): Promise<PacedSendResult | undefined> {
     const a = args(arg)
     let text = typeof a.text === 'string' ? a.text : undefined
+    const ask = text !== undefined && mustConfirm(ctx.testMode, false)
     let what = t('the text')
     if (text === undefined) {
         const clipboard = await vscode.env.clipboard.readText()
@@ -227,7 +254,7 @@ async function pasteSlowly (arg: unknown): Promise<PacedSendResult | undefined> 
         }
     }
     const terminal = await chooseTerminal(a.terminal ?? arg)
-    return terminal ? send(terminal, text, what) : undefined
+    return terminal ? send(terminal, text, what, ask) : undefined
 }
 
 /** Stops sending to the active terminal, or everywhere when it is not sending; returns how many stopped */
@@ -238,10 +265,10 @@ function stopSending (): number {
     return senders.length
 }
 
-export function registerPacedSendCommands (_ctx: CommandContext, reg: Register): vscode.Disposable[] {
+export function registerPacedSendCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {
     return [
-        reg('terminalSendFile', t('Send text file to terminal'), sendFile),
-        reg('terminalPasteSlowly', t('Paste slowly'), pasteSlowly),
+        reg('terminalSendFile', t('Send text file to terminal'), arg => sendFile(ctx, arg)),
+        reg('terminalPasteSlowly', t('Paste slowly'), arg => pasteSlowly(ctx, arg)),
         reg('terminalSendStop', t('Stop sending text'), stopSending),
         { dispose: () => [...running.values()].forEach(s => s.cancel('closed')) },
     ]

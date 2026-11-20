@@ -19,7 +19,11 @@ import { pickGroup } from './hostMove'
 import { GroupNode, SectionNode } from './hostTree'
 import { showOutput } from './outputDocument'
 
-/** Command arguments (tests, keybindings): no prompts when `file` or `text` is given */
+/**
+ * Command arguments (tests, keybindings): no prompts when `file` or `text` is given. SEC-26:
+ * outside test mode the given file or text still shows the preview, the group question and the
+ * duplicates question (`hosts` and `duplicates` are then ignored).
+ */
 export interface InventoryImportArgs {
     file?: string
     text?: string
@@ -132,7 +136,8 @@ async function previewHosts (parsed: InventoryParseResult, label: string, existi
 
 async function importInventory (ctx: CommandContext, arg: unknown): Promise<InventoryImportResult | undefined> {
     const args = (arg && typeof arg === 'object' && !(arg instanceof GroupNode) && !(arg instanceof SectionNode) ? arg : {}) as InventoryImportArgs
-    const interactive = args.file === undefined && args.text === undefined
+    // SEC-26: no preview and no questions only in test mode
+    const interactive = !ctx.testMode || (args.file === undefined && args.text === undefined)
     let baseGroup: string | undefined | null = arg instanceof GroupNode && arg.source === 'settings' ? arg.path
         : arg instanceof SectionNode ? undefined : joinGroup(args.group, undefined)
     const groupGiven = arg instanceof GroupNode || arg instanceof SectionNode || args.group !== undefined

@@ -8,6 +8,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { runsUnattended } from '../core/unattended'
 import { errorMessage } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { ActiveForward, findFreePort } from '../forward/forwarder'
@@ -194,7 +195,8 @@ export function registerPortCommands (ctx: CommandContext, reg: Register): vscod
             }
             const { port, action } = (arg && typeof arg === 'object' ? arg : {}) as { port?: unknown, action?: unknown }
             const n = typeof port === 'string' ? Number(port) : port
-            if (typeof n === 'number' && Number.isInteger(n) && n > 0 && n < 65536) {
+            // SEC-26: a forward opened silently only in test mode; otherwise the list, where the user picks
+            if (typeof n === 'number' && Number.isInteger(n) && n > 0 && n < 65536 && runsUnattended(ctx.testMode, action, [])) {
                 return direct(ctx, profile, n, action)
             }
             await showPorts(ctx, profile)

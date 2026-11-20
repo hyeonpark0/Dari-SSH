@@ -4,6 +4,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { testOnly } from '../core/unattended'
 import { describeProfile, HostProfile } from '../config/profile'
 import { fillPlaceholders, parseSnippets, placeholders, Snippet, snippetMatches, snippetsFor, snippetToSetting } from '../terminal/snippets'
 import { openSshTerminal, SshPseudoterminal, sshPtyFor } from '../terminal/sshPty'
@@ -77,6 +78,7 @@ async function pickSnippet (): Promise<Snippet | undefined> {
 /**
  * arg: a node of the Snippets view, `{ name, broadcast? }` (keybindings), or nothing (pick one).
  * `broadcast`: true/false runs it in all broadcasting terminals / only the chosen one; unset asks.
+ * SEC-26: `broadcast: true` asks too outside test mode; `false` (only the chosen terminal) always works.
  */
 async function runSnippet (ctx: CommandContext, arg: unknown): Promise<void> {
     const byName = typeof (arg as { name?: unknown })?.name === 'string' && !(arg instanceof SnippetNode) ? (arg as { name: string }).name : undefined
@@ -113,7 +115,8 @@ async function runSnippet (ctx: CommandContext, arg: unknown): Promise<void> {
         return
     }
     const broadcast = (arg as { broadcast?: unknown } | undefined)?.broadcast
-    const targets = await snippetTargets(pty, snippet.name, typeof broadcast === 'boolean' ? broadcast : undefined)
+    const choice = broadcast === false ? false : broadcast === true ? testOnly<boolean | undefined>(ctx.testMode, true, undefined) : undefined
+    const targets = await snippetTargets(pty, snippet.name, choice)
     // Like terminal.sendText, but as the extension's own input: broadcast input does not mirror it.
     // Typed input waits in the terminal until the shell is open
     for (const p of targets ?? []) {

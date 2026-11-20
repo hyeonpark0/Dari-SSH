@@ -22,7 +22,7 @@ import {
 import { DEFAULT_IGNORE } from '../sync/syncMap'
 import { askRemotePath, CommandContext, pickHost, reportError, withConnection } from './common'
 
-/** Options for scripts and tests: given values skip the matching dialog */
+/** Options for tests: given values skip the matching dialog (SEC-26: outside test mode only the upload `host`) */
 export interface DownloadArchiveArgs {
     /** Extract into this local folder (as <to>/<folder name>) */
     to?: string

@@ -83,14 +83,15 @@ async function createKey (profile: HostProfile, sshDir: string, logger: Logger):
     return keyPath
 }
 
-async function setupKeyAuth (ctx: CommandContext, arg: unknown): Promise<void> {
+/** `managerKey`: the key the key manager was started on (SEC-13); otherwise the user picks or creates one */
+export async function setupKeyAuth (ctx: CommandContext, arg: unknown, managerKey?: string): Promise<void> {
     const profile = await hostArg(ctx, arg, t('SSH: Set up key login'), false)
     if (!profile) {
         return
     }
     const sshDir = sshDirectory(os.homedir())
-    // SEC-13: the key manager passes the key it was started on
-    const given = arg && typeof arg === 'object' ? (arg as { keyPath?: unknown }).keyPath : undefined
+    // SEC-26: as a command argument (installs any key without the picker) only in test mode
+    const given = managerKey ?? (ctx.testMode && arg && typeof arg === 'object' ? (arg as { keyPath?: unknown }).keyPath : undefined)
     const pick = typeof given === 'string'
         ? { label: given, privatePath: given }
         : await vscode.window.showQuickPick<KeyPick>([
