@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict'
 import { HostProfile, normalizeProfile, PROFILE_DEFAULTS } from '../../src/config/profile'
 import { parseSshConfigHosts } from '../../src/config/sshConfigImport'
 import { describeForward, forwardToSetting, parseForwardSetting, parseOpenSshForward } from '../../src/forward/spec'
-import { adHocJumpProfile, expandProxyCommandTokens, parseProxyCommand, resolveJumpChain } from '../../src/ssh/transport'
+import { adHocJumpProfile, expandProxyCommandTokens, formatArgv, parseProxyCommand, proxyCommandArgv, resolveJumpChain } from '../../src/ssh/transport'
 import { LoginScriptRunner, parseLoginScripts, unescapeScript } from '../../src/terminal/loginScripts'
 import { OscScanner, parseOscPayload } from '../../src/terminal/osc'
 import { mapBackspace } from '../../src/terminal/input'
@@ -121,6 +121,15 @@ describe('ProxyCommand', () => {
         assert.throws(() => parseProxyCommand('ssh a && rm -rf x'), /shell operators/)
         assert.throws(() => parseProxyCommand('nc a | tee log'), /shell operators/)
         assert.throws(() => parseProxyCommand('  '), /is empty/)
+    })
+
+    it('replaces tokens inside arguments, so a name never adds options (SEC-36)', () => {
+        const evil = { host: 'srv', port: 22, user: 'me -oProxyCommand=calc "x' }
+        const argv = proxyCommandArgv('ssh -l %r -W %h:%p bastion', evil)
+        assert.deepEqual(argv, ['ssh', '-l', 'me -oProxyCommand=calc "x', '-W', 'srv:22', 'bastion'])
+        assert.equal(formatArgv(argv), 'ssh -l "me -oProxyCommand=calc \\"x" -W srv:22 bastion')
+        assert.deepEqual(proxyCommandArgv('nc "%h" %p 100%%', { host: 'a b', port: 2, user: 'u' }), ['nc', 'a b', '2', '100%'])
+        assert.equal(formatArgv(['ssh', '-W', 'h:22', 'bastion']), 'ssh -W h:22 bastion')
     })
 })
 
