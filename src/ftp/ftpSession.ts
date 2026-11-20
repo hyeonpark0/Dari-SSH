@@ -172,6 +172,38 @@ function certificateOf (socket: TLSSocket, host: string): { cert: FtpCertificate
     }
 }
 
+function tlsOptionsFor (host: string): { host: string, servername?: string, rejectUnauthorized: boolean } {
+    return {
+        host,
+        servername: isIP(host) ? undefined : host,
+        // checked by the caller, before the password goes out
+        rejectUnauthorized: false,
+    }
+}
+
+/**
+ * SEC-29: the certificate an FTPS server shows, without logging in (TLS handshake, then the
+ * connection is closed; no user name or password is sent). Throws when the server sends none.
+ */
+export async function probeCertificate (target: { host: string, port: number, protocol: 'ftps' | 'ftps-implicit', timeoutMs: number }): Promise<{ cert: FtpCertificate, trusted: boolean }> {
+    const client = new Client(target.timeoutMs)
+    try {
+        if (target.protocol === 'ftps-implicit') {
+            await client.connectImplicitTLS(target.host, target.port, tlsOptionsFor(target.host))
+        } else {
+            await client.connect(target.host, target.port)
+            await client.useTLS(tlsOptionsFor(target.host))
+        }
+        const result = certificateOf(client.ftp.socket as TLSSocket, target.host)
+        if (!result.cert.fingerprint) {
+            throw new Error(t('The server sent no certificate'))
+        }
+        return result
+    } finally {
+        client.close()
+    }
+}
+
 /**
  * One FTP control connection with its operations queued. `connect` logs in; afterwards operations
  * reopen the connection on their own when the server closed it.
@@ -201,12 +233,8 @@ export class FtpSession {
 
     private async open (login: FtpLogin): Promise<Client> {
         const client = new Client(login.timeoutMs)
-        const tlsOptions = {
-            host: login.host,
-            servername: isIP(login.host) ? undefined : login.host,
-            // checked below, before the password goes out
-            rejectUnauthorized: false,
-        }
+        // The certificate is checked below, before the password goes out
+        const tlsOptions = tlsOptionsFor(login.host)
         try {
             if (login.protocol === 'ftps-implicit') {
                 await client.connectImplicitTLS(login.host, login.port, tlsOptions)

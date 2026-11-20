@@ -8,7 +8,7 @@ import { migrateLegacySettings } from './config/legacyMigration'
 import { ConnectionManager } from './ssh/connectionManager'
 import { KnownHostsStore } from './ssh/knownHosts'
 import { SFTP_SCHEME, SftpFileSystemProvider } from './sftp/sftpFileSystem'
-import { FtpConnections } from './ftp/ftpConnections'
+import { FtpConnections, FtpDialogHook } from './ftp/ftpConnections'
 import { registerCommands } from './ui/commands'
 import { HostNode, HostTreeProvider } from './ui/hostTree'
 import { HostStatusMonitor } from './ui/hostListStatus'
@@ -56,6 +56,10 @@ export interface DariApi {
      * Only in extension tests: it can read a saved password, so other extensions never get it.
      */
     hostEditorMessage?(hostId: string, message: { type: string, [key: string]: unknown }, options?: HostEditorTestOptions): Promise<unknown[]>
+    /** SEC-29: answers the FTPS certificate dialogs instead of showing them; undefined shows them again (only in extension tests) */
+    ftpCertificateDialogs?(hook: FtpDialogHook | undefined): void
+    /** SEC-29: the FTPS fingerprints trusted in a dialog; `value` replaces them (only in extension tests) */
+    ftpSavedCertificates?(value?: Record<string, string>): Promise<Record<string, string>>
 }
 
 export async function activate (context: vscode.ExtensionContext): Promise<DariApi> {
@@ -212,6 +216,10 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
                 trackedFolders: (root: vscode.Uri) => fsProvider.trackedFolders(root),
                 terminalOutput: (terminal: vscode.Terminal, listener: (data: string) => void) => sshPtyFor(terminal)?.onDidWrite(listener),
                 hostEditorMessage: (hostId: string, message: { type: string, [key: string]: unknown }, options?: HostEditorTestOptions) => messageHostEditor(hostId, message, options),
+                ftpCertificateDialogs: (hook: FtpDialogHook | undefined) => {
+                    ftpConnections.testDialogs = hook
+                },
+                ftpSavedCertificates: (value?: Record<string, string>) => ftpConnections.savedCertificates(value),
             }
             : {}),
     }
