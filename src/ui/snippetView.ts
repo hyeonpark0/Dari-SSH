@@ -3,6 +3,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { escapeMarkdown } from '../core/util'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { moveItem, parseSnippet, Snippet } from '../terminal/snippets'
 
@@ -76,7 +77,7 @@ export class SnippetTreeProvider implements vscode.TreeDataProvider<SnippetNode>
         item.contextValue = 'snippet'
         item.iconPath = new vscode.ThemeIcon('symbol-snippet')
         const tip = new vscode.MarkdownString()
-        tip.appendMarkdown(`**${s.name}**\n\n`)
+        tip.appendMarkdown(`**${escapeMarkdown(s.name)}**\n\n`)
         if (s.description) {
             tip.appendText(s.description + '\n\n')
         }

@@ -20,6 +20,14 @@ export function hasControlChars (s: string): boolean {
 }
 
 /**
+ * SEC-24: text shown as Markdown (tooltips, hovers) without becoming links, images or HTML.
+ * Host names come from imported files, crontab users from the server.
+ */
+export function escapeMarkdown (s: string): string {
+    return s.replace(/[\\`*_{}[\]()#+\-.!|<>&~]/g, '\\$&').replace(/\r?\n/g, ' ')
+}
+
+/**
  * The `cd` line typed into a new shell to start in `dir`; undefined when `dir` must not be typed (SEC-16).
  * The leading space keeps it out of shell history with HISTCONTROL=ignorespace (as Tabby does).
  */

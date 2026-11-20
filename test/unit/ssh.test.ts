@@ -4,7 +4,7 @@ import * as crypto from 'crypto'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { hasControlChars, mapLimit, SerialQueue, shellQuote, TimeoutError, typedCdLine } from '../../src/core/util'
+import { escapeMarkdown, hasControlChars, mapLimit, SerialQueue, shellQuote, TimeoutError, typedCdLine } from '../../src/core/util'
 import { selectNextAuthMethod, updateAuthPlanAfterFailure } from '../../src/ssh/authSelection'
 import { isEncryptedKeyError, jumpFailureMessage } from '../../src/ssh/connection'
 import { describeHostKey } from '../../src/ssh/hostKey'
@@ -154,6 +154,13 @@ describe('utilities', () => {
             assert.equal(typedCdLine(dir), undefined, JSON.stringify(dir))
         }
         assert.equal(hasControlChars('/home/me/été dir'), false)
+    })
+
+    it('Markdown text never becomes an image, a link or HTML (SEC-24)', () => {
+        const shown = escapeMarkdown('![x](https://evil.example/p.png) [a](command:x) <img src=x>\n# h')
+        assert.doesNotMatch(shown, /(^|[^\\])[![\]()<>#]/)
+        assert.ok(!shown.includes('\n'))
+        assert.equal(escapeMarkdown('web-1.example'), 'web\\-1\\.example')
     })
 
     it('streaming UTF-8 decode keeps characters split across chunks (TEST-07)', () => {

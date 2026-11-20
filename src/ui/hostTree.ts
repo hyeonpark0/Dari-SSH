@@ -5,6 +5,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { escapeMarkdown } from '../core/util'
 import { describeProfile, HostProfile, isFtpHost } from '../config/profile'
 import { savedChildNames } from '../config/groupMove'
 import { ProfileStore } from '../config/profileStore'
@@ -228,7 +229,7 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
             }
         }
         const tip = new vscode.MarkdownString()
-        tip.appendMarkdown(`**${p.name}**\n\n`)
+        tip.appendMarkdown(`**${escapeMarkdown(p.name)}**\n\n`)
         tip.appendText(`${describeProfile(p)}\n`)
         if (ftpHost) {
             const kind = p.protocol === 'ftp' ? t('FTP (unencrypted)') : p.protocol === 'ftps-implicit' ? t('FTPS (implicit TLS)') : t('FTPS (explicit TLS)')

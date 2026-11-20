@@ -7,7 +7,7 @@
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { sampleLocal } from '../core/localStatus'
-import { errorMessage } from '../core/util'
+import { errorMessage, escapeMarkdown } from '../core/util'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { SshConnection } from '../ssh/connection'
@@ -36,7 +36,7 @@ function connectedConn (ctx: CommandContext, id: string | undefined): SshConnect
 function tooltip (name: string, st: ServerStatus, time: string, clickable: boolean): vscode.MarkdownString {
     const md = new vscode.MarkdownString(undefined, true)
     md.isTrusted = false
-    const esc = (s: string): string => s.replace(/[\\`*_{}[\]()#+\-.!|<>]/g, '\\$&')
+    const esc = escapeMarkdown
     md.appendMarkdown(`**${esc(name)}**${st.host && st.host !== name ? ` · ${esc(st.host)}` : ''}\n\n`)
     const rows: [string, string][] = []
     if (st.cpuPercent !== undefined) {
