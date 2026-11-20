@@ -29,6 +29,50 @@ export interface FileSink {
     abort (): Promise<void>
 }
 
+/** SEC-40: how much received data may wait in temporary files while the user has not chosen where to save */
+export const UNDECIDED_LIMIT = 1024 ** 3
+
+/**
+ * SEC-40: wraps a sink so the data of files whose destination is not decided yet (the save dialog
+ * is open) stays under a shared budget. Over it, the data is dropped and `onOverflow` runs once
+ * (the transfer is cancelled): a server can't fill the disk while a dialog waits.
+ */
+export function limitUndecided (sink: FileSink, budget: { used: number, limit: number }, undecided: () => boolean, onOverflow: () => void): FileSink {
+    let own = 0
+    let over = false
+    const release = (): void => {
+        budget.used -= own
+        own = 0
+    }
+    return {
+        write: chunk => {
+            if (over) {
+                return
+            }
+            if (undecided()) {
+                own += chunk.length
+                budget.used += chunk.length
+                if (budget.used > budget.limit) {
+                    over = true
+                    onOverflow()
+                    return
+                }
+            } else if (own) {
+                release()
+            }
+            sink.write(chunk)
+        },
+        close: () => {
+            release()
+            return sink.close()
+        },
+        abort: () => {
+            release()
+            return sink.abort()
+        },
+    }
+}
+
 export interface FileSource {
     /** Name sent to the server (no folders) */
     name: string
