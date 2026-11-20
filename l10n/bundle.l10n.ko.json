@@ -499,6 +499,7 @@
     "Host \"{0}\" of the link to {1} is not in the host list": "{1} 에 연결된 호스트 \"{0}\" 가 호스트 목록에 없습니다",
     "Host key algorithms": "호스트 키 알고리즘",
     "Host key manager: give a host or profileId for \"{0}\"": "호스트 키 관리: \"{0}\"에는 host 또는 profileId가 필요합니다",
+    "Host key not checked (dari.verifyHostKeys is off): a man in the middle would not be noticed, and a saved password would go to it": "호스트 키를 확인하지 않음 (dari.verifyHostKeys 꺼짐): 중간자 공격을 알아챌 수 없고, 저장된 비밀번호가 그쪽으로 갈 수 있습니다",
     "Host key saved to {0}": "호스트 키를 {0}에 저장했습니다",
     "Host key verification failed: {0}": "호스트 키 확인 실패: {0}",
     "Host key: {0} {1}": "호스트 키: {0} {1}",
