@@ -9,6 +9,7 @@ import { errorMessage, isCancelled } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { sftpUri } from '../sftp/sftpFileSystem'
+import { localPathInside } from '../sftp/safeNames'
 import { DEFAULT_IGNORE, findLink, isIgnored, linkAt, linkToSetting, parseSyncLinks, remotePathFor, SyncLink } from '../sync/syncMap'
 import { addRemoteFolder, askRemotePath, CommandContext, pickHost } from './common'
 import type { Register } from './commands'
@@ -264,7 +265,13 @@ async function transfer (ctx: CommandContext, uris: vscode.Uri[], direction: 'up
                 if (token.isCancellationRequested) {
                     break
                 }
-                const local = vscode.Uri.joinPath(localRoot, ...rel.split('/'))
+                // SEC-18: never a file outside the linked folder, whatever the server calls it
+                const inside = localPathInside(localRoot.fsPath, rel)
+                if (!inside) {
+                    ctx.logger.warn(`sync: skipped ${JSON.stringify(rel)}, it would be outside ${localRoot.fsPath}`)
+                    continue
+                }
+                const local = vscode.Uri.file(inside)
                 const remote = remoteRoot.with({ path: path.posix.join(remoteRoot.path, rel) })
                 progress.report({ message: rel, increment: 100 / Math.max(files.length, 1) })
                 if (direction === 'upload') {
