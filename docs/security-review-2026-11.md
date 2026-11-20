@@ -3,7 +3,7 @@
 - 대상: `main` (v0.44.0, `9d28d82`) — `src/`, `media/*.js`, `package.json` 기여 항목, `.vscodeignore`, 의존성, 패키징된 VSIX
 - 관점: 공격자 (악성/침해된 SSH·FTP 서버, 공유 서버의 다른 사용자, 신뢰할 수 없는 작업 영역, 다른 확장, 가져오기 파일을 건네는 사람)
 - 결과: High 2건, Medium 4건, Low 5건을 수정해 커밋 11개로 `main`에 넣었습니다(푸시 안 함). 제품 결정이 필요한 항목은 아래 "남은 항목"에 권고와 함께 정리했습니다.
-- 후속: 남은 항목 중 O-01·O-02(Medium)와 O-04·O-10(Low)도 따로 고쳐 `main`에 합쳤습니다(SEC-26~29). 아래 표의 각 행에 커밋이 있습니다. 이어서 O-03·O-06·O-07·O-08·O-11과 I-10도 고쳤습니다(SEC-30~35). 마지막으로 O-05·O-09·O-12도 고쳐 Low 항목이 모두 끝났습니다(SEC-36~38).
+- 후속: 남은 항목 중 O-01·O-02(Medium)와 O-04·O-10(Low)도 따로 고쳐 `main`에 합쳤습니다(SEC-26~29). 아래 표의 각 행에 커밋이 있습니다. 이어서 O-03·O-06·O-07·O-08·O-11과 I-10도 고쳤습니다(SEC-30~35). 마지막으로 O-05·O-09·O-12도 고쳐 Low 항목이 모두 끝났습니다(SEC-36~38). 이어서 Info 중 I-01·I-04·I-05·I-06·I-07도 고쳤습니다(SEC-39~43). 남은 Info 5건(I-02, I-03, I-08, I-09, I-11)은 설계상 그렇거나 할 일이 없는 것입니다.
 - 확인: `npm test`, `npm run lint`, `npm run typecheck`, `npm run test:e2e` 통과 (아래 "검증" 참고)
 
 ## 요약
@@ -14,7 +14,7 @@
 | High | 2 | 0 |
 | Medium | 6 | 0 |
 | Low | 15 | 0 |
-| Info | 1 | 10 |
+| Info | 6 | 5 |
 
 가장 위험했던 두 가지:
 
@@ -108,13 +108,13 @@
 
 | ID | 내용 | 위치 |
 |---|---|---|
-| I-01 | ZModem 수신 데이터는 저장 위치를 정하기 전에 임시 폴더에 크기 제한 없이 쌓임 (디스크 채우기 가능) | `src/ui/zmodem.ts:220` |
+| I-01 | **수정함** (`7dd8098`, SEC-40): 저장할 곳을 정하지 않은 파일의 데이터는 합쳐서 1 GiB까지만 받고, 넘으면 전송을 취소하고 알림 — ZModem 수신 데이터는 저장 위치를 정하기 전에 임시 폴더에 크기 제한 없이 쌓임 (디스크 채우기 가능) | `src/ui/zmodem.ts:220` |
 | I-02 | 방화벽 규칙 삭제 명령을 서버 출력(존/체인 이름 등)으로 인용 없이 만듦. 터미널에 입력만 하고 실행은 사용자가 함 | `src/ssh/firewall.ts`, `src/ui/firewall.ts` |
 | I-03 | 호스트 편집기 비밀번호 보기(`revealPassword`)는 웹뷰 쪽 클릭 확인에만 의존. CSP(nonce 스크립트만, `default-src 'none'`)와 innerHTML 미사용으로 실제 도달 경로는 없음 | `src/ui/hostEditor.ts:338` |
-| I-04 | `dari.verifyHostKeys=false`이면 출력 채널 경고만 있고 터미널에는 표시 없음 (application 범위라 작업 영역은 못 바꿈) | `src/ssh/connection.ts:620` |
-| I-05 | 인벤토리 가져오기는 `agentForward`를 켤 수 있는데 미리보기에 표시되지 않음 | `src/ui/importInventory.ts` |
-| I-06 | PAX `size`를 검증하지 않음 (음수/NaN → 파싱 혼란, 멈춤). 영향은 DoS뿐 | `src/sftp/tarFormat.ts:347` |
-| I-07 | 서버 파일 이름의 `$(아이콘)` 텍스트가 QuickPick 라벨에서 아이콘으로 렌더링됨 (위장만 가능) | `src/ui/hostDiff.ts` 등 |
+| I-04 | **수정함** (`2e24762`, SEC-42): 연결할 때마다 터미널에도 경고 한 줄 — `dari.verifyHostKeys=false`이면 출력 채널 경고만 있고 터미널에는 표시 없음 (application 범위라 작업 영역은 못 바꿈) | `src/ssh/connection.ts:620` |
+| I-05 | **수정함** (`a91f635`, SEC-41): 미리보기에 에이전트 전달과 ProxyCommand 값을 표시하고, 기존 호스트 갱신 질문에 에이전트 전달도 바뀐다고 밝힘 — 인벤토리 가져오기는 `agentForward`를 켤 수 있는데 미리보기에 표시되지 않음 | `src/ui/importInventory.ts` |
+| I-06 | **수정함** (`3fe36f3`, SEC-39): 0 이상 정수만 받고, 그 밖의 값이면 오류로 멈춤 — PAX `size`를 검증하지 않음 (음수/NaN → 파싱 혼란, 멈춤). 영향은 DoS뿐 | `src/sftp/tarFormat.ts:347` |
+| I-07 | **수정함** (`dd82e9b`, SEC-43): 서버 이름이 들어가는 라벨(원격 파일·경로·프로세스·키 주석·로그·인증서 등)은 `$(`를 아이콘으로 해석하지 않게 바꿈 — 서버 파일 이름의 `$(아이콘)` 텍스트가 QuickPick 라벨에서 아이콘으로 렌더링됨 (위장만 가능) | `src/ui/hostDiff.ts` 등 |
 | I-08 | 입력 브로드캐스트는 비밀번호 프롬프트에 입력한 것도 모든 대상 터미널로 보냄 (설계상) | `src/ui/broadcast.ts` |
 | I-09 | `openTerminal`, `hostTreeItem` API와 `dari.terminalSuggest {history}`(비밀처럼 보이는 줄은 제외된 기록 반환)는 다른 확장에 공개 | `src/extension.ts`, `src/ui/terminalSuggest.ts:365` |
 | I-10 | **수정함** (`9899634`, SEC-30): 번들된 9개 패키지의 버전·라이선스·전문을 스크립트(`scripts/third-party-notices.mjs`)로 생성하고, 파일이 맞지 않으면 테스트가 실패 — `THIRD_PARTY_NOTICES.md` 첫 표에 `tweetnacl`(Unlicense)·`safer-buffer`(MIT)가 없고, 아래 문단에 `js-yaml`이 없음. `argparse`(Python-2.0)는 번들에 들어가지 않음을 확인 | `THIRD_PARTY_NOTICES.md` |
