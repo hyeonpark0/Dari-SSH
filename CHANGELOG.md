@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **로그에 비밀 가리기** (보안, SEC-31): 출력 채널과 "진단 정보 복사"에 남는 ProxyCommand (`sshpass -p`, `--service-token-secret` 등) 와 여러 호스트에서 실행한 명령의 비밀번호·토큰·키 값을 `***` 로 가림. 여러 호스트 실행은 자리표시자에 입력한 값 대신 원래 명령을 기록
+- **명령 기록에 남기지 않는 줄 추가** (보안, SEC-32): `export AWS_SECRET_ACCESS_KEY=…`, `docker login -p …`, `Authorization: Bearer …`, `htpasswd -b`, `echo … | sudo -S`, `smbclient -U user%pass` 처럼 비밀이 든 줄은 추천 기록에 저장하지 않음
+- **Tabby 로그인 스크립트는 물어보고 가져오기** (보안, SEC-33): 로그인 스크립트는 비밀번호를 입력하는 경우가 많고 settings.json 은 평문이며 설정 동기화로 올라가므로, 목록에 "로그인 스크립트 있음" 을 표시하고 포함할지 물음
+- **실패한 저장 비밀번호는 물어보고 삭제** (보안, SEC-34): 저장된 비밀번호로 로그인하지 못하면 바로 지우지 않고 알림으로 물음 (2단계 인증의 다른 단계나 계정 잠금 때문일 수 있음). 인증 프로필의 비밀번호면 다른 호스트도 쓴다고 알림
+- **sudo 비밀번호 제안 문구** (보안, SEC-35): 프롬프트는 출력의 글자일 뿐이므로 중첩 ssh·컨테이너·화면의 로그일 수 있다고 알리고, 인증 프로필 공유 비밀번호면 프로필 이름을 보여 줌
+- **번들한 패키지의 라이선스 전문 포함** (SEC-30): `THIRD_PARTY_NOTICES.md` 에 확장에 들어가는 npm 패키지 9개의 버전·라이선스·전문을 넣음 (`scripts/third-party-notices.mjs` 로 생성, 테스트가 확인)
 - **확인을 건너뛰는 명령 인자는 테스트에서만** (보안): 다른 확장이 `executeCommand('dari.…', 인자)` 로 확인 창 없이 키를 추가·삭제하거나, 서비스를 멈추거나, 터미널에 입력하게 할 수 없음. VS Code 는 사용자가 만든 키 바인딩과 다른 확장의 호출을 구분해 주지 않으므로, 이런 인자는 확장 테스트 (E2E) 에서만 그대로 따르고 평소에는 명령 팔레트와 같은 확인·선택 창을 보여 줌
   - 호스트·터미널·트리 항목 미리 고르기, `list`·`report` 같은 읽기 전용 동작은 그대로
   - 키 바인딩에 쓰던 인자가 이제 한 번 묻는 것: `terminalPasteSlowly {text}`·`terminalSendFile {path}` (입력할 내용 미리보기와 확인), `services`·`timers`·`dockerContainers`·`dockerCompose`·`webServer` 의 바꾸는 동작 (그 항목의 동작 메뉴), `processes {pid}` (끝낼지 확인), `serverPorts {port}` (포트 목록), `runSnippet {broadcast: true}` (어디서 실행할지), `forgetPassword` 에 호스트를 넘긴 경우 (삭제 확인)
