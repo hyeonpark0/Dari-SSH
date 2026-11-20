@@ -641,6 +641,8 @@ export class SshConnection {
         this.message(t('Host key: {0} {1}', info.type, info.fingerprint))
         if (!this.deps.verifyHostKeys()) {
             this.deps.logger.warn('host key verification is disabled (dari.verifyHostKeys = false)')
+            // SEC-42: also where the user is looking (the terminal), not only in the log
+            this.message(`${WARN} ${t('Host key not checked (dari.verifyHostKeys is off): a man in the middle would not be noticed, and a saved password would go to it')}`, false)
             return true
         }
         const status = await this.deps.knownHosts.check(p.host, p.port, info.type, info.base64)

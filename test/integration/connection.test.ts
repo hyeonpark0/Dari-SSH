@@ -192,6 +192,18 @@ describe('host key verification', () => {
         assert.equal(ui2.hostKeyQuestions[0].otherKeyTypes, undefined)
     })
 
+    it('says in the terminal when host keys are not checked (SEC-42)', async () => {
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: false })
+        const c = new SshConnection(profile({ user: 'pw', auth: 'password' }), { ...deps(ui), verifyHostKeys: () => false })
+        const shown: string[] = []
+        c.onMessage(m => shown.push(m))
+        await c.connect()
+        c.disconnect()
+        assert.deepEqual(ui.calls.filter(x => x.startsWith('hostkey')), [])
+        assert.ok(shown.some(m => /Host key not checked/.test(m)), shown.join('\n'))
+    })
+
     it('stops when the user rejects an unknown key', async () => {
         const ui = new FakeUi()
         ui.hostKeyDecision = 'reject'
