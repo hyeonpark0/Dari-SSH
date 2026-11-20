@@ -8,7 +8,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { sha512Hex, shellQuote } from '../core/util'
+import { escapeMarkdown, sha512Hex, shellQuote } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { sh } from '../sftp/shellFs'
@@ -152,7 +152,7 @@ class CrontabFeatures implements vscode.CodeLensProvider, vscode.HoverProvider {
         md.appendMarkdown(`\n**${t('Next runs ({0}, server time)', formatOffset(offset))}**\n\n`)
         md.appendMarkdown(runs.length ? runs.map(r => `- ${runText(r, offset)}`).join('\n') : t('never runs (no such date)'))
         if (parsed.user) {
-            md.appendMarkdown(`\n\n${t('Runs as {0}', parsed.user)}`)
+            md.appendMarkdown(`\n\n${t('Runs as {0}', escapeMarkdown(parsed.user))}`)
         }
         return new vscode.Hover(md, doc.lineAt(pos.line).range)
     }
