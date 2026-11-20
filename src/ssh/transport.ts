@@ -74,6 +74,20 @@ export function parseProxyCommand (command: string): string[] {
     return tokens
 }
 
+/**
+ * SEC-36: the argv of a ProxyCommand. The template is split first and the tokens are replaced
+ * inside each argument, so a host or user name with spaces or quotes stays one argument instead
+ * of adding options (OpenSSH runs the expanded line through a shell; this never does).
+ */
+export function proxyCommandArgv (template: string, ctx: { host: string, port: number, user: string }): string[] {
+    return parseProxyCommand(template).map(arg => expandProxyCommandTokens(arg, ctx))
+}
+
+/** argv as one line for the confirmation and the log, quoting arguments that need it */
+export function formatArgv (argv: string[]): string {
+    return argv.map(a => (a === '' || /[\s"'\\$`]/.test(a) ? `"${a.replace(/(["\\$`])/g, '\\$1')}"` : a)).join(' ')
+}
+
 export interface ProxyProcess {
     stream: Duplex
     child: ChildProcess

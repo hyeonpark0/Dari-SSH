@@ -21,7 +21,7 @@ import { hostPasswordKey, passphraseKey, SecretStore } from '../config/secrets'
 import { selectNextAuthMethod, updateAuthPlanAfterFailure } from './authSelection'
 import { describeHostKey, HostKeyInfo } from './hostKey'
 import { HostKeyStatus, KnownHostsStore } from './knownHosts'
-import { expandProxyCommandTokens, parseProxyCommand, ProxyProcess, spawnProxyCommand } from './transport'
+import { formatArgv, proxyCommandArgv, ProxyProcess, spawnProxyCommand } from './transport'
 import { connectViaProxy } from './proxy'
 import { defaultServerHostKeyAlgorithms, resolveAlgorithms, supportedAlgorithms } from './algorithms'
 import { preferredHostKeyAlgorithms } from './hostKeyCatalog'
@@ -436,8 +436,9 @@ export class SshConnection {
             }
         }
         if (p.proxyCommand) {
-            const command = expandProxyCommandTokens(p.proxyCommand, { host: p.host, port: p.port, user: username })
-            const argv = parseProxyCommand(command)
+            // SEC-36: split first, then replace %h %p %r inside each argument
+            const argv = proxyCommandArgv(p.proxyCommand, { host: p.host, port: p.port, user: username })
+            const command = formatArgv(argv)
             if (!await this.deps.ui.confirmProxyCommand(p, command)) {
                 throw new CancelledError(t('ProxyCommand cancelled'))
             }
