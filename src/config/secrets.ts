@@ -73,6 +73,22 @@ export function passwordChange (edited: string | undefined, saved: boolean): 'ke
 }
 
 /**
+ * SEC-38: what happens to the password saved under `oldKey` when a host's login target changes
+ * to `newKey` (host editor: user, address or port changed) or the host is removed (`newKey`
+ * undefined). A password no other host uses is not left behind in the keychain:
+ * - `move`: the new target has none yet, so the password follows the host
+ * - `drop`: the new target already has one (or there is none), so the old one is deleted
+ * - `keep`: nothing to do (unchanged, nothing saved, another host uses it, or it belongs to an
+ *   authentication profile, which owns its password)
+ */
+export function staleSecretAction (o: { oldKey?: string, newKey?: string, oldSaved: boolean, newSaved: boolean, usedElsewhere: boolean }): 'keep' | 'move' | 'drop' {
+    if (!o.oldKey || o.oldKey === o.newKey || !o.oldSaved || o.usedElsewhere || o.oldKey.startsWith(authProfilePasswordKey(''))) {
+        return 'keep'
+    }
+    return o.newKey && !o.newSaved && !o.newKey.startsWith(authProfilePasswordKey('')) ? 'move' : 'drop'
+}
+
+/**
  * Keyed by the hash of the key file contents (like Tabby), so a passphrase is reused
  * when the same key is referenced from a different path or host.
  */

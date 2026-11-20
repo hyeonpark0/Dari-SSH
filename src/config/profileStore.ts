@@ -13,7 +13,7 @@ import { errorMessage, randomId } from '../core/util'
 import { expandPath, HostProfile, newHostId, PROFILE_DEFAULTS, resolveUsername } from './profile'
 import { AuthProfile, detachAuthProfile, loadHostEntry, normalizeAuthProfiles, patchAuthProfileEntry } from './authProfiles'
 import { QuickConnectTarget } from './quickConnect'
-import { authProfilePasswordKey, passwordKey, SecretStore } from './secrets'
+import { authProfilePasswordKey, hostPasswordTarget, passwordKey, SecretStore, staleSecretAction } from './secrets'
 import { parseSshConfigHosts } from './sshConfigImport'
 import { stripManagedBlock } from './sshConfigExport'
 import { expandSshConfigIncludes, IncludeFs } from './sshConfigInclude'
@@ -199,13 +199,16 @@ export class ProfileStore implements vscode.Disposable {
         if (pick !== move) {
             return
         }
+        // SEC-38: under the key connections read (resolved user name, or the authentication profile)
+        const migratable = new Set<number>()
         for (const f of found) {
-            if (!f.host.user) {
+            const key = this.passwordKeyOf(f.host)
+            if (!key || (key.startsWith(authProfilePasswordKey('')) && await this.secrets.get(key) !== undefined)) {
                 continue
             }
-            await this.secrets.set(passwordKey(f.host.user, f.host.host, f.host.port), f.password)
+            await this.secrets.set(key, f.password)
+            migratable.add(f.index)
         }
-        const migratable = new Set(found.filter(f => f.host.user).map(f => f.index))
         const raw = this.rawHosts().map((h, i) => {
             if (!migratable.has(i) || typeof h !== 'object' || h === null) {
                 return h
@@ -214,7 +217,7 @@ export class ProfileStore implements vscode.Disposable {
             return rest
         })
         await this.config().update('hosts', raw, vscode.ConfigurationTarget.Global)
-        const skipped = found.filter(f => !f.host.user).map(f => f.host.name)
+        const skipped = found.filter(f => !migratable.has(f.index)).map(f => f.host.name)
         void vscode.window.showInformationMessage(skipped.length
             ? t('SSH: Passwords moved. Hosts without a username ({0}) could not be moved.', skipped.join(', '))
             : t('SSH: Passwords moved to the OS keychain.'))
@@ -308,15 +311,28 @@ export class ProfileStore implements vscode.Disposable {
         await this.reload()
     }
 
+    /** Where a host's password is saved (the key connections use), or undefined without a user name */
+    passwordKeyOf (p: HostProfile): string | undefined {
+        return hostPasswordTarget(p, u => resolveUsername(u, process.env))?.key
+    }
+
     async removeHost (id: string): Promise<void> {
         const host = this.settingsHosts.find(h => h.id === id)
         const raw = this.rawHosts().filter(h => (h as { id?: unknown })?.id !== id)
         await this.config().update('hosts', raw, vscode.ConfigurationTarget.Global)
-        // DATA-21: forget its saved password, unless another host logs in to the same account
-        const shared = host && this.all().some(h => h.id !== id && h.user === host.user && h.host === host.host && h.port === host.port)
-        // A password saved for an authentication profile belongs to the profile (DATA-28)
-        if (host?.user && !shared && !host.authProfilePassword) {
-            await this.secrets.delete(passwordKey(host.user, host.host, host.port))
+        // DATA-21, SEC-38: forget its saved password (under the user name as it resolves, e.g. $USER),
+        // unless another host logs in to the same account; a profile's password belongs to the profile (DATA-28)
+        const oldKey = host ? this.passwordKeyOf(host) : undefined
+        if (oldKey) {
+            const action = staleSecretAction({
+                oldKey,
+                oldSaved: await this.secrets.get(oldKey) !== undefined,
+                newSaved: false,
+                usedElsewhere: this.all().some(h => h.id !== id && this.passwordKeyOf(h) === oldKey),
+            })
+            if (action === 'drop') {
+                await this.secrets.delete(oldKey)
+            }
         }
         await this.reload()
     }
