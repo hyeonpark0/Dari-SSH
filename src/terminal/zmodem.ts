@@ -565,6 +565,39 @@ export class ZmodemDetector {
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i
 
 /**
+ * SEC-25: the folder received files go to, and how many files the user's choice covers. A folder
+ * picked for N announced files (or for one file in a save dialog) takes N files; for more, the user
+ * is asked again, so a server can't drop extra files (.npmrc, .envrc …) there unasked.
+ * A folder given with the command has no limit.
+ */
+export class ReceiveFolder {
+    private approved: number | undefined
+    private decided = 0
+
+    constructor (private current?: string) { }
+
+    get folder (): string | undefined {
+        return this.current
+    }
+
+    /** The folder for the next file, or undefined when the user must be asked */
+    next (): string | undefined {
+        if (this.current && (this.approved === undefined || this.decided < this.approved)) {
+            this.decided++
+            return this.current
+        }
+        return undefined
+    }
+
+    /** The user picked `folder` for `count` files (this one included) */
+    approve (folder: string, count: number): void {
+        this.current = folder
+        this.approved = Math.max(1, count)
+        this.decided = 1
+    }
+}
+
+/**
  * A file name from the server made safe for this PC: no folders (only the last part of a path), no
  * `.` / `..`, no control or Windows-reserved characters, no trailing dots or spaces, no device names.
  */

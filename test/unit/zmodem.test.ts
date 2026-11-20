@@ -5,7 +5,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import {
     ABORT_SEQUENCE, binaryHeader, CANFC32, CANFDX, CANOVIO, crc16, crc32, dataSubpacket, ESCCTL, fileInfo, flagBytes,
-    headerPosition, hexHeader, parseFileInfo, positionBytes, safeFileName, uniqueFileName, ZBIN, ZBIN32, ZCOMMAND,
+    headerPosition, hexHeader, parseFileInfo, positionBytes, ReceiveFolder, safeFileName, uniqueFileName, ZBIN, ZBIN32, ZCOMMAND,
     ZCRCE, ZCRCG, ZCRCW, ZDATA, ZEOF, ZEvent, ZFILE, ZFIN, ZHEX, ZmodemDetector, ZReader, ZRINIT, ZRPOS, ZRQINIT,
 } from '../../src/terminal/zmodem'
 import {
@@ -467,6 +467,28 @@ describe('ZModem sender ↔ receiver', () => {
         assert.ok(damaged)
         assert.equal(sent.status, 'done')
         assert.equal(received.files[0].bytes, 70000)
+    })
+})
+
+describe('ZModem receive folder (SEC-25)', () => {
+    it('takes only as many files as the user agreed to, then asks again', () => {
+        const one = new ReceiveFolder()
+        assert.equal(one.next(), undefined) // nothing picked yet: ask
+        one.approve('/dl', 1) // a save dialog for the one announced file
+        assert.equal(one.next(), undefined) // an extra file the server did not announce: ask
+        const three = new ReceiveFolder()
+        three.approve('/dl', 3) // a folder for 3 announced files (the first one is this decision)
+        assert.equal(three.next(), '/dl')
+        assert.equal(three.next(), '/dl')
+        assert.equal(three.next(), undefined)
+        assert.equal(three.folder, '/dl')
+    })
+
+    it('a folder given with the command has no limit', () => {
+        const given = new ReceiveFolder('/dl')
+        for (let i = 0; i < 10; i++) {
+            assert.equal(given.next(), '/dl')
+        }
     })
 })
 
