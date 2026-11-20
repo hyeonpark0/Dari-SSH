@@ -5,7 +5,7 @@ import * as fs from 'fs'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { randomId } from '../core/util'
-import { convertTabbyConfig, defaultTabbyConfigPath } from '../config/tabbyImport'
+import { convertTabbyConfig, defaultTabbyConfigPath, hasLoginScripts, withoutLoginScripts } from '../config/tabbyImport'
 import { CommandContext } from './common'
 import type { Register } from './commands'
 
@@ -55,14 +55,36 @@ async function importFromTabby (ctx: CommandContext): Promise<void> {
     const picks = await vscode.window.showQuickPick<HostPick>(result.hosts.map(entry => ({
         label: String(entry.name),
         description: `${entry.user ? `${String(entry.user)}@` : ''}${String(entry.host)}${entry.port ? `:${String(entry.port)}` : ''}`,
-        detail: [entry.group, entry.jumpHost ? t('via {0}', String(entry.jumpHost)) : undefined].filter(Boolean).join(' · ') || undefined,
+        detail: [entry.group, entry.jumpHost ? t('via {0}', String(entry.jumpHost)) : undefined, hasLoginScripts(entry) ? t('has login scripts') : undefined].filter(Boolean).join(' · ') || undefined,
         picked: true,
         entry,
     })), { title: t('Import from Tabby: {0}', file), canPickMany: true, placeHolder: t('Profiles to import') })
     if (!picks?.length) {
         return
     }
-    await ctx.store.addHosts(picks.map(p => p.entry))
+    let entries = picks.map(p => p.entry)
+    // SEC-33: login scripts often hold passwords; settings.json is plain text and synced
+    const scripted = entries.filter(hasLoginScripts)
+    if (scripted.length) {
+        const keep = t('Import with login scripts')
+        const drop = t('Import without login scripts')
+        const answer = await vscode.window.showWarningMessage(
+            t('{0} of the profiles have login scripts: {1}', scripted.length, scripted.map(e => String(e.name)).join(', ')),
+            {
+                modal: true,
+                detail: t('Login scripts often type a password (su, enable). Dari SSH keeps them in settings.json, which is plain text and is uploaded by Settings Sync. Import them only if they hold no passwords.'),
+            },
+            drop,
+            keep,
+        )
+        if (!answer) {
+            return
+        }
+        if (answer === drop) {
+            entries = entries.map(withoutLoginScripts)
+        }
+    }
+    await ctx.store.addHosts(entries)
     const shown = t('Show log')
     const pick = await vscode.window.showInformationMessage(
         t('SSH: imported {0} host(s) from Tabby. Saved passwords stay in Tabby; you are asked for them on the first connection.', picks.length),
