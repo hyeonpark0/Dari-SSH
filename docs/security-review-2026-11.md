@@ -3,7 +3,7 @@
 - 대상: `main` (v0.44.0, `9d28d82`) — `src/`, `media/*.js`, `package.json` 기여 항목, `.vscodeignore`, 의존성, 패키징된 VSIX
 - 관점: 공격자 (악성/침해된 SSH·FTP 서버, 공유 서버의 다른 사용자, 신뢰할 수 없는 작업 영역, 다른 확장, 가져오기 파일을 건네는 사람)
 - 결과: High 2건, Medium 4건, Low 5건을 수정해 커밋 11개로 `main`에 넣었습니다(푸시 안 함). 제품 결정이 필요한 항목은 아래 "남은 항목"에 권고와 함께 정리했습니다.
-- 후속: 남은 항목 중 O-01·O-02(Medium)와 O-04·O-10(Low)도 따로 고쳐 `main`에 합쳤습니다(SEC-26~29). 아래 표의 각 행에 커밋이 있습니다. 이어서 O-03·O-06·O-07·O-08·O-11과 I-10도 고쳤습니다(SEC-30~35).
+- 후속: 남은 항목 중 O-01·O-02(Medium)와 O-04·O-10(Low)도 따로 고쳐 `main`에 합쳤습니다(SEC-26~29). 아래 표의 각 행에 커밋이 있습니다. 이어서 O-03·O-06·O-07·O-08·O-11과 I-10도 고쳤습니다(SEC-30~35). 마지막으로 O-05·O-09·O-12도 고쳐 Low 항목이 모두 끝났습니다(SEC-36~38).
 - 확인: `npm test`, `npm run lint`, `npm run typecheck`, `npm run test:e2e` 통과 (아래 "검증" 참고)
 
 ## 요약
@@ -13,7 +13,7 @@
 | Critical | 0 | 0 |
 | High | 2 | 0 |
 | Medium | 6 | 0 |
-| Low | 12 | 3 |
+| Low | 15 | 0 |
 | Info | 1 | 10 |
 
 가장 위험했던 두 가지:
@@ -68,14 +68,14 @@
 | O-02 | Medium | **해결 (`a0d83f4`, SEC-27)** — 붙여넣은 텍스트가 이 PC에 있는 경로이면 "드롭"으로 보고 바로 업로드함 (현재 폴더를 알면 묻지 않음). 기본값을 `ask`로 바꾸고, 직접 설정한 `upload`도 항목 수·이름·대상 폴더를 보여 주는 확인을 한 번 거칩니다. 단위·E2E 테스트가 있습니다. | `src/terminal/dropUpload.ts:36`, `src/ui/terminalDrop.ts:62` | 기본값 `dari.terminal.dropUpload`를 `ask`로 바꾸거나, `upload` 모드에서도 항목 수와 대상 폴더를 한 번 확인 |
 | O-03 | Low | **수정함** (`d9110f2`, SEC-35): 제안 문구가 중첩 ssh·컨테이너·로그일 수 있다고 알리고, 인증 프로필 공유 비밀번호면 그 프로필을 밝힘 — 가짜 `[sudo] password for …:` 출력으로 저장된 비밀번호 입력 제안을 띄울 수 있음 (클릭 필요) | `src/terminal/sudoPrompt.ts:19`, `src/ui/terminalSession.ts` | 알림에 "중첩 ssh/컨테이너일 수 있음" 표시, 인증 프로필 공유 비밀번호는 제안하지 않기 |
 | O-04 | Low | **수정함 (`6f13845`, SEC-28)** — sudo로 파일 저장 시 `cat > "$P"`가 심볼릭 링크를 따라 root로 씀 | `src/sftp/sudoFs.ts` `sudoScripts.write` | 심볼릭 링크면 저장을 거부하고 오류에 링크와 대상을 알림 (sudoedit 기본 동작). GNU dd는 `oflag=nofollow`로 검사 뒤 바뀐 링크도 거부, BusyBox는 쓰기 바로 전에 검사. 임시 파일은 서버 난수 이름에 `set -C`로 새로 만들 때만 쓰고, 기존 파일 사본은 sticky `/tmp`에 둠. 단위 테스트(실제 sh)·E2E·Docker(Debian·Alpine) |
-| O-05 | Low | tar 추출이 절대 경로·폴더 밖을 가리키는 심볼릭 링크를 그대로 만들고, 하드 링크 원본 경로의 상위 링크는 검사하지 않음 | `src/sftp/tarLocal.ts:522`, `:390` | 폴더 밖 대상 링크는 만들지 않고 보고 (실제 서버 아카이브에 절대 링크가 흔해 동작 변화가 큼) |
+| O-05 | Low | **수정함** (`a92bd65`, SEC-37): 내려받은 폴더 밖(절대 경로, `../..`, 네트워크 공유)을 가리키는 링크는 만들지 않고 경고로 알림. 하드 링크 원본 경로의 심볼릭 링크 폴더도 거부 — tar 추출이 절대 경로·폴더 밖을 가리키는 심볼릭 링크를 그대로 만들고, 하드 링크 원본 경로의 상위 링크는 검사하지 않음 | `src/sftp/tarLocal.ts:522`, `:390` | 폴더 밖 대상 링크는 만들지 않고 보고 (실제 서버 아카이브에 절대 링크가 흔해 동작 변화가 큼) |
 | O-06 | Low | **수정함** (`da752d6`, SEC-31): ProxyCommand와 여러 호스트 실행 명령은 비밀처럼 보이는 값을 `***`로 가려서 기록하고, 자리표시자 값은 기록하지 않음 — 비밀이 로그와 "진단 정보 복사"에 들어갈 수 있음: 펼친 ProxyCommand, 여러 호스트 실행의 채운 명령 | `src/ssh/connection.ts:437`, `src/ui/multiRun.ts:102` | 템플릿만 기록하거나 값 마스킹, 진단 안내문에 "명령이 포함될 수 있음" 추가 |
 | O-07 | Low | **수정함** (`bd45e13`, SEC-33): 프로필 목록에 "로그인 스크립트 있음" 표시, 가져오기 전에 포함할지 모달로 물음 — Tabby 가져오기가 로그인 스크립트(`send`에 비밀번호가 흔함)를 settings.json에 평문으로 넣음 (Settings Sync로 올라감) | `src/config/tabbyImport.ts:183` | 가져오기 전에 경고, 또는 비밀번호처럼 보이는 send는 제외 |
 | O-08 | Low | **수정함** (`57452ae`, SEC-34): 지우기 전에 알림으로 묻고, 공유 비밀번호면 그렇다고 밝힘. 답이 없으면 유지 — 인증 실패 한 번에 저장된 비밀번호를 지움. 인증 프로필 비밀번호면 그 프로필을 쓰는 모든 호스트에 영향 | `src/ssh/connection.ts:518` | 지우기 전에 묻거나, 비밀번호 단계 자체가 거부된 경우에만 삭제 |
-| O-09 | Low | 호스트 삭제/수정 후 키체인에 비밀번호가 남음 (환경 변수 사용자, user@host:port 변경) | `src/config/profileStore.ts` 삭제부, `src/ui/hostEditor.ts` 저장부 | 해석된 사용자 이름으로 지우고, 주소 변경 시 옛 키 정리 여부를 묻기 |
+| O-09 | Low | **수정함** (`59528e9`, SEC-38): 삭제·평문 이전은 연결이 쓰는 키(해석한 사용자 이름)를 쓰고, 호스트 편집기에서 주소가 바뀌면 비밀번호가 따라가거나(새 대상에 없을 때) 지워짐. 다른 호스트가 쓰는 것과 인증 프로필 비밀번호는 건드리지 않음 — 호스트 삭제/수정 후 키체인에 비밀번호가 남음 (환경 변수 사용자, user@host:port 변경) | `src/config/profileStore.ts` 삭제부, `src/ui/hostEditor.ts` 저장부 | 해석된 사용자 이름으로 지우고, 주소 변경 시 옛 키 정리 여부를 묻기 |
 | O-10 | Low | ~~FTPS 인증서가 바뀌면 모달 한 번에 "새 인증서 신뢰" 가능~~ **수정함** (`c3199a6`, SEC-29): 바뀐 인증서는 연결을 거부하고 신뢰 버튼이 없음. **신뢰한 FTPS 인증서 교체…** 명령이 로그인 없이 인증서를 다시 받아 옛 지문·새 지문을 보여 주고 한 번 더 확인한 뒤 교체. `dari.ftp.trustedCertificates` 설정의 지문은 설정에서만 바꿈 | `src/ftp/ftpConnections.ts`, `src/ftp/ftpTrust.ts`, `src/ui/ftpCertificates.ts` | SSH처럼 연결 거부 후 관리 화면에서만 교체 |
 | O-11 | Low | **수정함** (`ce844c6`, SEC-32): 로그 가리기 규칙과 `docker login -p`, `htpasswd -b`, `| sudo -S`, `-U user%pass`를 추가 — 명령 기록의 비밀 필터가 `export AWS_SECRET_ACCESS_KEY=…`, `docker login -p`, `Authorization: Bearer` 등을 놓침 (globalState, 동기화 안 됨) | `src/terminal/suggest.ts:25` | 패턴 보강 (`_KEY=`, `-p `, `Bearer `, `htpasswd -b`) |
-| O-12 | Low | ProxyCommand의 `%r`(사용자)가 인자 분리 전에 치환됨. `%h`는 S-07로 공백이 막힘 | `src/ssh/transport.ts:58`, `src/ssh/connection.ts:432` | 먼저 분리하고 각 인자 안에서 치환 (현재도 실행 전 모달 확인 SEC-08 있음) |
+| O-12 | Low | **수정함** (`8dca384`, SEC-36): 템플릿을 먼저 인자로 나눈 뒤 각 인자 안에서 `%h %p %r`을 바꿈. 확인 창에는 실제 실행할 argv를 보여 줌 — ProxyCommand의 `%r`(사용자)가 인자 분리 전에 치환됨. `%h`는 S-07로 공백이 막힘 | `src/ssh/transport.ts:58`, `src/ssh/connection.ts:432` | 먼저 분리하고 각 인자 안에서 치환 (현재도 실행 전 모달 확인 SEC-08 있음) |
 
 **O-01 상세 (명령 인자 경로).** 호스트는 저장된 것만 고를 수 있습니다(`resolveHost`는 저장소 조회, `profileFromArg`는 `HostNode` 인스턴스만 받음). 하지만 아래 명령은 인자만 주면 확인 없이 동작합니다.
 
