@@ -8,12 +8,13 @@ import * as os from 'os'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { errorMessage } from '../core/util'
-import { formToPatch, HostForm, hostToForm } from '../config/hostForm'
-import { AUTH_MODES, BACKSPACE_MODES, HostProfile, PROFILE_DEFAULTS, SESSION_END_MODES } from '../config/profile'
+import { FieldError, formToPatch, HostForm, hostToForm } from '../config/hostForm'
+import { AUTH_MODES, BACKSPACE_MODES, HostProfile, PROFILE_DEFAULTS, resolveUsername, SESSION_END_MODES } from '../config/profile'
+import { hostPasswordTarget, HostPasswordTarget, passwordChange } from '../config/secrets'
 import { authLabels, CommandContext } from './common'
 import { AuthProfile } from '../config/authProfiles'
 
-type FieldKind = 'text' | 'number' | 'select' | 'checkbox' | 'lines' | 'forwards' | 'loginScripts'
+type FieldKind = 'text' | 'number' | 'select' | 'checkbox' | 'lines' | 'forwards' | 'loginScripts' | 'password'
 
 interface FieldLayout {
     key: string
@@ -70,6 +71,8 @@ export function layout (authProfiles: readonly AuthProfile[] = [], currentAuthPr
                     key: 'auth', kind: 'select', label: t('Authentication method'),
                     options: AUTH_MODES.map(m => option(m, auth[m].label.replace(/\$\([^)]+\)\s*/, ''))),
                 },
+                // SEC-14: the value never comes with the form; the page asks for it when the eye is clicked
+                { key: 'password', kind: 'password', label: t('Password') },
                 {
                     key: 'privateKeys', kind: 'lines', label: t('Private keys'), placeholder: '~/.ssh/id_ed25519',
                     help: t('One path per line. Empty: ~/.ssh/id_ed25519, id_ecdsa and id_rsa are tried'),
@@ -150,10 +153,64 @@ export function pageStrings (): Record<string, string> {
         send: t('Then type'),
         optional: t('Optional'),
         none: t('(none)'),
+        showPassword: t('Show password'),
+        hidePassword: t('Hide password'),
+        passwordSaved: t('A password is saved. Click the eye to show it'),
+        passwordNone: t('No password saved'),
+        passwordNew: t('Type a new password'),
+        passwordWillSet: t('The new password is saved together with the host'),
+        passwordWillDelete: t('The saved password is deleted when you save'),
     }
 }
 
+/** SEC-14: what the page may know about the saved password: whether there is one, never the value */
+export interface PasswordStatus {
+    /** False when no key can be built yet (no user name): the field is read-only */
+    available: boolean
+    saved: boolean
+    /** Where the password is stored, or what is needed before one can be saved */
+    note: string
+}
+
+export function passwordNote (target: HostPasswordTarget | undefined): string {
+    if (!target) {
+        return t('Enter a user name and save the host first. Without a user name, the user name and password are asked when connecting')
+    }
+    return target.authProfileName
+        ? t('Saved for the authentication profile {0}: every host that uses it logs in with this password', target.authProfileName)
+        : t('Stored in the OS keychain (not in settings.json)')
+}
+
+interface EditorMessage {
+    type: string
+    form?: HostForm
+    /** SEC-14: the password field, only when the user changed it */
+    password?: unknown
+}
+
+/** E2E: answers a confirmation that would otherwise be a modal dialog */
+export interface HostEditorTestOptions {
+    confirm?: boolean
+}
+
+type Handler = (msg: EditorMessage, reply: (message: unknown) => void, options: HostEditorTestOptions) => Promise<void>
+
 const panels = new Map<string, vscode.WebviewPanel>()
+const handlers = new Map<string, Handler>()
+
+/**
+ * E2E hook: hands a message to the open host editor of `hostId` as if its page had sent it, and
+ * returns what the editor answered (instead of posting it to the page).
+ */
+export async function messageHostEditor (hostId: string, message: EditorMessage, options: HostEditorTestOptions = {}): Promise<unknown[]> {
+    const handle = handlers.get(hostId)
+    if (!handle) {
+        throw new Error(`no host editor open for ${hostId}`)
+    }
+    const replies: unknown[] = []
+    await handle(message, m => replies.push(m), options)
+    return replies
+}
 
 export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, profile: HostProfile): void {
     const existing = panels.get(profile.id)
@@ -189,31 +246,55 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
 </body>
 </html>`
 
-    const send = (message: unknown): Thenable<boolean> => panel.webview.postMessage(message)
-    const init = (fresh = false): void => {
+    const send = (message: unknown): void => void panel.webview.postMessage(message)
+
+    // SEC-14: the key follows the saved host (user, address, port, authentication profile)
+    const passwordTarget = (): HostPasswordTarget | undefined => {
+        const profile = ctx.store.get(hostId)
+        return profile ? hostPasswordTarget(profile, u => resolveUsername(u, process.env)) : undefined
+    }
+    const passwordStatus = async (): Promise<PasswordStatus> => {
+        const target = passwordTarget()
+        return { available: !!target, saved: !!target && await ctx.secrets.get(target.key) !== undefined, note: passwordNote(target) }
+    }
+    const confirmDelete = async (target: HostPasswordTarget, options: HostEditorTestOptions): Promise<boolean> => {
+        if (options.confirm !== undefined) {
+            return options.confirm
+        }
+        const del = t('Delete')
+        const pick = await vscode.window.showWarningMessage(
+            target.authProfileName
+                ? t('Delete the password saved for the authentication profile {0}?', target.authProfileName)
+                : t('Delete the saved password for {0}@{1}?', target.user, ctx.store.get(hostId)?.host ?? ''),
+            { modal: true, detail: t('It is removed from the OS keychain. The password is asked again when connecting.') },
+            del,
+        )
+        return pick === del
+    }
+
+    const init = async (reply: (message: unknown) => void, fresh = false): Promise<void> => {
         const raw = ctx.store.rawHost(hostId)
         if (!raw) {
             panel.dispose()
             return
         }
-        void send({
+        reply({
             type: 'init', fresh, form: hostToForm(raw), layout: layout(ctx.store.authProfiles(), hostToForm(raw).authProfile), strings: pageStrings(), title: ctx.store.get(hostId)?.name ?? hostId,
+            password: await passwordStatus(),
             actions: [
-                { type: 'setPassword', label: t('Save password…') },
-                { type: 'forgetPassword', label: t('Delete saved password') },
                 { type: 'openJson', label: t('Edit in settings.json') },
             ],
         })
     }
 
-    panel.webview.onDidReceiveMessage(async (msg: { type: string, form?: HostForm }) => {
+    const handle: Handler = async (msg, reply, options) => {
         try {
             switch (msg.type) {
                 case 'ready':
-                    init()
+                    await init(reply)
                     return
                 case 'revert':
-                    init(true)
+                    await init(reply, true)
                     return
                 case 'save': {
                     const raw = ctx.store.rawHost(hostId)
@@ -222,13 +303,43 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
                     }
                     const { patch, errors } = formToPatch(msg.form, raw, ctx.store.authProfiles().map(p => p.id))
                     if (errors.length) {
-                        void send({ type: 'errors', errors })
+                        reply({ type: 'errors', errors })
+                        return
+                    }
+                    const edited = typeof msg.password === 'string' ? msg.password : undefined
+                    const before = passwordTarget()
+                    const change = passwordChange(edited, !!before && await ctx.secrets.get(before.key) !== undefined)
+                    // Cancelled: nothing is saved and the page keeps its unsaved changes
+                    if (change === 'delete' && before && !await confirmDelete(before, options)) {
                         return
                     }
                     await ctx.store.updateHost(hostId, patch)
+                    const passwordErrors: FieldError[] = []
+                    if (change === 'delete' && before) {
+                        await ctx.secrets.delete(before.key)
+                    } else if (change === 'set' && edited !== undefined) {
+                        // After the host is saved, so a user name typed together with the password counts
+                        const target = passwordTarget()
+                        if (target) {
+                            await ctx.secrets.set(target.key, edited)
+                            await ctx.ui.clearDeclined(target.key)
+                        } else {
+                            passwordErrors.push({ field: 'password', message: t('The password was not saved: enter a user name first') })
+                        }
+                    }
                     const saved = ctx.store.get(hostId)
                     panel.title = t('Host: {0}', saved?.name ?? hostId)
-                    void send({ type: 'saved', title: saved?.name ?? hostId, form: hostToForm(ctx.store.rawHost(hostId) ?? raw) })
+                    reply({ type: 'saved', title: saved?.name ?? hostId, form: hostToForm(ctx.store.rawHost(hostId) ?? raw), password: await passwordStatus() })
+                    if (passwordErrors.length) {
+                        reply({ type: 'errors', errors: passwordErrors })
+                    }
+                    return
+                }
+                case 'revealPassword': {
+                    // SEC-14: only on the user's click, only this host's password; never logged
+                    const target = passwordTarget()
+                    const value = target ? await ctx.secrets.get(target.key) : undefined
+                    reply({ type: 'password', saved: value !== undefined, value: value ?? '' })
                     return
                 }
                 case 'pickKeys': {
@@ -239,16 +350,10 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
                         openLabel: t('Use these keys'),
                     })
                     if (files?.length) {
-                        void send({ type: 'keysPicked', paths: files.map(f => f.fsPath) })
+                        reply({ type: 'keysPicked', paths: files.map(f => f.fsPath) })
                     }
                     return
                 }
-                case 'setPassword':
-                    await vscode.commands.executeCommand('dari.setPassword', { profileId: hostId })
-                    return
-                case 'forgetPassword':
-                    await vscode.commands.executeCommand('dari.forgetPassword', { profileId: hostId })
-                    return
                 case 'openJson':
                     await vscode.commands.executeCommand('dari.editHostJson', { profileId: hostId })
                     return
@@ -257,10 +362,15 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
                     return
             }
         } catch (e) {
-            void send({ type: 'errors', errors: [{ field: '', message: errorMessage(e) }] })
+            reply({ type: 'errors', errors: [{ field: '', message: errorMessage(e) }] })
         }
+    }
+    handlers.set(hostId, handle)
+    panel.webview.onDidReceiveMessage((msg: EditorMessage) => handle(msg, send, {}))
+    panel.onDidDispose(() => {
+        panels.delete(hostId)
+        handlers.delete(hostId)
     })
-    panel.onDidDispose(() => panels.delete(hostId))
     // The host was deleted elsewhere: close the editor
     const sub = ctx.store.onDidChange(() => {
         if (!ctx.store.rawHost(hostId)) {

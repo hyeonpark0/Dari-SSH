@@ -106,6 +106,7 @@ h1 {
 }
 
 input[type="text"],
+input[type="password"],
 select,
 textarea {
     box-sizing: border-box;
@@ -199,6 +200,13 @@ button.icon {
     background: none;
     color: var(--vscode-foreground);
     padding: 2px 6px;
+}
+
+/* SEC-14: show / hide the password */
+button.eye {
+    display: flex;
+    align-items: center;
+    padding: 4px 6px;
 }
 
 table.grid {

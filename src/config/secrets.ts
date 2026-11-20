@@ -34,6 +34,44 @@ export function hostPasswordKey (
     return p.authProfile && p.authProfilePassword ? authProfilePasswordKey(p.authProfile) : passwordKey(user, p.host, p.port)
 }
 
+export interface HostPasswordTarget {
+    key: string
+    /** Resolved user name; empty when the password belongs to an authentication profile without one */
+    user: string
+    /** Set when the password is shared through this authentication profile (DATA-28) */
+    authProfileName?: string
+}
+
+/**
+ * SEC-14: where the host editor reads and saves a host's password, or undefined when no key can be
+ * built yet (no user name and no shared authentication profile password: the user is asked when connecting).
+ * `resolveUser` expands environment variables in the user field.
+ */
+export function hostPasswordTarget (
+    p: { host: string, port: number, user?: string, authProfile?: string, authProfilePassword?: boolean, authProfileName?: string },
+    resolveUser: (user: string | undefined) => string | undefined,
+): HostPasswordTarget | undefined {
+    const user = resolveUser(p.user) ?? ''
+    if (p.authProfile && p.authProfilePassword) {
+        return { key: authProfilePasswordKey(p.authProfile), user, authProfileName: p.authProfileName ?? p.authProfile }
+    }
+    return user ? { key: passwordKey(user, p.host, p.port), user } : undefined
+}
+
+/**
+ * SEC-14: what saving the host editor does with the password field. `edited` is the field's value
+ * when the user changed it, otherwise undefined (nothing happens). An emptied field deletes a saved password.
+ */
+export function passwordChange (edited: string | undefined, saved: boolean): 'keep' | 'set' | 'delete' {
+    if (edited === undefined) {
+        return 'keep'
+    }
+    if (edited === '') {
+        return saved ? 'delete' : 'keep'
+    }
+    return 'set'
+}
+
 /**
  * Keyed by the hash of the key file contents (like Tabby), so a passphrase is reused
  * when the same key is referenced from a different path or host.

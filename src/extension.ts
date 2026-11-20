@@ -29,6 +29,7 @@ import { registerFileSystemSafely, warnAboutOldExtension } from './ui/conflicts'
 import { LogRing } from './core/diagnostics'
 import { registerDiagnosticsCommands } from './ui/diagnostics'
 import { registrar } from './ui/commands'
+import { HostEditorTestOptions, messageHostEditor } from './ui/hostEditor'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
@@ -47,6 +48,8 @@ export interface DariApi {
     trackedFolders(root: vscode.Uri): string[]
     /** What an SSH terminal writes to the screen, escape sequences included (tests); undefined for other terminals */
     terminalOutput(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
+    /** SEC-14: hands a message to the open host editor of a host as its page would, returns the answers (tests) */
+    hostEditorMessage(hostId: string, message: { type: string, [key: string]: unknown }, options?: HostEditorTestOptions): Promise<unknown[]>
 }
 
 export async function activate (context: vscode.ExtensionContext): Promise<DariApi> {
@@ -197,6 +200,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         hostTreeGroups: () => tree.myGroups(),
         trackedFolders: root => fsProvider.trackedFolders(root),
         terminalOutput: (terminal, listener) => sshPtyFor(terminal)?.onDidWrite(listener),
+        hostEditorMessage: (hostId, message, options) => messageHostEditor(hostId, message, options),
     }
 }
 

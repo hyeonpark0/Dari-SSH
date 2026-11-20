@@ -52,6 +52,7 @@ Right-click a host → **Set Up Key Login…**: pick a key from `~/.ssh` or crea
 - If you log in without turning it on, a notification at the bottom right asks **"save the password for …? [Save] [Don't save]"**. If you choose "Don't save", you are not asked again for that host (you can still save it later: right-click the host → "Save Password").
 - If you mistype the password, you can retry up to 3 times. Only a password that actually logged in successfully is saved.
 - Passphrases for encrypted private keys are saved the same way.
+- **See or change a saved password**: right-click the host → **Edit Host** → General → **Password**. The box is masked; it only says whether a password is saved. Click the **eye** to show it in plain text (only then is it read from the OS keychain) and again to hide it. Type a new one and **Save** to replace it; empty the box and **Save** to delete it (you are asked first); leave it alone and nothing changes. A host without a user name can't keep a password here (you are asked for both when connecting); a host that takes its user from an authentication profile shows and changes the profile's password, shared by every host that uses it.
 
 ## Settings example (`settings.json`)
 
