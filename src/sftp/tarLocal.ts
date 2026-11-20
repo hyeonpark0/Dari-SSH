@@ -28,6 +28,14 @@ export function isDiskFull (e: unknown): boolean {
 }
 
 /**
+ * SEC-19: a symlink target on a network share (\\server\share, //server/share). On Windows such a
+ * link connects there, and sends the user's NTLM hash, as soon as it is looked at.
+ */
+export function isNetworkLinkTarget (linkname: string, platform: NodeJS.Platform = process.platform): boolean {
+    return platform === 'win32' && /^[\\/]{2}/.test(linkname)
+}
+
+/**
  * Checks an archive entry path and returns its components. Refuses absolute paths ("/x", "C:\x",
  * "\\server"), "..", backslashes and NUL; on Windows also ":" (drive letters, alternate data streams).
  */
@@ -496,11 +504,20 @@ export class LocalExtractor implements TarSink {
         for (const link of this.links) {
             await this.clear(link.target)
             const linkname = this.platform === 'win32' && !link.linkname.startsWith('/') ? link.linkname.replace(/\//g, '\\') : link.linkname
+            // SEC-19: never created, never looked at
+            if (isNetworkLinkTarget(linkname, this.platform)) {
+                this.result.linksNotCreated.push(link.rel)
+                continue
+            }
             let type: 'file' | 'dir' = 'file'
-            try {
-                const resolved = path.resolve(path.dirname(link.target), linkname)
-                type = (await fs.promises.stat(resolved)).isDirectory() ? 'dir' : 'file'
-            } catch { /* dangling links are created as file links */ }
+            const resolved = path.resolve(path.dirname(link.target), linkname)
+            const inside = path.relative(this.dest, resolved)
+            // Only a target inside the folder is looked at, to pick a file or folder link
+            if (inside && !inside.startsWith('..') && !path.isAbsolute(inside)) {
+                try {
+                    type = (await fs.promises.stat(resolved)).isDirectory() ? 'dir' : 'file'
+                } catch { /* dangling links are created as file links */ }
+            }
             try {
                 await fs.promises.symlink(linkname, link.target, type)
                 this.result.symlinks++
