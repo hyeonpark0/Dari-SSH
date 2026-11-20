@@ -3,6 +3,11 @@
  * around them: the user and password (saved in the OS keychain like SSH passwords), a server
  * certificate the system does not trust (FTPS, remembered by fingerprint), and a warning before
  * plain FTP sends the password unencrypted.
+ *
+ * SEC-29: a certificate that differs from the trusted one is refused, like a changed SSH host key.
+ * "Replace Trusted FTPS Certificate" (`dari.replaceFtpCertificate`) fetches it again without
+ * logging in, shows both fingerprints and asks before trusting the new one. Called with
+ * `{ profileId, action: 'check' }` it only returns what the server shows (nothing changes).
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
@@ -13,12 +18,57 @@ import { CONFIG_SECTION } from '../config/profileStore'
 import { hostPasswordKey, SecretStore } from '../config/secrets'
 import type { ConnectionUi, PasswordRetry } from '../ssh/connection'
 import type { RemoteFs } from '../sftp/remoteFs'
-import { FtpCertificate, FtpLoginError, FtpRemoteFs, FtpSession } from './ftpSession'
+import { FtpCertificate, FtpLoginError, FtpRemoteFs, FtpSession, probeCertificate } from './ftpSession'
+import { CertificatePin, certificateKey, certificatePin, checkCertificate, ReplacePlan, replacePlan } from './ftpTrust'
 
 const TRUSTED_KEY = 'dari.ftpTrustedCertificates'
 const MAX_LOGIN_ATTEMPTS = 4
 
+/** A modal dialog about a certificate; `kind` names it for the E2E hook */
+export interface FtpDialog {
+    kind: 'trust' | 'changed' | 'replace' | 'same' | 'settings' | 'system' | 'none'
+    severity: 'info' | 'warning' | 'error'
+    message: string
+    detail: string
+    buttons: string[]
+}
+
+/** Extension tests only: answers a dialog instead of showing it (the index of the button; undefined = closed) */
+export type FtpDialogHook = (dialog: FtpDialog) => number | undefined
+
+/** `dari.replaceFtpCertificate {action: 'check'}`: what the server shows now (nothing changed) */
+export interface FtpCertificateStatus {
+    plan: ReplacePlan
+    certificate: FtpCertificate
+    /** The system trusts it (no pin is checked) */
+    trusted: boolean
+    pin?: CertificatePin
+}
+
+export interface FtpReplaceResult {
+    plan: ReplacePlan
+    /** What the server shows now */
+    fingerprint: string
+    /** What was trusted before */
+    trusted?: string
+    replaced: boolean
+    /** A saved fingerprint was removed (the system trusts the certificate now) */
+    forgotten: boolean
+}
+
+function certificateLines (cert: FtpCertificate, withFingerprint = true): string[] {
+    return [
+        t('Reason: {0}', cert.reason || '-'),
+        t('Subject: {0}', cert.subject || '-'),
+        t('Issuer: {0}', cert.issuer || '-'),
+        t('Valid: {0} – {1}', cert.validFrom, cert.validTo),
+        ...(withFingerprint ? [t('SHA-256 fingerprint: {0}', cert.fingerprint)] : []),
+    ]
+}
+
 export class FtpConnections implements vscode.Disposable {
+    /** E2E (extension tests only): answers the certificate dialogs */
+    testDialogs?: FtpDialogHook
     private readonly sessions = new Map<string, FtpSession>()
     private readonly connecting = new Map<string, Promise<FtpSession>>()
     /** Hosts whose plain-FTP warning was accepted in this window */
@@ -155,41 +205,202 @@ export class FtpConnections implements vscode.Disposable {
         }
     }
 
-    /** A certificate the system does not trust: shown once, then remembered by fingerprint */
+    /** The fingerprints trusted in a dialog (extension storage), by `host:port` */
+    private saved (): Record<string, string> {
+        return this.state.get<Record<string, string>>(TRUSTED_KEY, {})
+    }
+
+    private async savePin (key: string, fingerprint: string | undefined): Promise<void> {
+        const next = { ...this.saved() }
+        if (fingerprint) {
+            next[key] = fingerprint
+        } else {
+            delete next[key]
+        }
+        await this.state.update(TRUSTED_KEY, next)
+    }
+
+    /** The pinned fingerprint of a server: the user setting (shared by a team, synced) first */
+    private pinOf (profile: HostProfile): CertificatePin | undefined {
+        const settings = vscode.workspace.getConfiguration(CONFIG_SECTION).get<Record<string, unknown>>('ftp.trustedCertificates', {})
+        return certificatePin(certificateKey(profile.host, profile.port), settings, this.saved())
+    }
+
+    /** E2E (extension tests only): the fingerprints trusted in a dialog; `value` replaces them */
+    async savedCertificates (value?: Record<string, string>): Promise<Record<string, string>> {
+        if (value) {
+            await this.state.update(TRUSTED_KEY, Object.keys(value).length ? value : undefined)
+        }
+        return { ...this.saved() }
+    }
+
+    /** A modal dialog of the certificate checks (or the E2E hook's answer): the button picked */
+    private async dialog (d: FtpDialog): Promise<string | undefined> {
+        if (this.testDialogs) {
+            const index = this.testDialogs(d)
+            return index === undefined ? undefined : d.buttons[index]
+        }
+        const options = { modal: true, detail: d.detail }
+        return d.severity === 'error'
+            ? vscode.window.showErrorMessage(d.message, options, ...d.buttons)
+            : d.severity === 'warning'
+                ? vscode.window.showWarningMessage(d.message, options, ...d.buttons)
+                : vscode.window.showInformationMessage(d.message, options, ...d.buttons)
+    }
+
+    /**
+     * A certificate the system does not trust: asked about once, then remembered by fingerprint.
+     * SEC-29: one that differs from its pin is refused like a changed SSH host key; the dialog has
+     * no button to trust it, only the way to replace it on purpose.
+     */
     private async trustCertificate (profile: HostProfile, cert: FtpCertificate): Promise<boolean> {
-        const where = `${profile.host}:${profile.port}`
-        const same = (fp: unknown): boolean => typeof fp === 'string' && fp.replace(/[^0-9a-f]/gi, '').toUpperCase() === cert.fingerprint.replace(/:/g, '')
-        // Pinned in settings (shared by a team, synced): trusted without a question
-        const pinned = vscode.workspace.getConfiguration(CONFIG_SECTION).get<Record<string, unknown>>('ftp.trustedCertificates', {})
-        if (cert.fingerprint && same(pinned[where])) {
+        const pin = this.pinOf(profile)
+        const check = checkCertificate(cert.fingerprint, pin)
+        if (check === 'pinned') {
             return true
         }
-        const trusted = this.state.get<Record<string, string>>(TRUSTED_KEY, {})
-        if (cert.fingerprint && trusted[where] === cert.fingerprint) {
-            return true
+        if (pin && check === 'changed') {
+            await this.refuseChanged(profile, cert, pin)
+            return false
         }
-        const changed = !!trusted[where]
-        const accept = changed ? t('Trust the new certificate') : t('Trust and connect')
-        const detail = [
-            t('Reason: {0}', cert.reason),
-            t('Subject: {0}', cert.subject || '-'),
-            t('Issuer: {0}', cert.issuer || '-'),
-            t('Valid: {0} – {1}', cert.validFrom, cert.validTo),
-            t('SHA-256 fingerprint: {0}', cert.fingerprint),
-        ].join('\n')
-        const message = changed
-            ? t('The certificate of {0} has CHANGED since you trusted it. Someone may be intercepting the connection.', profile.name)
-            : t('The FTPS certificate of {0} is not trusted by this computer (often a self-signed certificate).', profile.name)
-        const pick = changed
-            ? await vscode.window.showErrorMessage(message, { modal: true, detail }, accept)
-            : await vscode.window.showWarningMessage(message, { modal: true, detail }, accept)
+        const accept = t('Trust and connect')
+        const pick = await this.dialog({
+            kind: 'trust',
+            severity: 'warning',
+            message: t('The FTPS certificate of {0} is not trusted by this computer (often a self-signed certificate).', profile.name),
+            detail: certificateLines(cert).join('\n'),
+            buttons: [accept],
+        })
         if (pick !== accept) {
             this.logger.warn(`${profile.name}: FTPS certificate not trusted (${cert.reason}, ${cert.fingerprint})`)
             return false
         }
-        await this.state.update(TRUSTED_KEY, { ...trusted, [where]: cert.fingerprint })
+        await this.savePin(certificateKey(profile.host, profile.port), cert.fingerprint)
         this.logger.info(`${profile.name}: FTPS certificate trusted (${cert.fingerprint})`)
         return true
+    }
+
+    private async refuseChanged (profile: HostProfile, cert: FtpCertificate, pin: CertificatePin): Promise<void> {
+        this.logger.warn(`${profile.name}: FTPS certificate CHANGED, connection refused (trusted ${pin.fingerprint} from ${pin.source === 'settings' ? 'dari.ftp.trustedCertificates' : 'the extension storage'}, now ${cert.fingerprint || 'none'})`)
+        const fromSettings = pin.source === 'settings'
+        const replace = t('Replace certificate…')
+        const openSettings = t('Open settings')
+        const pick = await this.dialog({
+            kind: 'changed',
+            severity: 'error',
+            message: t('The certificate of {0} has CHANGED since you trusted it. Someone may be intercepting the connection.', profile.name),
+            detail: [
+                t('The connection was refused; the password was not sent.'),
+                '',
+                t('Trusted: {0}', pin.fingerprint),
+                t('Server now: {0}', cert.fingerprint || '-'),
+                ...certificateLines(cert, false),
+                '',
+                fromSettings
+                    ? t('This fingerprint is pinned in the user setting dari.ftp.trustedCertificates. If you are sure the certificate changed (for example, it was renewed), change it there.')
+                    : t('If you are sure the certificate changed (for example, it was renewed), "Replace certificate…" fetches it again without logging in and asks once more before trusting it.'),
+            ].join('\n'),
+            buttons: [fromSettings ? openSettings : replace],
+        })
+        if (pick === replace) {
+            // After this prompt is closed: the command connects again (without logging in)
+            setTimeout(() => void vscode.commands.executeCommand(`${CONFIG_SECTION}.replaceFtpCertificate`, { profileId: profile.id }), 0)
+        } else if (pick === openSettings) {
+            void vscode.commands.executeCommand('workbench.action.openSettings', `${CONFIG_SECTION}.ftp.trustedCertificates`)
+        }
+    }
+
+    /** SEC-29: the certificate the server shows now against its pin; logs in to nothing and changes nothing */
+    async certificateStatus (profile: HostProfile): Promise<FtpCertificateStatus> {
+        if (profile.protocol !== 'ftps' && profile.protocol !== 'ftps-implicit') {
+            throw new Error(t('{0} is not an FTPS host', profile.name))
+        }
+        const { cert, trusted } = await probeCertificate({ host: profile.host, port: profile.port, protocol: profile.protocol, timeoutMs: profile.readyTimeout })
+        const pin = this.pinOf(profile)
+        return { plan: replacePlan({ fingerprint: cert.fingerprint, trusted }, pin), certificate: cert, trusted, pin }
+    }
+
+    /**
+     * SEC-29: "Replace Trusted FTPS Certificate": fetches the certificate again without logging in,
+     * shows the trusted and the new fingerprint and re-pins only after a confirmation. A pin from
+     * the user setting is not changed here.
+     */
+    async replaceCertificate (profile: HostProfile): Promise<FtpReplaceResult> {
+        const status = await vscode.window.withProgress(
+            { location: vscode.ProgressLocation.Notification, title: t('Fetching the certificate of {0}…', profile.name) },
+            () => this.certificateStatus(profile),
+        )
+        const { plan, certificate: cert, pin } = status
+        const key = certificateKey(profile.host, profile.port)
+        const result = (replaced: boolean, forgotten = false): FtpReplaceResult => ({ plan, fingerprint: cert.fingerprint, trusted: pin?.fingerprint, replaced, forgotten })
+        const comparison = [
+            t('Trusted: {0}', pin?.fingerprint ?? '-'),
+            t('Server now: {0}', cert.fingerprint),
+            ...certificateLines(cert, false),
+        ].join('\n')
+        if (plan === 'same') {
+            await this.dialog({ kind: 'same', severity: 'info', message: t('{0} shows the certificate you trusted; there is nothing to replace.', profile.name), detail: comparison, buttons: [] })
+            return result(false)
+        }
+        if (plan === 'none') {
+            await this.dialog({
+                kind: 'none',
+                severity: 'info',
+                message: t('No certificate of {0} is trusted yet.', profile.name),
+                detail: `${certificateLines(cert).join('\n')}\n\n${t('Connecting to it shows this certificate and asks whether to trust it.')}`,
+                buttons: [],
+            })
+            return result(false)
+        }
+        if (plan === 'settings') {
+            const openSettings = t('Open settings')
+            const pick = await this.dialog({
+                kind: 'settings',
+                severity: 'warning',
+                message: t('The trusted certificate of {0} is pinned in the user setting dari.ftp.trustedCertificates.', profile.name),
+                detail: `${comparison}\n\n${t('It can\'t be replaced here: change the fingerprint in that setting if you are sure the certificate changed.')}`,
+                buttons: [openSettings],
+            })
+            if (pick === openSettings) {
+                void vscode.commands.executeCommand('workbench.action.openSettings', `${CONFIG_SECTION}.ftp.trustedCertificates`)
+            }
+            return result(false)
+        }
+        if (plan === 'system') {
+            if (pin?.source !== 'saved') {
+                await this.dialog({ kind: 'system', severity: 'info', message: t('This computer trusts the certificate of {0}; no fingerprint is needed.', profile.name), detail: comparison, buttons: [] })
+                return result(false)
+            }
+            const forget = t('Forget saved fingerprint')
+            const pick = await this.dialog({
+                kind: 'system',
+                severity: 'info',
+                message: t('This computer trusts the certificate of {0}; the saved fingerprint is no longer used.', profile.name),
+                detail: comparison,
+                buttons: [forget],
+            })
+            if (pick !== forget) {
+                return result(false)
+            }
+            await this.savePin(key, undefined)
+            this.logger.info(`${profile.name}: saved FTPS certificate fingerprint removed (${pin.fingerprint})`)
+            return result(false, true)
+        }
+        const replace = t('Replace certificate')
+        const pick = await this.dialog({
+            kind: 'replace',
+            severity: 'warning',
+            message: t('Replace the trusted FTPS certificate of {0}?', profile.name),
+            detail: `${comparison}\n\n${t('Replace it only if you know why it changed (for example, the certificate was renewed) and your server administrator confirms the new fingerprint. Otherwise someone may be intercepting the connection.')}`,
+            buttons: [replace],
+        })
+        if (pick !== replace) {
+            return result(false)
+        }
+        await this.savePin(key, cert.fingerprint)
+        this.logger.info(`${profile.name}: trusted FTPS certificate replaced (${pin?.fingerprint} → ${cert.fingerprint})`)
+        void vscode.window.showInformationMessage(t('Replaced the trusted certificate of {0}.', profile.name))
+        return result(true)
     }
 
     disconnect (hostId: string): void {

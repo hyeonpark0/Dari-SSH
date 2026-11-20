@@ -211,7 +211,9 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
         item.id = `host:${p.source}:${p.id}`
         item.description = connected ? t('{0}  ● connected', describeProfile(p)) : describeProfile(p)
         // FTP hosts: files only, so the menus show no terminal, forwards or server tools
-        item.contextValue = `${ftpHost ? 'ftp' : 'host'}.${p.source}${connected ? '.connected' : ''}`
+        // FTPS hosts (.tls) also get "Replace Trusted FTPS Certificate…" (SEC-29)
+        const tls = p.protocol === 'ftps' || p.protocol === 'ftps-implicit' ? '.tls' : ''
+        item.contextValue = `${ftpHost ? 'ftp' : 'host'}.${p.source}${tls}${connected ? '.connected' : ''}`
         item.iconPath = new vscode.ThemeIcon(
             p.icon ?? (ftpHost ? 'cloud' : connected ? 'vm-running' : 'vm'),
             connected ? new vscode.ThemeColor('charts.green') : p.color ? new vscode.ThemeColor(p.color) : undefined,

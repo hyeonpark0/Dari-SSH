@@ -2,7 +2,8 @@ import { after, before, describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
 import * as fs from 'fs'
 import * as path from 'path'
-import { FtpCertificate, FtpCertificateRejected, FtpLogin, FtpLoginError, FtpOpError, FtpRemoteFs, FtpSession } from '../../src/ftp/ftpSession'
+import * as crypto from 'crypto'
+import { FtpCertificate, FtpCertificateRejected, FtpLogin, FtpLoginError, FtpOpError, FtpRemoteFs, FtpSession, probeCertificate } from '../../src/ftp/ftpSession'
 import { SFTP_STATUS } from '../../src/sftp/sftpOps'
 import { startFtpServer, TestFtpServer } from './ftpServer'
 
@@ -137,6 +138,22 @@ describe('FTP hosts: FTPS certificates (CONN-35)', () => {
                 assert.equal((await rfs.readFile('/secret.txt')).toString(), 'over TLS')
                 assert.deepEqual((await rfs.list('/')).map(e => e.name), ['secret.txt'])
                 s.close()
+            } finally {
+                await srv.close()
+                fs.rmSync(srv.root, { recursive: true, force: true })
+            }
+        })
+    }
+
+    for (const tls of ['explicit', 'implicit'] as const) {
+        it(`${tls} TLS: the certificate is fetched again without logging in (SEC-29)`, async () => {
+            const srv = await startFtpServer({ tls })
+            try {
+                const { cert, trusted } = await probeCertificate({ host: '127.0.0.1', port: srv.port, protocol: tls === 'explicit' ? 'ftps' : 'ftps-implicit', timeoutMs: 10000 })
+                assert.equal(trusted, false, 'self-signed')
+                assert.equal(cert.fingerprint, new crypto.X509Certificate(srv.cert!.cert).fingerprint256)
+                assert.match(cert.subject, /CN=ftp\.test/)
+                assert.deepEqual(srv.events, [], 'no user name or password was sent')
             } finally {
                 await srv.close()
                 fs.rmSync(srv.root, { recursive: true, force: true })
