@@ -42,12 +42,15 @@ export interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
     /** The host list item of a host id (as the sidebar shows it); undefined if the id is unknown. */
     hostTreeItem(hostId: string): vscode.TreeItem | undefined
-    /** The group rows of my hosts in the host list, empty groups included (tests) */
-    hostTreeGroups(): { path: string, item: vscode.TreeItem }[]
-    /** Folders below a watched remote folder that the change poller also lists (tests, diagnostics) */
-    trackedFolders(root: vscode.Uri): string[]
-    /** What an SSH terminal writes to the screen, escape sequences included (tests); undefined for other terminals */
-    terminalOutput(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
+    /** The group rows of my hosts in the host list, empty groups included (only in extension tests) */
+    hostTreeGroups?(): { path: string, item: vscode.TreeItem }[]
+    /** Folders below a watched remote folder that the change poller also lists (only in extension tests) */
+    trackedFolders?(root: vscode.Uri): string[]
+    /**
+     * What an SSH terminal writes to the screen, escape sequences included; undefined for other terminals.
+     * Only in extension tests: VS Code keeps terminal output away from other extensions, so this does too.
+     */
+    terminalOutput?(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
     /**
      * SEC-14: hands a message to the open host editor of a host as its page would, returns the answers.
      * Only in extension tests: it can read a saved password, so other extensions never get it.
@@ -200,11 +203,14 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
             const profile = store.get(hostId)
             return profile ? tree.getTreeItem(new HostNode(profile)) : undefined
         },
-        hostTreeGroups: () => tree.myGroups(),
-        trackedFolders: root => fsProvider.trackedFolders(root),
-        terminalOutput: (terminal, listener) => sshPtyFor(terminal)?.onDidWrite(listener),
+        // Test hooks stay out of the object other extensions get (SEC-14, SEC-15)
         ...(context.extensionMode === vscode.ExtensionMode.Test
-            ? { hostEditorMessage: (hostId: string, message: { type: string, [key: string]: unknown }, options?: HostEditorTestOptions) => messageHostEditor(hostId, message, options) }
+            ? {
+                hostTreeGroups: () => tree.myGroups(),
+                trackedFolders: (root: vscode.Uri) => fsProvider.trackedFolders(root),
+                terminalOutput: (terminal: vscode.Terminal, listener: (data: string) => void) => sshPtyFor(terminal)?.onDidWrite(listener),
+                hostEditorMessage: (hostId: string, message: { type: string, [key: string]: unknown }, options?: HostEditorTestOptions) => messageHostEditor(hostId, message, options),
+            }
             : {}),
     }
 }

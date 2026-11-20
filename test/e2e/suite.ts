@@ -21,9 +21,10 @@ import { sshConfigHostId } from '../../src/config/sshConfigImport'
 interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
     hostTreeItem(hostId: string): vscode.TreeItem | undefined
-    hostTreeGroups(): { path: string, item: vscode.TreeItem }[]
-    trackedFolders(root: vscode.Uri): string[]
-    terminalOutput(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
+    // The hooks below are only there in extension tests (SEC-14, SEC-15)
+    hostTreeGroups?(): { path: string, item: vscode.TreeItem }[]
+    trackedFolders?(root: vscode.Uri): string[]
+    terminalOutput?(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
     /** Only in extension tests (it can read a saved password) */
     hostEditorMessage?(hostId: string, message: { type: string, [key: string]: unknown }, options?: { confirm?: boolean }): Promise<unknown[]>
 }
@@ -189,8 +190,8 @@ export async function run (): Promise<void> {
                 for (const d of ['/home/tree', '/home/tree/src', '/home/tree/src/deep', '/home/tree/.git', '/home/tree/.git/objects', '/home/tree/.git/objects/ab']) {
                     await vscode.workspace.fs.readDirectory(uri(d))
                 }
-                await waitFor('the recursive watch', () => api!.trackedFolders(root).length > 0, 5000)
-                const tracked = api!.trackedFolders(root)
+                await waitFor('the recursive watch', () => api!.trackedFolders!(root).length > 0, 5000)
+                const tracked = api!.trackedFolders!(root)
                 assert.deepEqual([...tracked].sort(), ['/home/tree/.git', '/home/tree/src', '/home/tree/src/deep'], 'files.watcherExclude (.git/objects/**) keeps .git/objects out')
                 await new Promise(r => setTimeout(r, 1500)) // a poll with the listings as baseline
                 fs.writeFileSync(local('/home/tree/src/deep/new.txt'), 'n')
@@ -202,7 +203,7 @@ export async function run (): Promise<void> {
                 assert.deepEqual(deep, ['new.txt'])
                 fs.rmSync(local('/home/tree/src/deep'), { recursive: true })
                 await waitFor('a deleted subfolder', () => seen.includes('deleted:/home/tree/src/deep'), 15000)
-                await waitFor('stops polling it', () => !api!.trackedFolders(root).includes('/home/tree/src/deep'), 15000)
+                await waitFor('stops polling it', () => !api!.trackedFolders!(root).includes('/home/tree/src/deep'), 15000)
             } finally {
                 watcher.dispose()
             }
@@ -393,7 +394,7 @@ export async function run (): Promise<void> {
             const open = async (): Promise<vscode.Terminal> => {
                 const term = api!.openTerminal(HOST_ID)!
                 let screen = ''
-                const sub = api!.terminalOutput(term, d => { screen += d })!
+                const sub = api!.terminalOutput!(term, d => { screen += d })!
                 await waitFor('shell open', () => screen.includes('TERM='))
                 sub.dispose()
                 await new Promise(r => setTimeout(r, 200))
@@ -625,7 +626,7 @@ export async function run (): Promise<void> {
             const ssh = api!.openTerminal(HOST_ID)!
             // Exactly what goes to VS Code's terminal (xterm renders the SGR codes)
             let screen = ''
-            const sub = api!.terminalOutput(ssh, d => { screen += d })!
+            const sub = api!.terminalOutput!(ssh, d => { screen += d })!
             await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
             await vscode.commands.executeCommand('dari.terminalStartLog')
             const shown = async (marker: string): Promise<string> => {
@@ -1877,7 +1878,7 @@ other.example ssh-ed25519 ${current.toString('base64')}
             const savedBefore = vscode.workspace.getConfiguration('dari').inspect<string[]>('hostGroups')?.globalValue
             const run = <T>(id: string, args: object) => vscode.commands.executeCommand<T>(`dari.${id}`, args)
             const saved = () => vscode.workspace.getConfiguration('dari').get<string[]>('hostGroups') ?? []
-            const row = (p: string) => api!.hostTreeGroups().find(g => g.path === p)?.item
+            const row = (p: string) => api!.hostTreeGroups!().find(g => g.path === p)?.item
             const groupOf = (id: string) => (vscode.workspace.getConfiguration('dari').get<Record<string, unknown>[]>('hosts') ?? []).find(h => h.id === id)?.group
             try {
                 assert.deepEqual(await run('newGroup', { name: 'E2E Lab' }), { path: 'E2E Lab' })
@@ -2217,7 +2218,7 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 const term = api!.openTerminal('e2e-ftp')
                 assert.ok(term)
                 const shown: string[] = []
-                const sub = api!.terminalOutput(term, d => shown.push(d))
+                const sub = api!.terminalOutput!(term, d => shown.push(d))
                 await waitFor('the terminal says FTP hosts have no terminal', () => /FTP host/.test(shown.join('')))
                 sub?.dispose()
                 term.dispose()
@@ -2251,7 +2252,7 @@ other.example ssh-ed25519 ${current.toString('base64')}
             srv.events.length = 0
             const ssh = api!.openTerminal(HOST_ID)!
             const shown: string[] = []
-            const sub = api!.terminalOutput(ssh, d => shown.push(d))
+            const sub = api!.terminalOutput!(ssh, d => shown.push(d))
             try {
                 await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
                 await waitFor('the terminal is active', () => vscode.window.activeTerminal === ssh)
