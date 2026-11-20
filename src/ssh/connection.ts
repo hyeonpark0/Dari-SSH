@@ -15,6 +15,7 @@ import { Emitter, Event } from '../core/event'
 import { Logger, stripAnsi } from '../core/log'
 import { t } from '../core/l10n'
 import { CancelledError, errorMessage, isCancelled, TimeoutError, withTimeout } from '../core/util'
+import { redactSecrets } from '../core/redact'
 import { describeProfile, expandPath, HostProfile, resolveUsername } from '../config/profile'
 import { hostPasswordKey, passphraseKey, SecretStore } from '../config/secrets'
 import { selectNextAuthMethod, updateAuthPlanAfterFailure } from './authSelection'
@@ -434,7 +435,8 @@ export class SshConnection {
             if (!await this.deps.ui.confirmProxyCommand(p, command)) {
                 throw new CancelledError(t('ProxyCommand cancelled'))
             }
-            this.message(`ProxyCommand: ${command}`)
+            // SEC-31: the log (and Copy Diagnostics) never gets a password given on the command line
+            this.message(`ProxyCommand: ${redactSecrets(command)}`)
             this.proxyProcess = await spawnProxyCommand(argv, line => this.message(`[proxy] ${line}`))
             return this.proxyProcess.stream
         }

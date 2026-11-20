@@ -81,7 +81,7 @@ export function buildDiagnostics (info: DiagnosticsInfo): string {
         '',
         '### Recent log',
         '',
-        '_Review before sharing: log lines can contain host names and paths._',
+        '_Review before sharing: log lines can contain host names, paths and commands (values that look like passwords are masked)._',
         '',
         '```',
         ...(info.log.length ? info.log : ['(empty)']),
