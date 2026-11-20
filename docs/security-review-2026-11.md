@@ -72,7 +72,7 @@
 | O-07 | Low | Tabby 가져오기가 로그인 스크립트(`send`에 비밀번호가 흔함)를 settings.json에 평문으로 넣음 (Settings Sync로 올라감) | `src/config/tabbyImport.ts:183` | 가져오기 전에 경고, 또는 비밀번호처럼 보이는 send는 제외 |
 | O-08 | Low | 인증 실패 한 번에 저장된 비밀번호를 지움. 인증 프로필 비밀번호면 그 프로필을 쓰는 모든 호스트에 영향 | `src/ssh/connection.ts:518` | 지우기 전에 묻거나, 비밀번호 단계 자체가 거부된 경우에만 삭제 |
 | O-09 | Low | 호스트 삭제/수정 후 키체인에 비밀번호가 남음 (환경 변수 사용자, user@host:port 변경) | `src/config/profileStore.ts` 삭제부, `src/ui/hostEditor.ts` 저장부 | 해석된 사용자 이름으로 지우고, 주소 변경 시 옛 키 정리 여부를 묻기 |
-| O-10 | Low | FTPS 인증서가 바뀌면 모달 한 번에 "새 인증서 신뢰" 가능 | `src/ftp/ftpConnections.ts:171` | SSH처럼 연결 거부 후 관리 화면에서만 교체 |
+| O-10 | Low | ~~FTPS 인증서가 바뀌면 모달 한 번에 "새 인증서 신뢰" 가능~~ **수정함** (`c3199a6`, SEC-29): 바뀐 인증서는 연결을 거부하고 신뢰 버튼이 없음. **신뢰한 FTPS 인증서 교체…** 명령이 로그인 없이 인증서를 다시 받아 옛 지문·새 지문을 보여 주고 한 번 더 확인한 뒤 교체. `dari.ftp.trustedCertificates` 설정의 지문은 설정에서만 바꿈 | `src/ftp/ftpConnections.ts`, `src/ftp/ftpTrust.ts`, `src/ui/ftpCertificates.ts` | SSH처럼 연결 거부 후 관리 화면에서만 교체 |
 | O-11 | Low | 명령 기록의 비밀 필터가 `export AWS_SECRET_ACCESS_KEY=…`, `docker login -p`, `Authorization: Bearer` 등을 놓침 (globalState, 동기화 안 됨) | `src/terminal/suggest.ts:25` | 패턴 보강 (`_KEY=`, `-p `, `Bearer `, `htpasswd -b`) |
 | O-12 | Low | ProxyCommand의 `%r`(사용자)가 인자 분리 전에 치환됨. `%h`는 S-07로 공백이 막힘 | `src/ssh/transport.ts:58`, `src/ssh/connection.ts:432` | 먼저 분리하고 각 인자 안에서 치환 (현재도 실행 전 모달 확인 SEC-08 있음) |
 
