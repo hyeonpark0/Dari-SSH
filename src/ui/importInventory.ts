@@ -107,7 +107,9 @@ async function previewHosts (parsed: InventoryParseResult, label: string, existi
         const dup = existing.find(e => sameTarget(e, h))
         const notes = [
             h.jumpHosts.length ? t('via {0}', h.jumpHosts.join(', ')) : undefined,
-            h.proxyCommand ? 'ProxyCommand' : undefined,
+            h.proxyCommand ? `ProxyCommand ${h.proxyCommand}` : undefined,
+            // SEC-41: the server gets to use this PC's SSH agent; visible before it is imported
+            h.agentForward ? `$(warning) ${t('agent forwarding on')}` : undefined,
             h.privateKeys.length ? t('key {0}', h.privateKeys.map(k => path.basename(k)).join(', ')) : undefined,
             dup ? (dup.editable ? t('already in the host list') : t('already in ~/.ssh/config')) : undefined,
             h.skipped.length ? t('{0} value(s) left out', h.skipped.length) : undefined,
@@ -195,7 +197,7 @@ async function importInventory (ctx: CommandContext, arg: unknown): Promise<Inve
         const skip = t('Skip them')
         const answer = await vscode.window.showWarningMessage(
             t('SSH: {0} of the chosen hosts are already in the host list (same address, port and user).', editableDups.length),
-            { modal: true, detail: t('Update replaces their key, jump host and proxy command with the inventory values; their name and group stay.') },
+            { modal: true, detail: t('Update replaces their key, jump host, proxy command and agent forwarding with the inventory values; their name and group stay.') },
             skip, update,
         )
         if (!answer) {
