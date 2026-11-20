@@ -10,6 +10,8 @@
  * - `add` with `key` (text of a .pub file / authorized_keys lines) or `keyFile` → `{ added, skipped }`
  * - `remove` with `fingerprint` (optional `file`, `line`, `force`) → `{ removed }` or `{ refused }`
  * - `open` → opens the file as a read-only tab
+ *
+ * SEC-26: outside test mode `add` and `remove` ask first, as the list does, and `force` is ignored.
  */
 import * as fs from 'fs'
 import * as os from 'os'
@@ -26,6 +28,7 @@ import {
 import { AuthInfo } from '../ssh/connection'
 import { classifySudoError } from '../ssh/systemd'
 import { validAccountName } from '../ssh/userAccounts'
+import { mustConfirm } from '../core/unattended'
 import { CommandContext, hostArg, resolveHost, withConnection } from './common'
 import type { Register } from './commands'
 import { showOutput } from './outputDocument'
@@ -585,6 +588,14 @@ interface Args {
     force?: boolean
 }
 
+/**
+ * For the key manager's "Add to authorized_keys…" after the user picked the key and the host
+ * (called directly, not through the command: SEC-26 makes its `add` ask outside test mode).
+ */
+export async function addAuthorizedKey (ctx: CommandContext, profile: HostProfile, text: string): Promise<AddResult | undefined> {
+    return addKeys(ctx, profile, await load(ctx, profile), text, false)
+}
+
 export function registerAuthorizedKeysCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {
     return [
         reg('authorizedKeys', t('Authorized keys'), async (arg?: unknown): Promise<AuthorizedKeysReport | AddResult | RemoveResult | undefined> => {
@@ -612,7 +623,8 @@ export function registerAuthorizedKeysCommands (ctx: CommandContext, reg: Regist
                     if (!text) {
                         throw new Error(t('No public key given'))
                     }
-                    return addKeys(ctx, profile, l, text, false)
+                    // SEC-26: without the confirmation only in test mode
+                    return addKeys(ctx, profile, l, text, mustConfirm(ctx.testMode, false))
                 }
                 case 'remove': {
                     const found = l.keys.files.flatMap(f => f.lines.filter(x =>
@@ -622,7 +634,8 @@ export function registerAuthorizedKeysCommands (ctx: CommandContext, reg: Regist
                     if (!found.length) {
                         return { refused: 'notFound' }
                     }
-                    return removeKey(ctx, profile, l, found[0].f, found[0].entry, { confirm: false, force: a.force })
+                    const confirm = mustConfirm(ctx.testMode, false)
+                    return removeKey(ctx, profile, l, found[0].f, found[0].entry, { confirm, force: !confirm && a.force })
                 }
             }
             return undefined

@@ -7,6 +7,7 @@ import * as os from 'os'
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { runsUnattended } from '../core/unattended'
 import { AuthProfile, checkAuthProfileName, hostsUsingAuthProfile } from '../config/authProfiles'
 import { AUTH_MODES, AuthMode } from '../config/profile'
 import { authProfilePasswordKey } from '../config/secrets'
@@ -14,7 +15,10 @@ import { authLabels, CommandContext } from './common'
 import type { Register } from './commands'
 import { openHostEditor } from './hostEditor'
 
-/** Command arguments for tests and keybindings; without them the command asks with quick picks. */
+/**
+ * Command arguments for tests; without them the command asks with quick picks. SEC-26: outside
+ * test mode they only open the profile's menu (`id`) or the add steps (`add`), nothing changes unasked.
+ */
 export interface AuthProfileArgs {
     action: 'add' | 'update' | 'setPassword' | 'forgetPassword' | 'delete'
     id?: string
@@ -250,7 +254,18 @@ async function addProfile (ctx: CommandContext): Promise<string | undefined> {
 async function manageAuthProfiles (ctx: CommandContext, arg: unknown): Promise<string | undefined> {
     const a = arg as AuthProfileArgs | undefined
     if (a && typeof a === 'object' && typeof a.action === 'string') {
-        return scripted(ctx, a)
+        if (runsUnattended(ctx.testMode, a.action, [])) {
+            return scripted(ctx, a)
+        }
+        // SEC-26: the same steps as from the list
+        const id = a.action === 'add' ? await addProfile(ctx) : ctx.store.getAuthProfile(a.id ?? '')?.id
+        if (id) {
+            await editProfile(ctx, id)
+            return id
+        }
+        if (a.action === 'add') {
+            return undefined
+        }
     }
     for (;;) {
         const profiles = [...ctx.store.authProfiles()].sort((x, y) => x.name.localeCompare(y.name))

@@ -18,6 +18,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { runsUnattended } from '../core/unattended'
 import { errorMessage } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { sftpUri } from '../sftp/sftpFileSystem'
@@ -537,7 +538,8 @@ async function direct (ctx: CommandContext, profile: HostProfile, args: DirectAr
             : t('No nginx or Apache on {0}', profile.name))
     }
     const s = found?.s ?? candidates[0]
-    switch (args.action) {
+    // SEC-26: reload / enable / disable straight away only in test mode; otherwise the menu below
+    switch (runsUnattended(ctx.testMode, args.action, ['test', 'open', 'logs']) ? args.action : undefined) {
         case 'test': return testConfig(ctx, profile, report.uid, s, false)
         case 'reload': return reload(ctx, profile, report.uid, s, false)
         case 'enable':

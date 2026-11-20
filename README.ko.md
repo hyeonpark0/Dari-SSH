@@ -44,7 +44,7 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
 - 목록: `~/.ssh` 의 개인 키 (`.pub` 가 있는 파일, 또는 개인 키처럼 시작하는 파일) 와 호스트가 가리키는 모든 키 파일 (`dari.hosts` 의 `privateKeys`, `~/.ssh/config` 의 `IdentityFile`. `~/.ssh` 밖에 있거나 없는 파일도). 키마다 종류와 크기 (ED25519 256, RSA 4096…), SHA256 지문 (`ssh-keygen -l` 과 같은 형식), 주석, 암호화 여부와 저장된 암호, 그 키를 쓰는 호스트. 키를 지정하지 않은 호스트는 `~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa` 를 쓰는 것으로 셉니다 ("기본 키"). 암호화된 키도 암호를 묻지 않고 읽습니다. 입력해서 거르기.
 - **새 키 만들기…**: ED25519 (권장), RSA 4096, ECDSA 256 중에서 고르고 파일 이름, 주석, 암호 (선택). 소유자만 읽을 수 있게 (0600) `.pub` 와 함께 쓰며 있는 파일은 덮어쓰지 않습니다. **키 파일 가져오기…** 는 개인 키 (OpenSSH, PEM, PuTTY `.ppk`. 암호화돼 있어도 됨) 를 확인한 뒤 `.pub` 와 함께 `~/.ssh` 로 복사합니다.
 - 키마다: **공개 키 복사**, **공개 키 내보내기…**, **호스트에서 쓰기…** (호스트의 `privateKeys` 에 추가), **서버에 키 로그인 설정…** (이 키로 "키로 로그인하도록 설정…") 또는 **서버의 authorized_keys에 추가…**, **암호 걸기 / 바꾸기 / 없애기…** (ED25519, RSA, ECDSA 키. `ssh-keygen -p` 처럼 확장 안에서 하므로 로컬 `ssh-keygen` 이 없어도 됨. 옛 PEM 키는 물어본 뒤 OpenSSH 형식으로 다시 씀. 저장된 암호도 따라 바뀜), **저장된 암호 지우기**, **파일 탐색기에서 보기**, **삭제…** (아직 쓰는 호스트를 알려 주는 확인 뒤 키와 `.pub` 를 휴지통으로).
-- 스크립트용: `executeCommand('dari.manageKeys', { action: 'list' | 'generate' | 'import' | 'copyPublicKey' | 'exportPublicKey' | 'changePassphrase' | 'forgetPassphrase' | 'useInHost' | 'delete', … })` 는 화면 없이 결과를 돌려줍니다.
+- 스크립트용: `executeCommand('dari.manageKeys', { action: 'list' | 'generate' | 'import' | 'copyPublicKey' | 'exportPublicKey' | 'changePassphrase' | 'forgetPassphrase' | 'useInHost' | 'delete', … })` 는 `list`·`copyPublicKey` 이면 화면 없이 결과를 돌려줍니다. 다른 동작은 목록에서와 같은 단계를 보여 줍니다 (묻지 않고 실행하는 것은 확장 자체 테스트에서만).
 
 ### 비밀번호 저장
 
@@ -131,7 +131,7 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
 
 - **로그 따라가기**: 원격 파일 우클릭(탐색기나 편집기 탭) → **로그 따라가기 (tail -f)**, 또는 `SSH: 로그 따라가기` 로 호스트와 파일 고르기. 터미널 탭에 마지막 200줄과 새로 쓰이는 줄이 이어서 나옵니다 (`tail -F` 라 로그 교체도 따라감). 키: **/** 필터 — 텍스트 또는 `/정규식/`, 일치 부분 강조; **Enter** 시각 표시선; **c** 지우기; **Ctrl+C** 중지 (Enter 다시 따라가기, **q** 닫기). 탭을 닫으면 서버의 `tail` 도 끝납니다.
 - **여러 호스트에서 명령 실행**: 그룹 우클릭(또는 호스트 여러 개 선택, 스니펫 우클릭) → **여러 호스트에서 명령 실행…**. 터미널 없이(`ssh 호스트 "명령"` 처럼) 최대 5개씩 동시에 실행하고, 호스트별 출력·종료 코드·시간을 한 문서로 보여 줍니다 (실패한 호스트가 위에). 진행 알림에서 취소할 수 있습니다.
-- **여러 터미널에 동시 입력** (broadcast): SSH 터미널 탭 우클릭 → **여러 터미널에 동시 입력…** (또는 `SSH: 여러 터미널에 동시 입력…`) → 입력을 함께 받을 연결된 SSH 터미널을 고르고 (지금 터미널은 미리 선택) 목록을 확인하면 시작합니다. 그다음부터 그중 어느 터미널에 입력하거나 붙여 넣어도 (Ctrl+C 포함) 모두에 똑같이 입력됩니다. 켜져 있는 동안 상태 표시줄에 **⇉ 터미널 N개에 동시 입력 중 — 클릭하면 중지**, 탭 이름 앞에 **⇉**, 시작·중지할 때 각 터미널에 안내 줄이 나옵니다. 상태 표시줄 항목 클릭, 탭 메뉴나 명령 팔레트의 **동시 입력 중지**, 또는 명령을 한 번 더 실행하면 멈추고, 연결된 터미널이 하나만 남으면 (닫히거나 끊긴 터미널은 빠짐) 저절로 멈춥니다. 확장이 직접 입력하는 것은 퍼뜨리지 않습니다: sudo 비밀번호 제안·로그인 스크립트·서버 도구가 여는 명령은 그 터미널에만, 동시 입력 중인 터미널에서 스니펫을 실행하면 **…에서만** / **동시 입력 중인 터미널 N개 모두** 중에서 고릅니다. 터미널이 스스로 보내는 응답 (커서 위치, 포커스, 색 질의, 마우스 클릭) 도 복사하지 않습니다. **단축키 Ctrl+Alt+Shift+B** (macOS: Cmd+Alt+Shift+B): 연결된 **모든** SSH 터미널에서 바로 동시 입력을 켭니다 (고르기·확인 없음). 한 번 더 누르면 끕니다. 터미널에 포커스가 있어도 동작합니다 (확장이 `terminal.integrated.commandsToSkipShell` 에 명령을 넣음 — 이 설정을 직접 바꿔 두었다면 `dari.terminalBroadcastToggle` 을 추가하세요). 키는 바로 가기 키 설정에서 **SSH: 여러 터미널 동시 입력 켜기/끄기 (모든 SSH 터미널)** 로 바꿀 수 있습니다. 다른 단축키 예: `{ "command": "dari.terminalBroadcast", "args": { "terminals": "all" } }` (`terminals`: `"all"` 또는 탭 이름 목록, `action`: `"start"` / `"stop"`; `dari.runSnippet` 은 `"broadcast": true / false`).
+- **여러 터미널에 동시 입력** (broadcast): SSH 터미널 탭 우클릭 → **여러 터미널에 동시 입력…** (또는 `SSH: 여러 터미널에 동시 입력…`) → 입력을 함께 받을 연결된 SSH 터미널을 고르고 (지금 터미널은 미리 선택) 목록을 확인하면 시작합니다. 그다음부터 그중 어느 터미널에 입력하거나 붙여 넣어도 (Ctrl+C 포함) 모두에 똑같이 입력됩니다. 켜져 있는 동안 상태 표시줄에 **⇉ 터미널 N개에 동시 입력 중 — 클릭하면 중지**, 탭 이름 앞에 **⇉**, 시작·중지할 때 각 터미널에 안내 줄이 나옵니다. 상태 표시줄 항목 클릭, 탭 메뉴나 명령 팔레트의 **동시 입력 중지**, 또는 명령을 한 번 더 실행하면 멈추고, 연결된 터미널이 하나만 남으면 (닫히거나 끊긴 터미널은 빠짐) 저절로 멈춥니다. 확장이 직접 입력하는 것은 퍼뜨리지 않습니다: sudo 비밀번호 제안·로그인 스크립트·서버 도구가 여는 명령은 그 터미널에만, 동시 입력 중인 터미널에서 스니펫을 실행하면 **…에서만** / **동시 입력 중인 터미널 N개 모두** 중에서 고릅니다. 터미널이 스스로 보내는 응답 (커서 위치, 포커스, 색 질의, 마우스 클릭) 도 복사하지 않습니다. **단축키 Ctrl+Alt+Shift+B** (macOS: Cmd+Alt+Shift+B): 연결된 **모든** SSH 터미널에서 바로 동시 입력을 켭니다 (고르기·확인 없음). 한 번 더 누르면 끕니다. 터미널에 포커스가 있어도 동작합니다 (확장이 `terminal.integrated.commandsToSkipShell` 에 명령을 넣음 — 이 설정을 직접 바꿔 두었다면 `dari.terminalBroadcastToggle` 을 추가하세요). 키는 바로 가기 키 설정에서 **SSH: 여러 터미널 동시 입력 켜기/끄기 (모든 SSH 터미널)** 로 바꿀 수 있습니다. 다른 단축키 예: `{ "command": "dari.terminalBroadcast", "args": { "terminals": "all" } }` (`terminals`: `"all"` 또는 탭 이름 목록, `action`: `"start"` / `"stop"`; `dari.runSnippet` 은 `"broadcast": false` 이면 그 터미널에만, `true` 는 그래도 물어봄). VS Code 가 단축키와 다른 확장을 구분해 주지 않아서 `dari.terminalBroadcast` 의 확인은 인자로 건너뛸 수 없습니다. 확인 없이 시작하려면 위 단축키를 쓰세요.
 - **보고 있지 않은 터미널 알림**: SSH 터미널 탭 우클릭 → **새 출력 알림** (새 출력이 나오면 바로 알림) 또는 **출력이 멈추면 알림** (나오던 출력이 5초 동안 멈추면 알림 — 오래 걸리는 빌드·복사가 끝남. `"dari.terminal.notifyQuietSeconds"` 로 시간 변경). 둘 다 명령 팔레트에도 있고 (지금 SSH 터미널), 함께 켤 수 있으며, 켜져 있는 동안 탭 이름 앞에 **🔔** 가 붙습니다. 끄기는 같은 메뉴의 **새 출력 알림 끄기** / **출력 멈춤 알림 끄기**. 그 터미널이 지금 터미널이 아니거나 VS Code 창에 포커스가 없을 때 나온 출력만 셉니다. 알림은 한 번만 나오고 **보기** 버튼으로 그 터미널을 앞으로 가져오며, 터미널을 한 번 본 뒤에야 다시 알립니다. 이스케이프 시퀀스만 있는 출력 (제목 바꾸기, 커서 이동), 확장이 터미널에 쓰는 안내 줄, 다른 곳으로 옮긴 직후 1초 동안의 다시 그리기 (전체 화면 프로그램은 포커스를 잃으면 화면을 다시 그림) 는 세지 않습니다. 단축키 예: `{ "command": "dari.terminalNotifyActivity", "args": { "enabled": true } }` (`terminal`: 지금 터미널 대신 탭 이름, `enabled` 가 없으면 켜고 끄기를 번갈아, `dari.terminalNotifyQuiet` 도 같음).
 - **키워드 강조**: SSH 터미널 출력의 단어에 색을 입힙니다. 기본은 `error`, `failed`, `fatal`, `denied`, `refused` 등이 굵은 빨강, `warning`, `deprecated` 가 노랑입니다 (단어 전체, 대소문자 무관). 색이 없는 글자만 바꿉니다: 프로그램이 이미 색을 입힌 글자 (`ls --color`, `grep --color`, 컴파일러 메시지) 는 그대로이고, 전체 화면 프로그램 (vim, less, top) 이 실행 중일 때는 아무것도 바꾸지 않습니다. 저장되는 세션 로그에는 이 색이 들어가지 않습니다. 터미널 탭 메뉴나 `SSH: 키워드 강조 켜기/끄기` 로 켜고 끄며, `SSH: 키워드 강조 규칙 편집` 은 `settings.json` 의 규칙을 엽니다:
   ```jsonc
@@ -151,11 +151,11 @@ Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서�
   ]
   ```
   `pattern` 은 글자, `"regex": true` 면 정규식입니다 (`caseSensitive` 가 아니면 대소문자 무관). `send` 는 `text` 뒤에 Enter 를 누릅니다 (`"enter": false` 이거나 이미 줄바꿈으로 끝나면 누르지 않음). 글자로 쓴 `\r`, `\n`, `\t`, `\e` (Esc) 도 됩니다. `notify` 는 `text` (없으면 맞은 글자) 를 **보기** 버튼과 함께 알립니다. `hosts` 는 규칙을 호스트 이름·호스트 id·주소로 제한합니다 (`*`, `?` 사용 가능). 색은 무시하고, 아직 줄바꿈이 없는 프롬프트에도 맞으며, 같은 글자로는 한 번만 실행되고, 전체 화면 프로그램 (vim, less, top) 이 실행 중일 때는 보지 않습니다. 반복 방지 (`send` 의 echo 가 다시 맞는 경우): 규칙은 한 터미널에서 `cooldownSeconds` (기본 1초) 에 한 번까지만 실행되고, 트리거가 10초에 5번 넘게 입력하면 경고와 함께 그 터미널의 트리거를 끕니다. 실행된 트리거는 출력 패널에 기록합니다 (입력한 글자는 기록하지 않음). 터미널 하나는 탭 메뉴의 **이 터미널의 출력 트리거 켜기/끄기**, 전체는 `SSH: 출력 트리거 켜기/끄기 (모든 터미널)` (`"dari.terminal.triggers.enabled"`) 로 끄고, 규칙 하나는 `"enabled": false` 로 끕니다. **`text` 는 설정에 평문으로 저장되니 비밀번호를 넣지 마세요.** sudo 는 sudo 가 비밀번호를 물을 때 저장된 로그인 비밀번호를 제안하는 기능이 이미 있습니다 (아래, 클릭해야 입력).
-- **ZModem 파일 전송 (`sz` / `rz`)**: SSH 터미널에서 `sz 파일…` 을 실행하면 이 PC 의 어디에 저장할지 묻습니다 (작업 영역 폴더나 다운로드 폴더에서 여는 저장 창. 여러 파일이면 폴더를 고르고, 이미 있는 파일은 **바꾸기 / 둘 다 유지 / 건너뛰기** — 묻지 않고 덮어쓰지 않음). `rz` 를 실행하면 파일 고르기 창이 열리고 고른 파일을 보냅니다. 서버에 이미 있는 파일은 `rz` 가 받지 않습니다 (건너뜀으로 표시). 진행 알림에 파일·크기·속도와 **취소** 버튼, 터미널의 **Ctrl+C** 로도 취소하며, 전송 중에 입력한 것은 셸로 가지 않습니다. 끝나면 터미널에 요약 한 줄. 서버가 보낸 이름은 정리합니다 (폴더·`..` 없음). 터미널 탭 메뉴의 **파일 보내기 (ZModem rz)** / **파일 받기 (ZModem sz)** 로도 시작합니다. 서버에 `lrzsz` 가 있어야 하며 아무것도 설치하지 않습니다 (없으면 셸이 `rz: not found` 라고 할 뿐). `"dari.terminal.zmodem": false` 로 감지를 끕니다. 인자를 받는 명령 (단축키·테스트): `dari.zmodemSend` `{ terminal?, files: [경로] }`, `dari.zmodemReceive` `{ terminal?, paths: [서버 파일], folder, onExists?: "ask" | "replace" | "rename" | "skip" }`, `dari.zmodemCancel` `{ terminal? }` — 결과 (파일, 크기, 상태) 를 돌려줌.
+- **ZModem 파일 전송 (`sz` / `rz`)**: SSH 터미널에서 `sz 파일…` 을 실행하면 이 PC 의 어디에 저장할지 묻습니다 (작업 영역 폴더나 다운로드 폴더에서 여는 저장 창. 여러 파일이면 폴더를 고르고, 이미 있는 파일은 **바꾸기 / 둘 다 유지 / 건너뛰기** — 묻지 않고 덮어쓰지 않음). `rz` 를 실행하면 파일 고르기 창이 열리고 고른 파일을 보냅니다. 서버에 이미 있는 파일은 `rz` 가 받지 않습니다 (건너뜀으로 표시). 진행 알림에 파일·크기·속도와 **취소** 버튼, 터미널의 **Ctrl+C** 로도 취소하며, 전송 중에 입력한 것은 셸로 가지 않습니다. 끝나면 터미널에 요약 한 줄. 서버가 보낸 이름은 정리합니다 (폴더·`..` 없음). 터미널 탭 메뉴의 **파일 보내기 (ZModem rz)** / **파일 받기 (ZModem sz)** 로도 시작합니다. 서버에 `lrzsz` 가 있어야 하며 아무것도 설치하지 않습니다 (없으면 셸이 `rz: not found` 라고 할 뿐). `"dari.terminal.zmodem": false` 로 감지를 끕니다. 인자를 받는 명령 (단축키·테스트): `dari.zmodemSend` `{ terminal?, files: [경로] }`, `dari.zmodemReceive` `{ terminal?, paths: [서버 파일], folder, onExists?: "ask" | "replace" | "rename" | "skip" }`, `dari.zmodemCancel` `{ terminal? }` — 결과 (파일, 크기, 상태) 를 돌려줌. `files`·`folder`·`onExists` 로 창을 건너뛰는 것은 확장 자체 테스트에서만.
 - **출력 저장**: 상태 표시줄에 지금 SSH 터미널의 저장 상태가 보입니다 (**⏺ 로그 저장 중** / **○ 로그**, 누르면 시작·중지·로그 열기). 터미널 탭 메뉴 → **출력을 파일로 저장 시작** 은 색 코드를 뺀 출력을 `~/dari-ssh-logs/<호스트>_<시각>.log` 에 저장합니다. `"dari.terminal.saveLogs": true` 는 모든 SSH 터미널에, `dari.terminal.logDirectory` 는 폴더 변경.
 - **서버의 포트**: 터미널에 서버의 로컬 웹 주소(예: 개발 서버의 `http://localhost:5173/`)가 나오면 그 포트를 이 PC로 포워딩하고 열지 알림으로 제안합니다. 끄려면 `"dari.terminal.detectPorts": "off"`.
 - **스니펫**: 호스트 목록 아래 **스니펫** 목록에 자주 입력하는 명령을 모아 둡니다. **+** 를 누르면 입력 화면(이름, 명령, 사용할 호스트)이 열리고, 스니펫을 클릭하면 SSH 터미널에서 실행합니다 (열린 SSH 터미널이 없으면 터미널·호스트 선택). ✎ 로 편집, 끌어서 순서 바꾸기. 실행할 때마다 물어볼 값은 `{{이름}}` 또는 `{{이름:기본값}}` 으로 적으며, 입력 화면에 물어볼 값이 바로 표시됩니다. 터미널 탭 메뉴(**스니펫 실행…**)에도 있고, 설정 `dari.snippets` 에 저장됩니다.
-- **텍스트 파일 보내기 / 천천히 붙여넣기**: **텍스트 파일을 터미널로 보내기…** 는 이 PC 의 파일을 SSH 터미널에 한 줄씩 입력하고, **천천히 붙여넣기** 는 클립보드나 편집기에서 선택한 텍스트를 같은 방식으로 보냅니다 (둘 다 있으면 어느 것인지 물음). 느린 장비, 콘솔 서버 뒤의 시리얼 콘솔, 한꺼번에 붙여넣으면 입력을 놓치는 REPL 용입니다. SSH 터미널 안에서 우클릭하거나, SSH 터미널이 활성일 때 명령 팔레트에서 실행합니다. 줄 끝은 모두 Enter (`\r`) 로 보내고 bracketed paste 로 감싸지 않습니다. 줄바꿈 없이 끝나는 마지막 줄은 입력만 하고 실행하지 않습니다. 설정: `dari.terminal.send.lineDelayMs` (한 줄 뒤 쉬는 시간, 기본 50 ms), `dari.terminal.send.charDelayMs` (글자 사이 쉬는 시간, 기본 0), `dari.terminal.send.waitForPrompt` (한 줄 보낸 뒤 출력에서 기다릴 정규식, 예: `[$#>] $`. 이스케이프 시퀀스는 무시) 와 `dari.terminal.send.promptTimeoutMs` (기본 5000 — 프롬프트가 안 나오면 멈춤), `dari.terminal.send.warnSizeKb` (256 KB 보다 크면 예상 시간과 함께 물음). 알림에 보낸 줄 수와 **취소** 버튼이 있고 (**텍스트 보내기 중지** 명령도 있음), 터미널을 닫거나 연결이 끊기면 멈춥니다. 입력 브로드캐스트 중이어도 그 터미널에만 보냅니다. NUL 바이트가 있는 파일은 보내지 않습니다 (바이너리 파일은 ZModem 이나 SFTP 로). 인자를 받는 명령 (단축키·테스트): `dari.terminalSendFile` `{ path, terminal? }`, `dari.terminalPasteSlowly` `{ text, terminal? }` — `{ status: "done" | "cancelled" | "closed" | "timeout", sent, total }` 를 돌려줌.
+- **텍스트 파일 보내기 / 천천히 붙여넣기**: **텍스트 파일을 터미널로 보내기…** 는 이 PC 의 파일을 SSH 터미널에 한 줄씩 입력하고, **천천히 붙여넣기** 는 클립보드나 편집기에서 선택한 텍스트를 같은 방식으로 보냅니다 (둘 다 있으면 어느 것인지 물음). 느린 장비, 콘솔 서버 뒤의 시리얼 콘솔, 한꺼번에 붙여넣으면 입력을 놓치는 REPL 용입니다. SSH 터미널 안에서 우클릭하거나, SSH 터미널이 활성일 때 명령 팔레트에서 실행합니다. 줄 끝은 모두 Enter (`\r`) 로 보내고 bracketed paste 로 감싸지 않습니다. 줄바꿈 없이 끝나는 마지막 줄은 입력만 하고 실행하지 않습니다. 설정: `dari.terminal.send.lineDelayMs` (한 줄 뒤 쉬는 시간, 기본 50 ms), `dari.terminal.send.charDelayMs` (글자 사이 쉬는 시간, 기본 0), `dari.terminal.send.waitForPrompt` (한 줄 보낸 뒤 출력에서 기다릴 정규식, 예: `[$#>] $`. 이스케이프 시퀀스는 무시) 와 `dari.terminal.send.promptTimeoutMs` (기본 5000 — 프롬프트가 안 나오면 멈춤), `dari.terminal.send.warnSizeKb` (256 KB 보다 크면 예상 시간과 함께 물음). 알림에 보낸 줄 수와 **취소** 버튼이 있고 (**텍스트 보내기 중지** 명령도 있음), 터미널을 닫거나 연결이 끊기면 멈춥니다. 입력 브로드캐스트 중이어도 그 터미널에만 보냅니다. NUL 바이트가 있는 파일은 보내지 않습니다 (바이너리 파일은 ZModem 이나 SFTP 로). 인자를 받는 명령 (단축키·테스트): `dari.terminalSendFile` `{ path, terminal? }`, `dari.terminalPasteSlowly` `{ text, terminal? }` — `{ status: "done" | "cancelled" | "closed" | "timeout", sent, total }` 를 돌려줌. 이렇게 넘긴 텍스트나 파일은 먼저 보여 주고, 확인해야 입력합니다.
 - **끌어다 놓아 업로드**: 탐색기, 바탕 화면, 파일 관리자에서 파일이나 폴더를 SSH 터미널에 끌어다 놓으면 로컬 경로가 입력되는 대신 셸이 있는 폴더에 SFTP 로 올라갑니다. 폴더는 셸이 알려 주는 곳 (아래 **현재 경로 추적**), 또는 창 제목이 `user@host: ~/dir` 형식이면 (Debian·Ubuntu 기본 프롬프트) 그 폴더이고, 둘 다 모르면 폴더를 고릅니다. 같은 이름의 파일이 있으면 덮어쓸지 묻고, 파일이 많은 폴더는 tar 묶음 하나로 보낼지 묻습니다. 있는 로컬 파일의 경로를 붙여넣어도 끌어다 놓은 것으로 봅니다. `"dari.terminal.dropUpload"`: `upload` (기본) / `ask` (여기에 올리기, 다른 폴더에 올리기, 경로 입력 중에서 고름) / `off` (VS Code 처럼 경로 입력).
 - **명령 추천**: SSH 터미널은 실행한 명령을 호스트별로 이 컴퓨터에 기억합니다.
   - **입력하는 동안 흐린 글자** (기본 켜짐. 끄려면 터미널 메뉴의 **흐린 글자 추천 켜기/끄기**, 또는 `"dari.terminal.suggest.inline": false`): 그 호스트에서 마지막으로 실행한, 입력한 글자로 시작하는 명령이 커서 뒤에 흐리게 보입니다. **Tab** 이나 **→** 로 나머지를 입력합니다 (`dari.terminal.suggest.acceptKey`: `both` / `tab` / `right`). 다른 키는 평소대로입니다. 흐린 글자가 보일 때 셸 자동 완성은 **Shift+Tab**, 흐린 글자가 없으면 Tab 은 늘 셸의 것입니다. Enter 는 대신 누르지 않습니다.
@@ -253,7 +253,7 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 - 저장은 새 내용을 다 받은 뒤 기존 파일에 그대로 덮어써서, 소유자·그룹·권한·ACL·SELinux 레이블이 그대로 남습니다 (`sudoedit` 와 같음). 새 파일은 root 소유, 권한 644 로 만듭니다.
 - 켜져 있는 동안 상태 표시줄에 **sudo: <호스트>** 가 보입니다. 누르거나 **파일에 sudo 사용 중지** 를 실행하면 끄고, 파일은 다시 읽기 전용으로 열립니다. 호스트 연결을 끊거나 창을 닫아도 끝납니다.
 - 비밀번호가 필요한 sudo 는 root 가 필요한 파일 작업마다 비밀번호를 다시 확인해서 (`sudo -k`) 서버의 인증 로그에 하나씩 남습니다. root 만 읽을 수 있는 폴더 안의 변경은 자동 변경 감지로는 보이지 않고, 새로 고치면 보입니다. sudoers 에 `requiretty` 가 있는 서버는 쓸 수 없습니다 (그 서버의 sudo 는 터미널에서만 실행됨). 그때는 터미널에서 `sudoedit` 를 쓰세요.
-- 다른 확장·작업: `executeCommand('dari.useSudo', { host: 'web', password })` 는 묻지 않고 켜고 `{ ok, mode, problem }` 를 돌려줍니다. `dari.stopSudo` 에 `{ host }` 를 주면 끕니다.
+- 다른 확장·작업: `executeCommand('dari.useSudo', { host: 'web' })` 는 그 호스트에서 켜고 (저장된 비밀번호가 맞지 않으면 sudo 비밀번호를 물음) `{ ok, mode, problem }` 를 돌려줍니다. `dari.stopSudo` 에 `{ host }` 를 주면 끕니다.
 
 ## 로컬 폴더 ↔ 서버 폴더
 
@@ -278,7 +278,7 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 - 내 PC 에 풀 때 안전하지 않은 압축 (절대 경로, `..`, 심볼릭 링크를 거쳐 쓰기) 은 멈춥니다. Windows 에서 심볼릭 링크는 개발자 모드나 관리자 권한이 필요하고, 만들지 못한 링크는 알려 줍니다.
 - 서버에 `tar` 가 없거나 tar 가 실패하면 파일 하나씩 SFTP 로 보내기를 제안합니다. 디스크가 가득 찬 경우 (서버·내 PC) 와 권한 문제는 그렇다고 알려 줍니다.
 
-스크립트·다른 확장: `executeCommand('dari.downloadArchive', sftpUri, undefined, { to: 'C:\\work', exclude: ['node_modules'] })` (또는 `saveAs: 'C:\\work\\x.tar.gz'`), `executeCommand('dari.uploadArchive', 로컬폴더Uri, undefined, { host: 'web', remote: '/srv' })` 는 창 없이 실행하고 요약 (파일 수, 크기, 시간) 을 돌려줍니다.
+스크립트·다른 확장: `executeCommand('dari.downloadArchive', sftpUri, undefined, { to: 'C:\\work', exclude: ['node_modules'] })` (또는 `saveAs: 'C:\\work\\x.tar.gz'`), `executeCommand('dari.uploadArchive', 로컬폴더Uri, undefined, { host: 'web', remote: '/srv' })` 는 요약 (파일 수, 크기, 시간) 을 돌려줍니다. 폴더·파일 이름·`exclude`·`merge` 로 창을 건너뛰는 것은 확장 자체 테스트에서만이고, `host` 는 언제나 호스트를 고릅니다.
 
 ## 호스트 간 비교
 
@@ -314,7 +314,7 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 - **컨테이너 안에서 셸 열기** — `docker exec -it` (bash 가 있으면 bash, 없으면 sh)
 - **시작 / 중지 / 재시작** (중지·재시작은 먼저 확인), **상세 정보** (`docker inspect` JSON, 읽기 전용 탭), **컨테이너 ID 복사**
 
-목록의 줄 오른쪽 버튼으로 로그나 셸을 바로 열 수도 있습니다. 서버에 있는 `docker` 명령을 쓰고, 계정에 Docker 소켓 권한이 없으면 비밀번호 없는 `sudo -n docker` 를 시도합니다. 그것도 안 되면 권한을 주는 방법을 안내합니다. 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.dockerContainers", "args": { "host": "web", "container": "nginx", "action": "logs" } }` (action: logs, shell, start, stop, restart, inspect, copyId).
+목록의 줄 오른쪽 버튼으로 로그나 셸을 바로 열 수도 있습니다. 서버에 있는 `docker` 명령을 쓰고, 계정에 Docker 소켓 권한이 없으면 비밀번호 없는 `sudo -n docker` 를 시도합니다. 그것도 안 되면 권한을 주는 방법을 안내합니다. 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.dockerContainers", "args": { "host": "web", "container": "nginx", "action": "logs" } }` (action: logs, shell, start, stop, restart, inspect, copyId). start·stop·restart 는 목록에서처럼 그 컨테이너의 동작 메뉴를 엽니다.
 
 ## Docker Compose 프로젝트
 
@@ -327,7 +327,7 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 - **내리고 볼륨까지 삭제** (`down -v`) — 따로 있는 동작, 강한 경고 뒤 프로젝트 이름을 입력해야 실행
 - 프로젝트의 컨테이너 — 각각 컨테이너 동작 (로그·셸·시작/중지 등)
 
-명령은 프로젝트 폴더에서 그 파일로 실행합니다: 서버에 `docker compose` (v2 플러그인) 가 있으면 그것, 없으면 `docker-compose`, `--project-directory`·compose 파일마다 `-f`·`-p <프로젝트>`. 둘 다 없으면 이유를 알려 주고 읽기 전용으로 보여 줍니다 (서버에 아무것도 설치하지 않음). Docker 권한은 컨테이너 목록과 같게 처리합니다 (docker 그룹, 또는 비밀번호 없는 `sudo -n`). 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.dockerCompose", "args": { "host": "web", "project": "shop", "action": "logs" } }` (action: open, up, restart, pull, ps, logs, down; `downVolumes` 는 항상 확인).
+명령은 프로젝트 폴더에서 그 파일로 실행합니다: 서버에 `docker compose` (v2 플러그인) 가 있으면 그것, 없으면 `docker-compose`, `--project-directory`·compose 파일마다 `-f`·`-p <프로젝트>`. 둘 다 없으면 이유를 알려 주고 읽기 전용으로 보여 줍니다 (서버에 아무것도 설치하지 않음). Docker 권한은 컨테이너 목록과 같게 처리합니다 (docker 그룹, 또는 비밀번호 없는 `sudo -n`). 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.dockerCompose", "args": { "host": "web", "project": "shop", "action": "logs" } }` (action: open, up, restart, pull, ps, logs, down; `downVolumes` 는 항상 확인). open·ps·logs 밖의 동작은 목록에서처럼 그 프로젝트의 동작 메뉴를 엽니다.
 
 ## 서비스 (systemd)
 
@@ -338,13 +338,13 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 - **시작 / 중지 / 재시작 / 설정 다시 읽기**, **사용 / 사용 안 함** (부팅 때 시작 여부) — 중지·재시작·사용 안 함은 먼저 확인, SSH 서버 자체를 중지하려 하면 새 SSH 연결이 안 된다고 경고
 - **유닛 파일 보기** (`systemctl cat`), **서비스 이름 복사**
 
-서버에 있는 `systemctl`·`journalctl` 을 씁니다. 목록은 어느 계정이나 볼 수 있고, 바꾸는 것은 root 권한이 필요해서 다른 계정은 비밀번호 없는 `sudo -n` 을 씁니다. sudo 가 비밀번호를 원하면 터미널에서 `sudo systemctl …` 을 실행하도록 제안합니다 (거기서 sudo 가 묻고, 저장한 SSH 비밀번호 입력도 제안됨). `adm`·`systemd-journal` 그룹이 아닌 계정은 가능하면 `sudo -n` 으로 저널을 읽습니다. 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.services", "args": { "host": "web", "service": "nginx", "action": "restart" } }` (action: journal, status, start, stop, restart, reload, enable, disable, cat, copy).
+서버에 있는 `systemctl`·`journalctl` 을 씁니다. 목록은 어느 계정이나 볼 수 있고, 바꾸는 것은 root 권한이 필요해서 다른 계정은 비밀번호 없는 `sudo -n` 을 씁니다. sudo 가 비밀번호를 원하면 터미널에서 `sudo systemctl …` 을 실행하도록 제안합니다 (거기서 sudo 가 묻고, 저장한 SSH 비밀번호 입력도 제안됨). `adm`·`systemd-journal` 그룹이 아닌 계정은 가능하면 `sudo -n` 으로 저널을 읽습니다. 단축키로 바로 실행할 수도 있습니다: `{ "command": "dari.services", "args": { "host": "web", "service": "nginx", "action": "restart" } }` (action: journal, status, start, stop, restart, reload, enable, disable, cat, copy). 서비스를 바꾸는 동작은 목록에서처럼 그 서비스의 동작 메뉴를 엽니다.
 
 ## 서버의 열린 포트
 
 호스트 우클릭 → **서버 도구** → **서버의 열린 포트…**: 서버에서 프로그램이 열고 있는 TCP 포트 목록. 프로그램 이름(과 명령줄), 누가 접속할 수 있는지(서버 자신만 / 모든 네트워크)가 함께 나옵니다. 포트를 고르면 이 PC 로 포워딩합니다 — 이 PC 에서 같은 번호가 비어 있으면 그 번호, 아니면 다음 빈 번호. 그다음 브라우저로 열거나 주소를 복사할 수 있습니다. 지구본 버튼은 포워딩과 브라우저 열기를 한 번에 하고, 이미 포워딩한 포트는 표시되며 목록에서 포워딩을 멈출 수 있습니다.
 
-포트는 커널(`/proc/net/tcp`)에서 바로 읽어서 `ss`·`netstat`·`lsof` 가 없어도 됩니다 (BusyBox, 최소 컨테이너도 됨). 다른 계정의 프로그램은 root 로 접속하지 않으면 소유자만 보입니다. 단축키나 다른 확장에서 바로 포워딩할 수도 있습니다: `{ "command": "dari.serverPorts", "args": { "host": "web", "port": 3000, "action": "open" } }` — 명령은 이 PC 쪽 포트 번호를 돌려줍니다 (`action`: forward 또는 open).
+포트는 커널(`/proc/net/tcp`)에서 바로 읽어서 `ss`·`netstat`·`lsof` 가 없어도 됩니다 (BusyBox, 최소 컨테이너도 됨). 다른 계정의 프로그램은 root 로 접속하지 않으면 소유자만 보입니다. 단축키로 그 호스트의 목록을 열 수 있습니다: `{ "command": "dari.serverPorts", "args": { "host": "web" } }`. `port` (와 `action`: forward 또는 open) 로 바로 포워딩하고 이 PC 쪽 포트 번호를 돌려주는 것은 확장 자체 테스트에서만.
 
 ## 디스크 사용량
 
@@ -356,7 +356,7 @@ SSH 터미널에서 실행한 GUI 프로그램(`xeyes`, `gedit`, `wireshark` 등
 
 호스트 우클릭 → **서버 도구** → **프로세스…** (또는 서버 상태 패널의 **모든 프로세스…**): 서버의 모든 프로세스를 바쁜 순으로 — 1초 동안 잰 CPU, 메모리, 사용자, PID, 명령줄. 이름·사용자·명령으로 입력해서 찾고, 위쪽 버튼으로 메모리 순 정렬. 프로세스를 고르면 **끝내기 (SIGTERM)**, **강제 종료 (SIGKILL)**, PID·명령줄 복사. 줄마다 있는 버튼으로 바로 끝낼 수도 있습니다.
 
-끝내기 전에 명령줄을 보여 주며 확인합니다. 신호를 보내기 전에 서버에서 그 PID 가 아직 같은 프로세스인지(PID 는 다시 쓰이므로) 확인하고, 최대 3초 동안 끝나는지 봅니다. 그래도 실행 중이면 SIGKILL 을 제안합니다. 다른 계정의 프로세스는 비밀번호 없는 `sudo -n` 을 쓰고, sudo 가 비밀번호를 원하면 터미널에서 `sudo kill` 실행을 제안합니다. 모두 `/proc` 에서 읽습니다 (GNU·BusyBox 같음). 단축키·다른 확장: `{ "command": "dari.processes", "args": { "host": "web", "pid": 1234, "signal": "TERM" } }` 는 묻지 않고 그 프로세스를 끝냅니다.
+끝내기 전에 명령줄을 보여 주며 확인합니다. 신호를 보내기 전에 서버에서 그 PID 가 아직 같은 프로세스인지(PID 는 다시 쓰이므로) 확인하고, 최대 3초 동안 끝나는지 봅니다. 그래도 실행 중이면 SIGKILL 을 제안합니다. 다른 계정의 프로세스는 비밀번호 없는 `sudo -n` 을 쓰고, sudo 가 비밀번호를 원하면 터미널에서 `sudo kill` 실행을 제안합니다. 모두 `/proc` 에서 읽습니다 (GNU·BusyBox 같음). 단축키·다른 확장: `{ "command": "dari.processes", "args": { "host": "web", "pid": 1234, "signal": "TERM" } }` 는 확인한 뒤 그 프로세스를 끝냅니다.
 
 ## crontab
 
@@ -378,7 +378,7 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 - **타이머 시작 / 중지**, **사용 / 사용 안 함** (부팅 때 시작 여부) — 중지·사용 안 함은 먼저 확인
 - **유닛 파일 보기** (타이머와 서비스의 `systemctl cat`), **타이머 이름 복사**
 
-서버에 있는 `systemctl` 을 씁니다 (`list-timers` 의 일반 열과 `systemctl show` 를 읽어서 `-o json` 이 없는 오래된 systemd 도 됨). 목록은 어느 계정이나 볼 수 있고, 바꾸는 것은 root 가 아니면 비밀번호 없는 `sudo -n`, 또는 sudo 가 비밀번호를 물을 수 있는 터미널로 — **서비스** 와 같습니다. 다른 확장·작업: `executeCommand('dari.timers', { host: 'web', action: 'report' })` 는 화면 없이 목록을 돌려주고, `{ host: 'web', timer: 'backup', action: 'run' }` 은 바로 실행합니다 (action: status, journal, run, start, stop, enable, disable, cat, copy).
+서버에 있는 `systemctl` 을 씁니다 (`list-timers` 의 일반 열과 `systemctl show` 를 읽어서 `-o json` 이 없는 오래된 systemd 도 됨). 목록은 어느 계정이나 볼 수 있고, 바꾸는 것은 root 가 아니면 비밀번호 없는 `sudo -n`, 또는 sudo 가 비밀번호를 물을 수 있는 터미널로 — **서비스** 와 같습니다. 다른 확장·작업: `executeCommand('dari.timers', { host: 'web', action: 'report' })` 는 화면 없이 목록을 돌려주고, `{ host: 'web', timer: 'backup', action: 'status' }` 는 그 동작을 합니다 (action: status, journal, run, start, stop, enable, disable, cat, copy. 타이머를 바꾸는 동작은 목록에서처럼 동작 메뉴를 엶).
 
 ## 패키지 업데이트
 
@@ -437,7 +437,7 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 - **호스트 키 삭제** (호스트 우클릭): `ssh-keygen -R` 처럼 그 호스트의 저장된 키를 모두 지웁니다. `@revoked`·`@cert-authority` 줄과 와일드카드 항목은 그대로 둡니다.
 - 호스트 키가 바뀌어 연결이 거부되면 경고 창에 그 호스트의 **호스트 키 관리…** 버튼이 있습니다.
 - `known_hosts` 를 바꾸기 전에는 항상 확인을 받고, 이전 파일은 `known_hosts.old` 로 남깁니다.
-- 다른 확장·작업: `executeCommand('dari.manageHostKeys', { host: 'web', action: 'list' | 'recheck' | 'replace' | 'forget' })` 는 화면 없이 결과를 돌려줍니다.
+- 다른 확장·작업: `executeCommand('dari.manageHostKeys', { host: 'web', action: 'list' | 'recheck' | 'replace' | 'forget' })` 는 `list`·`recheck` 이면 화면 없이 결과를 돌려줍니다. `replace`·`forget` 은 목록에서처럼 먼저 묻습니다.
 
 ## 네트워크
 
@@ -474,7 +474,7 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 - **텍스트로 열기** (위쪽) 는 파일을 읽기 전용 탭에. **다른 계정…** (위쪽) 은 다른 사람의 키를 root 또는 비밀번호 없는 `sudo -n` 으로 읽어 보여 줍니다 (비밀번호를 묻지 않음) — 보기만 하고 바꾸지 않음.
 - 기본 파일만 다룹니다. `sshd_config` 의 `AuthorizedKeysFile` 이 다른 파일을 가리키거나 `PubkeyAuthentication` 이 꺼져 있으면 맨 위 줄에 표시. 서버에 설치하는 것은 없습니다 (`sh`, `cat`, `stat`, `sha256sum` 또는 `cksum`, `cp`, `mv`).
 
-다른 확장·작업: `executeCommand('dari.authorizedKeys', { host: 'web', action: 'report' })` 는 읽은 파일과 로그인한 키를 돌려줍니다. `action: 'add'` 와 `key` (텍스트) 또는 `keyFile`, `action: 'remove'` 와 `fingerprint` (위험한 지우기는 `force: true` 가 필요, 못 들어가게 되는 것은 항상 거부), 다른 계정은 `user` (보기 전용).
+다른 확장·작업: `executeCommand('dari.authorizedKeys', { host: 'web', action: 'report' })` 는 읽은 파일과 로그인한 키를 돌려줍니다. `action: 'add'` 와 `key` (텍스트) 또는 `keyFile`, `action: 'remove'` 와 `fingerprint` (위험한 지우기는 `force: true` 가 필요, 못 들어가게 되는 것은 항상 거부), 다른 계정은 `user` (보기 전용). `add`·`remove` 를 묻지 않고 하는 것 (`force` 포함) 은 확장 자체 테스트에서만.
 
 ## 웹 서버 (nginx / Apache)
 
@@ -487,7 +487,7 @@ BusyBox 서버(Alpine)의 `crontab` 은 root 만 쓸 수 있어서, 그렇다고
 - **접근·오류 로그 따라가기**: 터미널에서 `tail -F` (Ctrl+C 로 멈춤), 로그가 root 것이면 `sudo -n` 으로.
 - root 가 필요한 일이라 다른 계정은 비밀번호 없는 `sudo -n` 을 씁니다. sudo 가 비밀번호를 원하면 그 명령 (`sudo nginx -t && sudo systemctl reload nginx`) 을 sudo 가 물을 수 있는 터미널에서 실행하도록 제안합니다. root 가 아니면 nginx 는 시험조차 못 하므로 (pid 파일을 엶) 목록에 "설정 시험에 root 필요" 로 표시하고 사이트는 파일에서 읽습니다. 서버에 설치하는 것은 없습니다.
 
-다른 확장·작업: `executeCommand('dari.webServer', { host: 'web', action: 'report' })` 는 읽은 서버와 사이트를 돌려줍니다. `action: 'test' | 'reload'`, `site` 와 `'enable' | 'disable'` (`reload: true` 일 때만 다시 읽기), `site` (또는 `file`, `line`) 와 `'open'`, `log` 나 `site` 와 `'logs'`. 두 서버가 다 있으면 `server: 'nginx' | 'apache'` 로 고릅니다.
+다른 확장·작업: `executeCommand('dari.webServer', { host: 'web', action: 'report' })` 는 읽은 서버와 사이트를 돌려줍니다. `action: 'test' | 'reload'`, `site` 와 `'enable' | 'disable'` (`reload: true` 일 때만 다시 읽기), `site` (또는 `file`, `line`) 와 `'open'`, `log` 나 `site` 와 `'logs'`. 두 서버가 다 있으면 `server: 'nginx' | 'apache'` 로 고릅니다. `reload`·`enable`·`disable` 을 바로 하는 것은 확장 자체 테스트에서만이고, 평소에는 메뉴를 엽니다.
 
 ## 서버에서 검색
 

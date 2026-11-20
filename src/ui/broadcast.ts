@@ -6,6 +6,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { mustConfirm } from '../core/unattended'
 import { describeProfile } from '../config/profile'
 import { BroadcastEvent, BroadcastMember, inputBroadcast, MIN_MEMBERS } from '../terminal/broadcast'
 import { plainTerminalName, SshPseudoterminal, sshPtyFor } from '../terminal/sshPty'
@@ -18,7 +19,10 @@ interface BroadcastArgs {
     /** Terminal names, or 'all' connected SSH terminals */
     terminals?: string[] | 'all'
     action?: 'start' | 'stop'
-    /** false: start without the confirmation (tests, keybindings the user set up deliberately) */
+    /**
+     * false: start without the confirmation — test mode only (SEC-26): a keybinding the user wrote
+     * cannot be told apart from another extension. "Toggle Broadcast Input" starts without it.
+     */
     confirm?: boolean
 }
 
@@ -58,7 +62,7 @@ function sshMembers (list: BroadcastMember[] = inputBroadcast.list()): SshPseudo
     return list.filter((m): m is SshPseudoterminal => m instanceof SshPseudoterminal)
 }
 
-export function setupBroadcast (reg: Register): vscode.Disposable[] {
+export function setupBroadcast (reg: Register, testMode: boolean): vscode.Disposable[] {
     /** Tab name of each member before the marker was added */
     const names = new Map<SshPseudoterminal, string>()
     const item = vscode.window.createStatusBarItem('dari.broadcast', vscode.StatusBarAlignment.Left, 51)
@@ -129,7 +133,8 @@ export function setupBroadcast (reg: Register): vscode.Disposable[] {
 
     const tooFew = (n: number): Error => new Error(t('Broadcast input needs at least two connected SSH terminals; {0} chosen.', n))
 
-    const start = async (args: BroadcastArgs): Promise<string[] | undefined> => {
+    /** `toggle`: the shortcut, which starts on all terminals without the confirmation */
+    const start = async (args: BroadcastArgs, toggle = false): Promise<string[] | undefined> => {
         const open = connectedTerminals()
         const label = (p: SshPseudoterminal): string => {
             const terminal = open.find(e => e.pty === p)?.terminal
@@ -164,7 +169,7 @@ export function setupBroadcast (reg: Register): vscode.Disposable[] {
         if (chosen.length < MIN_MEMBERS) {
             throw tooFew(chosen.length)
         }
-        if (args.confirm !== false) {
+        if (!toggle && mustConfirm(testMode, args.confirm)) {
             const go = t('Start Broadcasting')
             const pick = await vscode.window.showWarningMessage(
                 t('Broadcast input to {0} terminals? Everything you type in one of them (including Ctrl+C) is also typed into the others.', chosen.length),
@@ -216,7 +221,7 @@ export function setupBroadcast (reg: Register): vscode.Disposable[] {
                 void vscode.window.showInformationMessage(t('SSH: broadcast input needs at least two connected SSH terminals ({0} open).', open.length))
                 return undefined
             }
-            return start({ terminals: 'all', confirm: false })
+            return start({ terminals: 'all' }, true)
         }),
     ]
 }

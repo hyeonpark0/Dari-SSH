@@ -5,6 +5,7 @@
 import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { harmlessArgs } from '../core/unattended'
 import { SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { openSshTerminal } from '../terminal/sshPty'
 import { DownloadArchiveArgs, downloadFolderArchive, offerArchiveUpload, UploadArchiveArgs, uploadFolderArchive } from './archiveTransfer'
@@ -144,8 +145,11 @@ export function registerSftpCommands (ctx: CommandContext, reg: Register): vscod
         reg('download', t('Download'), (clicked, selected) => download(clicked, selected)),
         reg('upload', t('Upload'), (clicked, selected) => upload(ctx, clicked, selected, false)),
         reg('uploadFolder', t('Upload folder'), (clicked, selected) => upload(ctx, clicked, selected, true)),
-        reg('downloadArchive', t('Download as archive'), (clicked, _selected, args) => downloadFolderArchive(ctx, clicked, args as DownloadArchiveArgs | undefined)),
-        reg('uploadArchive', t('Upload as archive'), (clicked, _selected, args) => uploadFolderArchive(ctx, clicked, args as UploadArchiveArgs | undefined)),
+        // SEC-26: local and remote targets, `merge` and `exclude` only in test mode (the dialogs ask otherwise)
+        reg('downloadArchive', t('Download as archive'), (clicked, _selected, args) =>
+            downloadFolderArchive(ctx, clicked, harmlessArgs(ctx.testMode, (args ?? {}) as DownloadArchiveArgs, []))),
+        reg('uploadArchive', t('Upload as archive'), (clicked, _selected, args) =>
+            uploadFolderArchive(ctx, clicked, harmlessArgs(ctx.testMode, (args ?? {}) as UploadArchiveArgs, ['host']))),
         reg('chmod', t('Change permissions'), (clicked, selected) => chmod(ctx, clicked, selected)),
         reg('copyRemotePath', t('Copy remote path'), async (clicked, selected) => {
             const paths = targets(clicked, selected).map(u => u.path)

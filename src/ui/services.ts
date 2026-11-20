@@ -9,6 +9,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { runsUnattended } from '../core/unattended'
 import { errorMessage } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { sh } from '../sftp/shellFs'
@@ -356,7 +357,8 @@ async function direct (ctx: CommandContext, profile: HostProfile, ref: string, a
     if (!s) {
         throw new Error(t('{0}: no service {1}', profile.name, ref))
     }
-    if (typeof action === 'string' && (ACTIONS as string[]).includes(action)) {
+    // SEC-26: a change runs straight away only in test mode; otherwise the action menu (and its confirmation)
+    if (typeof action === 'string' && (ACTIONS as string[]).includes(action) && runsUnattended(ctx.testMode, action, ['journal', 'status', 'cat', 'copy'])) {
         await runAction(ctx, profile, list.uid, s, action as Action, false)
     } else {
         await pickAction(ctx, profile, list.uid, s)

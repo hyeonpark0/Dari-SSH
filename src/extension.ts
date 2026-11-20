@@ -166,6 +166,8 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         holds,
         knownHosts,
         extensionUri: context.extensionUri,
+        // SEC-26: arguments that skip a confirmation are for the E2E suite only
+        testMode: context.extensionMode === vscode.ExtensionMode.Test,
     }
     context.subscriptions.push(tree, vscode.window.createTreeView('dari.hosts', {
         treeDataProvider: tree,

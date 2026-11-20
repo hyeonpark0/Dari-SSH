@@ -13,6 +13,7 @@ import * as os from 'os'
 import * as path from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { harmlessArgs } from '../core/unattended'
 import { shellQuote } from '../core/util'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { formatBytes } from '../ssh/serverStatus'
@@ -412,6 +413,7 @@ export function zmodemHook (pty: SshPseudoterminal, start: ZmodemStart, io: Zmod
         : startSend(pty, start, io, done, mine?.kind === 'send' ? mine : undefined)
 }
 
+/** Command arguments; SEC-26: outside test mode only `terminal` and `paths` (the dialogs still ask) */
 interface ZmodemArgs {
     /** Tab name (without markers); default: the active terminal */
     terminal?: string
@@ -425,7 +427,7 @@ interface ZmodemArgs {
     onExists?: ExistsPolicy
 }
 
-function parseArgs (arg: unknown): ZmodemArgs {
+function parseAnyArgs (arg: unknown): ZmodemArgs {
     // From a terminal menu the argument is a terminal or a URI, not options
     return arg && typeof arg === 'object' && !('processId' in arg) && !(arg instanceof vscode.Uri) ? arg as ZmodemArgs : {}
 }
@@ -465,7 +467,9 @@ function runPlanned (pty: SshPseudoterminal, command: string, plan: Plan): Promi
     })
 }
 
-export function registerZmodemCommands (reg: Register): vscode.Disposable[] {
+export function registerZmodemCommands (reg: Register, testMode: boolean): vscode.Disposable[] {
+    // SEC-26: local files and folders (and what to do with existing files) only in test mode
+    const parseArgs = (arg: unknown): ZmodemArgs => harmlessArgs(testMode, parseAnyArgs(arg), ['terminal', 'paths'])
     return [
         reg('zmodemSend', t('Send files with ZModem'), async (arg: unknown): Promise<ZmodemResult | undefined> => {
             if (!enabled()) {

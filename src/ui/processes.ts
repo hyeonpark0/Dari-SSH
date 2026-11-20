@@ -9,6 +9,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { mustConfirm } from '../core/unattended'
 import { errorMessage } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { sh } from '../sftp/shellFs'
@@ -202,7 +203,15 @@ async function direct (ctx: CommandContext, profile: HostProfile, pid: number, s
     if (!p) {
         throw new Error(t('{0}: no process {1}', profile.name, String(pid)))
     }
-    await end(ctx, profile, list.uid, p, signal === 'KILL' ? 'KILL' : 'TERM', false)
+    const sig: Signal = signal === 'KILL' ? 'KILL' : 'TERM'
+    // SEC-26: without the confirmation only in test mode
+    if (mustConfirm(ctx.testMode, false)) {
+        if (await confirmEnd(profile, p, sig)) {
+            await end(ctx, profile, list.uid, p, sig, true)
+        }
+        return
+    }
+    await end(ctx, profile, list.uid, p, sig, false)
 }
 
 export function registerProcessCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {

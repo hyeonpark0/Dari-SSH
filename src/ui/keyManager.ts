@@ -17,12 +17,16 @@
  * - `forgetPassphrase` with `path` → `{ forgotten }`
  * - `useInHost` with `path`, `profileId` → the host's privateKeys
  * - `delete` with `path`, `trash?` (default true) → `{ deleted }` (the files removed)
+ *
+ * SEC-26: outside test mode only `list` and `copyPublicKey` run without UI. The others show what
+ * the list shows: the key's action menu for a `path`, the generate / import steps otherwise.
  */
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
+import { runsUnattended } from '../core/unattended'
 import { HostProfile } from '../config/profile'
 import { passphraseKey } from '../config/secrets'
 import {
@@ -30,7 +34,9 @@ import {
     listKeys, loadKeyFile, replaceKeyFile, samePath, sshDirectory, WrongPassphraseError, writeKeyPair,
 } from '../ssh/keyManager'
 import { NewKeyType, publicKeyLine } from '../ssh/keySetup'
+import { addAuthorizedKey } from './authorizedKeys'
 import { CommandContext, pickHost, resolveHost } from './common'
+import { setupKeyAuth } from './keySetup'
 import type { Register } from './commands'
 
 /** One key as returned to executeCommand callers */
@@ -574,14 +580,14 @@ async function runKeyAction (ctx: CommandContext, k: KeyFileInfo, action: KeyAct
             await useInHostInteractive(ctx, k)
             return true
         case 'setup':
-            await vscode.commands.executeCommand('dari.setupKeyAuth', { keyPath: k.path })
+            await setupKeyAuth(ctx, undefined, k.path)
             return true
         case 'authorized': {
             const profile = await pickHost(ctx, t('SSH: Add {0} to authorized_keys', k.name), { allowQuick: true })
             if (profile) {
-                const r = await vscode.commands.executeCommand<{ added: number, skipped: number } | undefined>('dari.authorizedKeys', { profileId: profile.id, action: 'add', key: publicKeyOf(k) })
+                const r = await addAuthorizedKey(ctx, profile, publicKeyOf(k))
                 if (r) {
-                    void vscode.window.showInformationMessage(r.added
+                    void vscode.window.showInformationMessage(r.added.length
                         ? t('{0}: the key was added to authorized_keys.', profile.name)
                         : t('{0}: the key was already in authorized_keys.', profile.name))
                 }
@@ -653,12 +659,36 @@ async function manageInteractive (ctx: CommandContext): Promise<void> {
     }
 }
 
+/** SEC-26: a scripted change outside test mode — the same steps as from the list */
+async function actionInteractive (ctx: CommandContext, a: KeyArgs): Promise<void> {
+    if (a.action === 'generate' || a.action === 'import') {
+        const made = a.action === 'generate' ? await generateInteractive(ctx) : await importInteractive(ctx)
+        if (made) {
+            vscode.window.setStatusBarMessage(t('$(check) Saved {0}', made.path), 4000)
+        }
+        return
+    }
+    if (str(a.path) === undefined) {
+        await manageInteractive(ctx)
+        return
+    }
+    const k = needKey(ctx, a)
+    const action = await keyActions(ctx, k, await passphraseSaved(ctx, k))
+    if (action) {
+        await runKeyAction(ctx, k, action)
+    }
+}
+
 export function registerKeyManagerCommands (ctx: CommandContext, reg: Register): vscode.Disposable[] {
     return [
         reg('manageKeys', t('Manage user keys'), async (arg?: unknown): Promise<unknown> => {
             const a: KeyArgs = arg && typeof arg === 'object' ? arg as KeyArgs : {}
             if (a.action !== undefined) {
-                return runAction(ctx, a)
+                if (runsUnattended(ctx.testMode, a.action, ['list', 'copyPublicKey'])) {
+                    return runAction(ctx, a)
+                }
+                await actionInteractive(ctx, a)
+                return undefined
             }
             await manageInteractive(ctx)
             return undefined
