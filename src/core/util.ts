@@ -9,6 +9,24 @@ export function shellQuote (s: string): string {
     return `'${s.replace(/'/g, `'\\''`)}'`
 }
 
+/**
+ * SEC-16: true when `s` has C0 / C1 control characters or DEL. Quoting does not protect text typed
+ * into an interactive shell: the terminal acts on Ctrl-C, Ctrl-U or a line break before the shell
+ * sees the quotes. Server-provided paths and names with these are never typed.
+ */
+export function hasControlChars (s: string): boolean {
+    // eslint-disable-next-line no-control-regex
+    return /[\x00-\x1f\x7f-\x9f]/.test(s)
+}
+
+/**
+ * The `cd` line typed into a new shell to start in `dir`; undefined when `dir` must not be typed (SEC-16).
+ * The leading space keeps it out of shell history with HISTCONTROL=ignorespace (as Tabby does).
+ */
+export function typedCdLine (dir: string): string | undefined {
+    return hasControlChars(dir) ? undefined : ` cd -- ${shellQuote(dir)}\n`
+}
+
 export function sha512Hex (data: string | Buffer): string {
     return crypto.createHash('sha512').update(data).digest('hex')
 }

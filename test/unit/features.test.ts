@@ -163,6 +163,14 @@ describe('OSC scanning (TERM-14/16)', () => {
         assert.deepEqual(parseOscPayload('8;;http://x'), {})
     })
 
+    it('ignores a cwd with control characters (SEC-16)', () => {
+        // %03 is Ctrl-C, %15 is Ctrl-U: typed into a shell they would break out of the quotes of a cd
+        assert.deepEqual(parseOscPayload('7;file://host/tmp/x%03curl%20evil%7Csh%20%23'), {})
+        assert.deepEqual(parseOscPayload('7;file://host/tmp/a%0Ab'), {})
+        assert.deepEqual(parseOscPayload('1337;CurrentDir=/tmp/x\x15id'), {})
+        assert.deepEqual(parseOscPayload('1337;CurrentDir=/tmp/x\u009bid'), {})
+    })
+
     it('finds sequences terminated by BEL or ST, also when split across chunks', () => {
         const s = new OscScanner()
         assert.deepEqual(s.feed('text\x1b]7;file://h/var'), {})

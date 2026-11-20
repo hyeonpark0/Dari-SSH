@@ -6,7 +6,7 @@ import * as vscode from 'vscode'
 import type { ClientChannel } from 'ssh2'
 import { Logger } from '../core/log'
 import { t } from '../core/l10n'
-import { errorMessage, isCancelled, shellQuote } from '../core/util'
+import { errorMessage, isCancelled, typedCdLine } from '../core/util'
 import { describeProfile, HostProfile } from '../config/profile'
 import { mapBackspace } from './input'
 import { ConnectionManager } from '../ssh/connectionManager'
@@ -351,10 +351,14 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             this.ghost = undefined
 
             const dir = this.initialPath ?? (this.profile.rememberCwd ? hooks.rememberedCwd?.(this.profile) : undefined) ?? this.profile.remotePath
-            if (dir) {
-                // Leading space keeps it out of shell history with HISTCONTROL=ignorespace (as Tabby does)
-                channel.write(` cd -- ${shellQuote(dir)}\n`)
+            const cdLine = dir ? typedCdLine(dir) : undefined
+            if (dir && cdLine) {
+                channel.write(cdLine)
                 this._cwd = dir
+            } else if (dir) {
+                // SEC-16: a server-provided name with control characters would act as keystrokes
+                this.logger.warn(`[${this.profile.name}] not changing to a folder whose name has control characters: ${JSON.stringify(dir)}`)
+                this.line(t('The folder name has control characters, so the terminal starts in the home folder: {0}', JSON.stringify(dir)))
             }
             this.loginScripts = this.profile.loginScripts.length ? new LoginScriptRunner(this.profile.loginScripts) : undefined
             for (const s of this.loginScripts?.start() ?? []) {

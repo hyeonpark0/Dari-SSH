@@ -6,6 +6,7 @@
  * Like Tabby's OSCProcessor, but on decoded text and tolerant of sequences split across chunks.
  * The output itself is passed through unchanged.
  */
+import { hasControlChars } from '../core/util'
 
 export interface OscEvents {
     cwd?: string
@@ -16,6 +17,11 @@ const MAX_PENDING = 4096
 // ESC ] <payload> terminated by BEL or ESC \
 // eslint-disable-next-line no-control-regex
 const OSC_RE = /\x1b\]([^\x07\x1b]*)(?:\x07|\x1b\\)/g
+
+/** SEC-16: a cwd with control characters is ignored (it may be typed into a shell later) */
+function cwdEvent (cwd: string): OscEvents {
+    return hasControlChars(cwd) ? {} : { cwd }
+}
 
 export function parseOscPayload (payload: string): OscEvents {
     const sep = payload.indexOf(';')
@@ -28,15 +34,15 @@ export function parseOscPayload (payload: string): OscEvents {
         const m = /^file:\/\/[^/]*(\/.*)$/.exec(value)
         if (m) {
             try {
-                return { cwd: decodeURIComponent(m[1]) }
+                return cwdEvent(decodeURIComponent(m[1]))
             } catch {
-                return { cwd: m[1] }
+                return cwdEvent(m[1])
             }
         }
         return {}
     }
     if (code === '1337' && value.startsWith('CurrentDir=')) {
-        return { cwd: value.slice('CurrentDir='.length) }
+        return cwdEvent(value.slice('CurrentDir='.length))
     }
     if (code === '0' || code === '2') {
         return { title: value }
