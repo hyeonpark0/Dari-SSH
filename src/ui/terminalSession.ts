@@ -66,11 +66,14 @@ export function setupTerminalSessions (ctx: CommandContext, workspaceState: vsco
         const enter = t('Enter password')
         const notHere = t('Not in this terminal')
         let pick: string | undefined
+        // SEC-35: the prompt is only text in the output: a nested ssh, a container or a log being
+        // shown can print it too, so the offer says so (and when the password is shared by a profile)
+        const sharedBy = pty.profile.authProfilePassword && pty.profile.authProfileName ? pty.profile.authProfileName : undefined
+        const message = sharedBy
+            ? t('SSH {0}: a sudo prompt for {1} appeared. Enter the saved password of the authentication profile {2} (used by other hosts too)? Only if this is sudo on {0}, not a nested ssh, a container or a log being shown.', pty.profile.name, user, sharedBy)
+            : t('SSH {0}: a sudo prompt for {1} appeared. Enter the saved password? Only if this is sudo on {0}, not a nested ssh, a container or a log being shown.', pty.profile.name, user)
         try {
-            pick = await vscode.window.showInformationMessage(
-                t('SSH {0}: sudo is asking for the password of {1}. Enter the saved password?', pty.profile.name, user),
-                enter, notHere,
-            )
+            pick = await vscode.window.showInformationMessage(message, enter, notHere)
         } finally {
             offering.delete(pty)
         }
