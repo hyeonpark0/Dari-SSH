@@ -160,6 +160,16 @@ describe('command suggestions: history (TERM-31)', () => {
             assert.ok(!looksSecret(s), s)
         }
     })
+
+    it('recognizes more kinds of secrets (SEC-32)', () => {
+        for (const s of ['export AWS_SECRET_ACCESS_KEY=abc', 'docker login -u me -p s3cret registry.example', 'curl -H "Authorization: Bearer eyJabc" https://x',
+            'htpasswd -b .htpasswd admin pw', 'echo pw | sudo -S apt update', 'smbclient //srv/share -U me%pw', 'cloudflared access ssh --service-token-secret x']) {
+            assert.ok(looksSecret(s), s)
+        }
+        for (const s of ['docker login registry.example', 'sudo -s', 'htpasswd .htpasswd admin', 'ssh -o PubkeyAuthentication=yes h', 'df -h /']) {
+            assert.ok(!looksSecret(s), s)
+        }
+    })
 })
 
 describe('command suggestions: drawing and the catalog (TERM-31)', () => {
