@@ -8,7 +8,7 @@
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
-import { sha512Hex } from '../core/util'
+import { sha512Hex, shellQuote } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { sh } from '../sftp/shellFs'
@@ -178,8 +178,12 @@ class CrontabFileSystem implements vscode.FileSystemProvider {
             throw vscode.FileSystemError.Unavailable(t('Unknown host: {0}', uri.authority))
         }
         const user = new URLSearchParams(uri.query).get('user') || profile.user || ''
+        // SEC-23: every path checks the user (the query of a dari-crontab: URI can be anything)
+        if (user && !/^[A-Za-z0-9._-]+$/.test(user)) {
+            throw vscode.FileSystemError.Unavailable(t('Not a user name: {0}', user))
+        }
         const own = !user || user === profile.user
-        return { profile, user, command: own ? 'crontab' : profile.user === 'root' ? `crontab -u ${user}` : `sudo -n crontab -u ${user}` }
+        return { profile, user, command: own ? 'crontab' : profile.user === 'root' ? `crontab -u ${shellQuote(user)}` : `sudo -n crontab -u ${shellQuote(user)}` }
     }
 
     private explain (target: Target, text: string): string {
