@@ -10,7 +10,7 @@ import { t } from '../core/l10n'
 import { errorMessage } from '../core/util'
 import { FieldError, formToPatch, HostForm, hostToForm } from '../config/hostForm'
 import { AUTH_MODES, BACKSPACE_MODES, HostProfile, PROFILE_DEFAULTS, resolveUsername, SESSION_END_MODES } from '../config/profile'
-import { hostPasswordTarget, HostPasswordTarget, passwordChange } from '../config/secrets'
+import { hostPasswordTarget, HostPasswordTarget, passwordChange, staleSecretAction } from '../config/secrets'
 import { authLabels, CommandContext } from './common'
 import { AuthProfile } from '../config/authProfiles'
 
@@ -308,7 +308,8 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
                     }
                     const edited = typeof msg.password === 'string' ? msg.password : undefined
                     const before = passwordTarget()
-                    const change = passwordChange(edited, !!before && await ctx.secrets.get(before.key) !== undefined)
+                    const beforeValue = before ? await ctx.secrets.get(before.key) : undefined
+                    const change = passwordChange(edited, beforeValue !== undefined)
                     // Cancelled: nothing is saved and the page keeps its unsaved changes
                     if (change === 'delete' && before && !await confirmDelete(before, options)) {
                         return
@@ -325,6 +326,24 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
                             await ctx.ui.clearDeclined(target.key)
                         } else {
                             passwordErrors.push({ field: 'password', message: t('The password was not saved: enter a user name first') })
+                        }
+                    }
+                    if (change !== 'delete' && before && beforeValue !== undefined) {
+                        // SEC-38: user, address or port changed: the old password follows the host, or
+                        // is deleted when nothing uses it any more (never one another host still uses)
+                        const after = passwordTarget()
+                        const action = staleSecretAction({
+                            oldKey: before.key,
+                            newKey: after?.key,
+                            oldSaved: true,
+                            newSaved: !!after && await ctx.secrets.get(after.key) !== undefined,
+                            usedElsewhere: ctx.store.all().some(h => h.id !== hostId && ctx.store.passwordKeyOf(h) === before.key),
+                        })
+                        if (action === 'move' && after) {
+                            await ctx.secrets.set(after.key, beforeValue)
+                        }
+                        if (action !== 'keep') {
+                            await ctx.secrets.delete(before.key)
                         }
                     }
                     const saved = ctx.store.get(hostId)
