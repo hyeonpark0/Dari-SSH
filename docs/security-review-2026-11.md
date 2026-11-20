@@ -63,7 +63,7 @@
 
 | ID | 심각도 | 내용 | 위치 | 권고 |
 |---|---|---|---|---|
-| O-01 | Medium | 명령 인자만으로 확인 창을 건너뛰는 자동화 경로가 많음 (아래 목록) | `src/ui/*` | 아래 참고 |
+| O-01 | Medium | 명령 인자만으로 확인 창을 건너뛰는 자동화 경로가 많음 (아래 목록) | `src/ui/*` | **수정함** `c26065f` (SEC-26) — 아래 참고 |
 | O-02 | Medium | 붙여넣은 텍스트가 이 PC에 있는 경로이면 "드롭"으로 보고 바로 업로드함 (현재 폴더를 알면 묻지 않음) | `src/terminal/dropUpload.ts:36`, `src/ui/terminalDrop.ts:62` | 기본값 `dari.terminal.dropUpload`를 `ask`로 바꾸거나, `upload` 모드에서도 항목 수와 대상 폴더를 한 번 확인 |
 | O-03 | Low | 가짜 `[sudo] password for …:` 출력으로 저장된 비밀번호 입력 제안을 띄울 수 있음 (클릭 필요) | `src/terminal/sudoPrompt.ts:19`, `src/ui/terminalSession.ts` | 알림에 "중첩 ssh/컨테이너일 수 있음" 표시, 인증 프로필 공유 비밀번호는 제안하지 않기 |
 | O-04 | Low | sudo로 파일 저장 시 `cat > "$P"`가 심볼릭 링크를 따라 root로 씀 | `src/sftp/sudoFs.ts:113` | `[ -L "$P" ]`이면 거부하거나 링크 대상을 보여 주고 확인 (sudoedit 기본 동작) |
@@ -93,6 +93,15 @@
 영향 판단: VS Code 확장은 샌드박스가 없습니다. 악성 확장은 이미 `dari.hosts` 설정과 `~/.ssh/known_hosts`를 직접 고칠 수 있고, 그러면 저장된 비밀번호를 가로채는 연결도 만들 수 있습니다. 그래서 위 경로가 새 권한을 주는 것은 아니고, **심층 방어** 문제입니다. 명령 링크(`command:` URI)는 신뢰되지 않은 Markdown에서 막혀 있고, 이 확장은 URI 핸들러를 등록하지 않습니다.
 
 권고: E2E가 쓰는 "확인 생략" 옵션(`confirm:false`, `interactive:false`, `force`, `merge`, `text`/`file` 가져오기, `keyPath`, `action:'replace'`)은 `CommandContext`에 `testMode` 플래그를 두고 `ExtensionMode.Test`에서만 존중하는 방식이 좋습니다(SEC-14와 같은 방식). 호스트 미리 선택 같은 무해한 인자는 그대로 둡니다. 키바인딩 인자로 쓰는 `terminalBroadcast {confirm:false}`(코드 주석에 언급)는 유지 여부를 정해야 합니다.
+
+**수정 (`c26065f` fix(ui): honour confirmation-skipping arguments only in test mode, SEC-26).** `CommandContext.testMode`를 두고 `src/extension.ts`에서 `ExtensionMode.Test`일 때만 켭니다. 판단은 `src/core/unattended.ts`(`mustConfirm`, `runsUnattended`, `harmlessArgs`, `testOnly`)에 모았고 단위 테스트(`unattended.test.ts`)가 있습니다. 테스트 모드에서는 동작이 그대로라 E2E는 바꾸지 않았습니다.
+
+- 테스트 모드 밖에서는 위 목록의 인자가 명령 팔레트와 같은 확인·선택·미리보기로 돌아갑니다. `authorizedKeys` add/remove는 확인 창(`force` 무시), `manageHostKeys` forget/replace는 "호스트 키 잊기"/"다시 확인" 창, `importInventory {text|file}`는 미리보기와 질문, `manageKeys`는 `list`·`copyPublicKey` 밖이면 그 키의 동작 메뉴(또는 생성·가져오기 단계), `manageAuthProfiles`는 프로필 메뉴, `setupKeyAuth`는 키 선택, `useSudo`는 `password`·`interactive`를 무시합니다.
+- 서버를 바꾸는 `services`/`timers`/`dockerContainers`/`dockerCompose`/`webServer` 동작은 그 항목의 동작 메뉴를 엽니다(읽기 전용 동작은 그대로). `processes {pid}`와 호스트를 인자로 준 `forgetPassword`는 확인 창을 띄웁니다. `serverPorts {port}`는 포트 목록을 엽니다.
+- 터미널 입력: `terminalPasteSlowly {text}`·`terminalSendFile {path}`는 입력할 내용의 앞부분을 보여 주고 확인합니다. `runSnippet {broadcast:true}`는 어디서 실행할지 묻습니다(`false`는 그대로).
+- 파일: `downloadArchive`/`uploadArchive`는 `host`만 따르고 대상·`exclude`·`merge`는 창으로 묻습니다. `zmodemSend {files}`·`zmodemReceive {folder, onExists}`도 창으로 묻습니다(`terminal`, `paths`는 그대로). `exportSshConfig {destination:'file'}`은 대상 선택을 보여 줍니다. `renameGroup {to}`·`newGroup {name}`은 이름 칸에 채워 주기만 하고, `deleteGroup {confirm:false}`는 확인합니다.
+- `terminalBroadcast {confirm:false}`: VS Code는 사용자가 만든 키 바인딩과 다른 확장의 `executeCommand`를 구분할 방법을 주지 않으므로 테스트 모드에서만 따릅니다. 확인 없이 시작하는 길은 "여러 터미널 동시 입력 켜기/끄기"(Ctrl+Alt+Shift+B)가 이미 있습니다. CHANGELOG와 README에 적었습니다.
+- 키 관리자의 "키로 로그인하도록 설정"·"authorized_keys에 추가"는 명령을 거치지 않고 함수를 바로 부릅니다(사용자가 키와 호스트를 고른 뒤라 그대로 동작).
 
 ### Info (참고)
 
@@ -191,7 +200,7 @@
 
 ## 다음에 결정할 것
 
-1. **O-01** — 확인을 건너뛰는 명령 인자를 테스트 모드에서만 받을지 정하기 (권장: 예, 중앙 플래그 하나로).
+1. ~~**O-01** — 확인을 건너뛰는 명령 인자를 테스트 모드에서만 받을지 정하기 (권장: 예, 중앙 플래그 하나로).~~ 수정함: `c26065f` (SEC-26).
 2. **O-02** — 붙여넣기 업로드 기본값 정하기 (권장: `ask`로 바꾸거나 항상 한 번 확인).
 3. **O-04, O-10** — 관리자 권한과 신뢰에 관한 두 항목 정하기 (권장: 둘 다 막는 쪽).
    - O-04: sudo 저장이 심볼릭 링크를 따라가는 것을 막을지.
