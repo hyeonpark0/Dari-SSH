@@ -105,6 +105,18 @@ export function checkHostKey (entries: KnownHostEntry[], host: string, port: num
     return sameTypeOtherKey ? 'changed' : 'unknown'
 }
 
+/** Key types stored for this host (trusted keys only; no revoked or CA lines) */
+export function storedKeyTypes (entries: KnownHostEntry[], host: string, port: number): string[] {
+    const name = knownHostName(host, port)
+    const types: string[] = []
+    for (const e of entries) {
+        if (!e.marker && hostFieldMatches(e.hosts, name) && !types.includes(e.keyType)) {
+            types.push(e.keyType)
+        }
+    }
+    return types
+}
+
 export function formatKnownHostsLine (host: string, port: number, keyType: string, keyBase64: string): string {
     return `${knownHostName(host, port)} ${keyType} ${keyBase64}`
 }
@@ -170,6 +182,10 @@ export class KnownHostsStore {
 
     async check (host: string, port: number, keyType: string, keyBase64: string): Promise<HostKeyStatus> {
         return checkHostKey(await this.readEntries(), host, port, keyType, keyBase64)
+    }
+
+    async keyTypes (host: string, port: number): Promise<string[]> {
+        return storedKeyTypes(await this.readEntries(), host, port)
     }
 
     /** Appends a trusted key. Returns where it was stored. */

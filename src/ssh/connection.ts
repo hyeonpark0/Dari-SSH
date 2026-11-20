@@ -22,7 +22,8 @@ import { describeHostKey, HostKeyInfo } from './hostKey'
 import { HostKeyStatus, KnownHostsStore } from './knownHosts'
 import { expandProxyCommandTokens, parseProxyCommand, ProxyProcess, spawnProxyCommand } from './transport'
 import { connectViaProxy } from './proxy'
-import { resolveAlgorithms } from './algorithms'
+import { defaultServerHostKeyAlgorithms, resolveAlgorithms, supportedAlgorithms } from './algorithms'
+import { preferredHostKeyAlgorithms } from './hostKeyCatalog'
 import { ForwardManager } from '../forward/forwarder'
 import { connect as netConnect } from 'net'
 import { defaultDisplay, fakeCookie, MIT_COOKIE, parseDisplay, readXauthCookie, X11Display, X11SetupRewriter } from './x11'
@@ -48,6 +49,8 @@ export interface HostKeyQuestion {
     keyType: string
     fingerprint: string
     knownHostsPath: string
+    /** SEC-20: status 'unknown', but keys of these other types are stored for the host */
+    otherKeyTypes?: string[]
 }
 
 /** Why a password is asked again: the stored one failed, or the one just typed was wrong. */
@@ -235,6 +238,8 @@ export class SshConnection {
     private passwordPrompts = 0
     private triedSavedPassword = false
     private hostKeyRejected?: string
+    /** Key types in known_hosts for this host, read before each connect (SEC-20) */
+    private storedHostKeyTypes: string[] = []
     private authError?: Error
     /** What the last auth request sent; becomes authInfo on success */
     private attemptAuth?: AuthInfo
@@ -382,6 +387,7 @@ export class SshConnection {
             this._username = username
             await this.prepareAuth(username)
             const sock = await this.openTransport(username, signal)
+            this.storedHostKeyTypes = this.deps.verifyHostKeys() ? await this.deps.knownHosts.keyTypes(p.host, p.port).catch(() => []) : []
             await this.openClient(username, signal, sock)
             this.setState('connected')
             void this.forwards.startProfileForwards()
@@ -544,6 +550,12 @@ export class SshConnection {
 
             this.message(t('Connecting to {0}…', describeProfile({ ...p, user: username })))
             const algo = resolveAlgorithms(p.algorithms)
+            // SEC-20: like OpenSSH, ask for the key types already stored first, so a server that has
+            // one shows that key (a man in the middle can't avoid the check by offering another type)
+            const prefer = algo.algorithms.serverHostKey ? undefined : preferredHostKeyAlgorithms(this.storedHostKeyTypes, defaultServerHostKeyAlgorithms(), supportedAlgorithms('serverHostKey'))
+            if (prefer) {
+                algo.algorithms.serverHostKey = prefer
+            }
             if (algo.unsupported.length) {
                 this.message(`${WARN} ${t('Algorithms not supported and ignored: {0}', algo.unsupported.join(', '))}`)
             }
@@ -617,6 +629,7 @@ export class SshConnection {
             keyType: info.type,
             fingerprint: info.fingerprint,
             knownHostsPath: this.deps.knownHosts.filePath,
+            ...(status === 'unknown' && this.storedHostKeyTypes.length ? { otherKeyTypes: this.storedHostKeyTypes.filter(type => type !== info.type) } : {}),
         })
         if (status !== 'unknown') {
             // A changed or revoked key is never accepted from here, whatever the UI returned (CONN-13)
