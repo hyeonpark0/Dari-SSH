@@ -4,6 +4,7 @@
  */
 import { ForwardSpec, parseForwardSetting } from '../forward/spec'
 import { t } from '../core/l10n'
+import { isPlainHostName } from './quickConnect'
 import { LoginScript, parseLoginScripts } from '../terminal/loginScripts'
 import { parseProxySetting, ProxySpec } from '../ssh/proxy'
 import { AlgorithmSettings, parseAlgorithmSetting } from '../ssh/algorithms'
@@ -155,6 +156,9 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
     const host = str(r.host)
     if (!host) {
         errors.push(t('host is empty'))
+    } else if (!isPlainHostName(host)) {
+        // SEC-21
+        errors.push(t('host has characters a host name cannot have (spaces, control characters, , * ? ! #): {0}', JSON.stringify(host)))
     }
     let protocol: HostProtocol = 'ssh'
     if (r.protocol !== undefined && r.protocol !== null && r.protocol !== '') {
