@@ -66,7 +66,7 @@
 | O-01 | Medium | 명령 인자만으로 확인 창을 건너뛰는 자동화 경로가 많음 (아래 목록) | `src/ui/*` | 아래 참고 |
 | O-02 | Medium | 붙여넣은 텍스트가 이 PC에 있는 경로이면 "드롭"으로 보고 바로 업로드함 (현재 폴더를 알면 묻지 않음) | `src/terminal/dropUpload.ts:36`, `src/ui/terminalDrop.ts:62` | 기본값 `dari.terminal.dropUpload`를 `ask`로 바꾸거나, `upload` 모드에서도 항목 수와 대상 폴더를 한 번 확인 |
 | O-03 | Low | 가짜 `[sudo] password for …:` 출력으로 저장된 비밀번호 입력 제안을 띄울 수 있음 (클릭 필요) | `src/terminal/sudoPrompt.ts:19`, `src/ui/terminalSession.ts` | 알림에 "중첩 ssh/컨테이너일 수 있음" 표시, 인증 프로필 공유 비밀번호는 제안하지 않기 |
-| O-04 | Low | sudo로 파일 저장 시 `cat > "$P"`가 심볼릭 링크를 따라 root로 씀 | `src/sftp/sudoFs.ts:113` | `[ -L "$P" ]`이면 거부하거나 링크 대상을 보여 주고 확인 (sudoedit 기본 동작) |
+| O-04 | Low | **수정함 (`6f13845`, SEC-28)** — sudo로 파일 저장 시 `cat > "$P"`가 심볼릭 링크를 따라 root로 씀 | `src/sftp/sudoFs.ts` `sudoScripts.write` | 심볼릭 링크면 저장을 거부하고 오류에 링크와 대상을 알림 (sudoedit 기본 동작). GNU dd는 `oflag=nofollow`로 검사 뒤 바뀐 링크도 거부, BusyBox는 쓰기 바로 전에 검사. 임시 파일은 서버 난수 이름에 `set -C`로 새로 만들 때만 쓰고, 기존 파일 사본은 sticky `/tmp`에 둠. 단위 테스트(실제 sh)·E2E·Docker(Debian·Alpine) |
 | O-05 | Low | tar 추출이 절대 경로·폴더 밖을 가리키는 심볼릭 링크를 그대로 만들고, 하드 링크 원본 경로의 상위 링크는 검사하지 않음 | `src/sftp/tarLocal.ts:522`, `:390` | 폴더 밖 대상 링크는 만들지 않고 보고 (실제 서버 아카이브에 절대 링크가 흔해 동작 변화가 큼) |
 | O-06 | Low | 비밀이 로그와 "진단 정보 복사"에 들어갈 수 있음: 펼친 ProxyCommand, 여러 호스트 실행의 채운 명령 | `src/ssh/connection.ts:437`, `src/ui/multiRun.ts:102` | 템플릿만 기록하거나 값 마스킹, 진단 안내문에 "명령이 포함될 수 있음" 추가 |
 | O-07 | Low | Tabby 가져오기가 로그인 스크립트(`send`에 비밀번호가 흔함)를 settings.json에 평문으로 넣음 (Settings Sync로 올라감) | `src/config/tabbyImport.ts:183` | 가져오기 전에 경고, 또는 비밀번호처럼 보이는 send는 제외 |
