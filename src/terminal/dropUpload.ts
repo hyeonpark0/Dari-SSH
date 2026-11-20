@@ -4,6 +4,9 @@
  * `handleInput`, so a piece of input that is nothing but existing local paths is taken as a drop:
  * the files are uploaded into the shell's current folder instead of the paths being typed.
  *
+ * A pasted path that exists locally looks the same as a drop, and the server picks the current
+ * folder, so the user always confirms before anything is uploaded (SEC-27).
+ *
  * The current folder comes from the shell's OSC 7 report, else from a window title in the common
  * `user@host: dir` form (bash's default PS1 on Debian / Ubuntu sets it), else the user picks one.
  * No `vscode` import (unit tested).
@@ -140,6 +143,30 @@ export function expandHome (dir: string, home: string): string {
         return home
     }
     return dir.startsWith('~/') ? path.posix.join(home, dir.slice(2)) : dir
+}
+
+export type DropUploadMode = 'upload' | 'ask' | 'off'
+
+/**
+ * The `dari.terminal.dropUpload` mode; anything else is `ask`, the default (SEC-27: pasting a local
+ * path that exists looks like a drop, so nothing is uploaded without the user saying so).
+ */
+export function dropUploadMode (value: unknown): DropUploadMode {
+    return value === 'upload' || value === 'off' ? value : 'ask'
+}
+
+/**
+ * The names of the dropped items for a confirmation (SEC-27): the first `max` names, and how many
+ * more there are.
+ */
+export function dropItemNames (
+    paths: readonly string[],
+    max = 5,
+    platform: NodeJS.Platform = process.platform,
+): { names: string[], more: number } {
+    const pathApi = platform === 'win32' ? path.win32 : path.posix
+    const names = paths.slice(0, max).map(p => pathApi.basename(p) || p)
+    return { names, more: Math.max(0, paths.length - max) }
 }
 
 /** Remote path for a dropped local item inside `dir` */

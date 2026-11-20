@@ -2355,15 +2355,15 @@
         "dari.terminal.dropUpload": {
           "type": "string",
           "enum": [
-            "upload",
             "ask",
+            "upload",
             "off"
           ],
-          "default": "upload",
+          "default": "ask",
           "scope": "application",
           "enumDescriptions": [
-            "%config.terminal.dropUpload.enumDescriptions.upload%",
             "%config.terminal.dropUpload.enumDescriptions.ask%",
+            "%config.terminal.dropUpload.enumDescriptions.upload%",
             "%config.terminal.dropUpload.enumDescriptions.off%"
           ],
           "markdownDescription": "%config.terminal.dropUpload.description%"

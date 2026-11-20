@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
-import { droppedPaths, expandHome, remoteTarget, titleFolder } from '../../src/terminal/dropUpload'
+import { dropItemNames, droppedPaths, dropUploadMode, expandHome, remoteTarget, titleFolder } from '../../src/terminal/dropUpload'
 
 describe('drop to upload: dropped paths (TERM-30)', () => {
     const posixFiles = new Set(['/home/me/a.txt', '/home/me/my file.txt', '/home/me/dir', '/tmp/x', '/tmp/x y'])
@@ -65,5 +65,26 @@ describe('drop to upload: the shell folder (TERM-30)', () => {
         assert.equal(expandHome('/etc', '/home/me'), '/etc')
         assert.equal(remoteTarget('/home/me', 'C:\\Users\\me\\a b.txt', 'win32'), '/home/me/a b.txt')
         assert.equal(remoteTarget('/', '/tmp/x', 'linux'), '/x')
+    })
+})
+
+describe('drop to upload: confirm before uploading (SEC-27)', () => {
+    it('asks by default: unknown or missing settings are ask, and package.json says so', () => {
+        assert.equal(dropUploadMode(undefined), 'ask')
+        assert.equal(dropUploadMode('ask'), 'ask')
+        assert.equal(dropUploadMode('Upload'), 'ask')
+        assert.equal(dropUploadMode(true), 'ask')
+        assert.equal(dropUploadMode('upload'), 'upload', 'set on purpose: kept')
+        assert.equal(dropUploadMode('off'), 'off')
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const pkg = require('../../../package.json') as { contributes: { configuration: { properties: Record<string, { default?: unknown }> } } }
+        assert.equal(pkg.contributes.configuration.properties['dari.terminal.dropUpload'].default, 'ask')
+    })
+
+    it('names the dropped items, a few at most, with how many more', () => {
+        assert.deepEqual(dropItemNames(['/home/me/.ssh'], 5, 'linux'), { names: ['.ssh'], more: 0 })
+        assert.deepEqual(dropItemNames(['C:\\Users\\me\\a b.txt', 'D:\\'], 5, 'win32'), { names: ['a b.txt', 'D:\\'], more: 0 })
+        assert.deepEqual(dropItemNames(['/a', '/b', '/c', '/d'], 2, 'linux'), { names: ['a', 'b'], more: 2 })
+        assert.deepEqual(dropItemNames(['/'], 5, 'linux'), { names: ['/'], more: 0 })
     })
 })

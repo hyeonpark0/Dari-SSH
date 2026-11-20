@@ -7,6 +7,9 @@
   - 키 바인딩에 쓰던 인자가 이제 한 번 묻는 것: `terminalPasteSlowly {text}`·`terminalSendFile {path}` (입력할 내용 미리보기와 확인), `services`·`timers`·`dockerContainers`·`dockerCompose`·`webServer` 의 바꾸는 동작 (그 항목의 동작 메뉴), `processes {pid}` (끝낼지 확인), `serverPorts {port}` (포트 목록), `runSnippet {broadcast: true}` (어디서 실행할지), `forgetPassword` 에 호스트를 넘긴 경우 (삭제 확인)
   - `terminalBroadcast {confirm: false}` 는 확인 창을 띄움. 확인 없이 모든 SSH 터미널에 바로 시작하려면 **여러 터미널 동시 입력 켜기/끄기** (Ctrl+Alt+Shift+B)
   - 그 밖에 테스트에서만 따르는 인자: `authorizedKeys` 의 `add`·`remove`·`force`, `useSudo` 의 `password`·`interactive`, `setupKeyAuth {keyPath}`, `manageHostKeys` 의 `forget`·`replace`, `importInventory {text|file}` (미리보기를 거침), `manageKeys` 의 `list`·`copyPublicKey` 밖의 동작, `manageAuthProfiles` 의 동작, `downloadArchive`·`uploadArchive` 의 대상·`merge`, `zmodemSend {files}`·`zmodemReceive {folder, onExists}`, `exportSshConfig {destination: 'file'}`, `renameGroup {to}`·`newGroup {name}` (이름 칸에 채워 줌), `deleteGroup {confirm: false}`
+- **끌어다 놓아 업로드는 올리기 전에 항상 물음** (`dari.terminal.dropUpload` 기본값 `upload` → `ask`): 있는 로컬 파일의 경로를 붙여넣어도 끌어다 놓은 것으로 보고 셸의 현재 폴더는 서버가 정하기 때문에, 예를 들어 `ls -la ` 뒤에 `/home/me/.ssh` 를 붙여넣으면 이 PC 의 `~/.ssh` 가 묻지 않고 서버로 올라갈 수 있었음
+  - `ask` (새 기본값): 현재 폴더에 올리기 / 다른 폴더에 올리기 / 경로 입력 중에서 고름. 현재 폴더에 올리기 항목에 항목 수, 대상 폴더, 이름이 보임
+  - `upload` 를 직접 설정한 경우는 그대로 두되, 현재 폴더를 알 때도 항목 수·이름·대상 폴더를 보여 주는 확인을 한 번 거침 (Enter 로 올리기, 또는 경로 입력)
 
 ## 0.44.0
 
