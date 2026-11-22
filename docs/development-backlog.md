@@ -23,12 +23,12 @@
 | 3. 터미널 | TERM | 31 | 11 |
 | 4. SFTP 파일 시스템 | SFTP | 35 | 14 |
 | 5. 포트 포워딩 | FWD | 13 | 0 |
-| 6. UI (사이드바·명령·입력창) | UI | 40 | 24 |
+| 6. UI (사이드바·명령·입력창) | UI | 41 | 24 |
 | 7. 보안 | SEC | 14 | 7 |
 | 8. 다국어·문서 | DOC | 9 | 3 |
 | 9. 테스트 | TEST | 18 | 8 |
 | 10. 빌드·패키징·배포 | PKG | 12 | 3 |
-| **합계** | | **245** | **111** |
+| **합계** | | **246** | **111** |
 
 마지막에 **11. 제외 목록**(옮기지 않는 Tabby 기능과 이유)과 **12. 검증 필요 항목**이 있습니다.
 
@@ -319,6 +319,7 @@
 | UI-38 | `contributes.keybindings` 기본 단축키는 최소한만 (`connect`만), `args`로 특정 호스트 연결 지원 | P1 | 원본: profile-selectors |
 | UI-39 | `menus` 등록: `view/title`, `view/item/context`, `explorer/context` (`resourceScheme == sftp`), `terminal/title/context`, `commandPalette` 숨김 조건 | P0 | |
 | UI-40 | 새 그룹·그룹 삭제: 호스트 없이 빈 그룹을 만들어 두기 (`dari.hostGroups`, 호스트가 들어가면 빠짐), 하위 그룹·호스트 옆에 만들기, 그룹 삭제 시 호스트·하위 그룹은 한 단계 위로. 이름 바꾸기·그룹으로 이동·끌기도 빈 그룹을 앎 | P2 | 사용자 요청 (목록 밖) |
+| UI-41 | 접속 정보 뷰: 호스트 목록에서 호스트를 선택하면 (클릭·방향키) 오른쪽 보조 사이드바에 접속에 필요한 정보 (이름, 주소·포트, 프로토콜, 사용자, 인증 방식·키·에이전트·인증 프로필, 그룹, 저장된 비밀번호는 눈 버튼). 읽기 전용, 복사 버튼, 나머지는 호스트 편집. VS Code 1.106 미만은 호스트 목록 아래 | P2 | 사용자 요청 (목록 밖) |
 
 **명령 목록 (초안)**
 
@@ -1135,3 +1136,25 @@
 
 **확인:** 단위 9개 (`test/unit/hostPassword.test.ts`: `user@host:port` 키, 환경 변수 사용자, 사용자 없음, 인증 프로필 키, 자기 사용자가 있는 호스트, 건드리지 않음·입력·비움, 폼에 비밀번호 없음), E2E 1단계 (편집기 열기 → 저장된 것 없음 → 건드리지 않고 저장 → 입력해 저장, settings 에 없음 → 다시 연 `init` 에 값 없음 → `revealPassword` 로만 값 → 비우고 저장에 "아니요" 면 그대로 → "예" 면 삭제)
 - 배포 전 보완: 테스트용 `hostEditorMessage` 는 확장 API (다른 확장도 부를 수 있음) 라서 저장된 비밀번호를 읽는 길이 될 수 있었음 → 확장 테스트 모드 (`ExtensionMode.Test`) 에서만 내보냄
+
+## 부록: 다음 버전 — 접속 정보 보기 (보조 사이드바) — 2026-11-22
+
+**사용자 요청:** "왼쪽의 서버 접속 정보를 누르면 오른쪽 사이드바에 접속 정보가 나오면 좋을 것 같아. 이름, ip, 계정, 비밀번호(인증키) — 접속에 필수 요소들. 상세는 기존 정보 확인으로 보면 될 것 같아서." (UI-41)
+
+**어디에 여는가:**
+- 확장이 보조 사이드바 (Secondary Side Bar) 에 뷰 컨테이너를 넣는 기여점 `viewsContainers.secondarySidebar` 는 VS Code 1.104 에 제안 API (`contribSecondarySideBar`) 로 들어와 **1.106 에서 정식** 이 됨. 이 확장의 `engines.vscode` 는 `^1.90.0` 이라 그대로 쓰면 1.106 미만에서는 컨테이너가 없어 뷰가 탐색기로 떨어짐 (VS Code 의 대체 동작)
+- 그래서 같은 웹뷰 뷰를 두 곳에 선언하고 컨텍스트 키 `dari.hostDetailsLocation` 으로 하나만 보이게 함: 1.106 이상은 `secondary` → 보조 사이드바의 컨테이너 `dari-details` 의 `dari.hostDetails`, 미만은 `side` → 기존 SSH 컨테이너의 `dari.hostDetailsSide` (호스트·스니펫 아래). 활성화 전 (키 없음) 에는 둘 다 숨김. 버전 판별은 `supportsSecondarySidebar(vscode.version)`
+- `engines.vscode` 를 1.106 으로 올리는 방법은 지원 범위가 바뀌므로 쓰지 않음. 웹뷰 패널을 편집기 옆에 여는 방법은 편집기 영역을 차지하고 탭이 늘어나서 쓰지 않음
+
+**설계:**
+- `src/config/hostDetails.ts` (vscode 없음): `authUses` (인증 방식이 쓰는 것 — 연결 코드와 같은 규칙: auto = 에이전트·키·비밀번호, keyboardInteractive 도 저장된 비밀번호를 씀, FTP·FTPS 는 비밀번호만), `buildHostDetails` (화면에 보낼 행·키·비밀번호 상태, 값 없음), `keyNote` (키 파일 상태: 없음·키 아님·암호 없음·암호 저장됨·연결할 때 물음), `detectAgent` (`dari.agentPath` → Windows OpenSSH 파이프 → `SSH_AUTH_SOCK`), `parseDetailsMessage` (페이지 메시지 검사), `userAtHost` (IPv6 는 대괄호)
+- `src/ui/hostDetails.ts`: `WebviewViewProvider`. 호스트 목록의 `onDidChangeSelection` (마우스·키보드) 에서 호스트 하나가 선택되면 그 호스트로 바꿈 — 그룹·포워딩·여러 개 선택은 그대로. 같은 뷰를 계속 쓰고 새로 열지 않음. 선택은 연결하지 않음 (호스트 행에는 원래 `command` 가 없어 클릭 = 선택만, 인라인 버튼은 그대로)
+  - 설정 `dari.hostDetails.openOnSelect` (기본 켬): 선택할 때 뷰를 열고, 호스트 목록의 포커스는 그대로 (`show(true)`, 아직 만들어지지 않았으면 `.focus` 뒤 `dari.hosts.focus`). 끄면 열려 있을 때만 따라감. 우클릭 **접속 정보 보기** (`dari.showHostDetails`, 명령 팔레트에서는 호스트 고르기) 는 항상 엶
+  - 설정·호스트가 바뀌거나 (`store.onDidChange`) 키체인이 바뀌면 (`context.secrets.onDidChange`) 다시 그림. 호스트가 지워지면 빈 안내
+- 비밀번호 (SEC-14 와 같은 규칙): 처음 보내는 `host` 메시지에는 `{ available, saved, note }` 만. 눈을 누르면 페이지가 `revealPassword { hostId }` 를 보내고, 확장은 **지금 보이는 호스트** 이고 그 인증 방식이 비밀번호를 쓸 때만 `hostPasswordTarget` (= `hostPasswordKey`, 인증 프로필 비밀번호 포함) 으로 읽어 `password` 로 답함. 다시 누르면 페이지에서 지움. 로그에 쓰지 않음, `vscode.setState` 없음
+- 키 인증: 키 파일 경로 (설정에 적은 그대로, 없으면 있는 기본 키) 와 상태만. 파일은 암호 저장 여부를 알기 위해서만 읽음 (`loadKeyFile` → `passphraseKey`), 내용은 보내지 않음
+- 페이지 (`media/hostDetails.js`·`.css`): nonce CSP (`default-src 'none'`), `innerHTML` 없이 `textContent`/속성만, 눈 아이콘·버튼 모양은 호스트 편집기와 같음. 복사는 페이지가 값을 보내지 않고 `copy { hostId, what: address | user | userAtHost }` 만 보내면 확장이 아는 값을 복사. **호스트 편집…** (`~/.ssh/config` 호스트는 **내 호스트로 복사**)
+- 테스트용 API `hostDetailsMessage(message)` 는 `ExtensionMode.Test` 에서만 (저장된 비밀번호를 읽을 수 있으므로). 확인을 건너뛰는 명령 인자는 없음
+
+**확인:** 단위 15개 (`test/unit/hostDetails.test.ts`: 인증 방식별 사용 항목, FTP, 행·복사 버튼, 사용자 없음, 인증 프로필 (없는 것 포함), 에이전트, FTP 행, IPv6, 비밀번호 값 없음, 키 상태, 기본 키 안내, 에이전트 판별, 메시지 검사 (허용·거부), 1.106 판별), E2E 1단계 (접속 정보 보기 → 보조 사이드바 뷰 id → 주소·포트·프로토콜·사용자·키 "암호 없음"·비밀번호 없음, 키 내용 없음 → 호스트 편집기에서 비밀번호 저장 → `host` 에 값 없음 → `revealPassword` 로만 값 → 복사는 확장이 아는 값 (페이지가 보낸 값 무시) → 잘못된 메시지·다른 호스트 id 는 답 없음 → 다른 호스트로 바뀌면 앞 호스트 비밀번호는 답 없음 → 연결되지 않음)
+- 자동으로 못 보는 것: 실제 클릭·방향키로 선택이 따라가는지, 보조 사이드바가 열리고 포커스가 호스트 목록에 남는지, 1.106 미만에서 호스트 목록 아래에 보이는지 → 수동 체크리스트

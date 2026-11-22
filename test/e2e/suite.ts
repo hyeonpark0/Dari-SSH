@@ -28,6 +28,8 @@ interface DariApi {
     terminalOutput?(terminal: vscode.Terminal, listener: (data: string) => void): vscode.Disposable | undefined
     /** Only in extension tests (it can read a saved password) */
     hostEditorMessage?(hostId: string, message: { type: string, [key: string]: unknown }, options?: { confirm?: boolean }): Promise<unknown[]>
+    /** UI-41: a message to the connection details view as its page would send it (only in extension tests) */
+    hostDetailsMessage?(message: unknown): Promise<{ hostId: string | undefined, viewId: string | undefined, replies: unknown[] }>
     /** SEC-29: answers the FTPS certificate dialogs (index of the button) instead of showing them */
     ftpCertificateDialogs?(hook: ((dialog: FtpDialog) => number | undefined) | undefined): void
     ftpSavedCertificates?(value?: Record<string, string>): Promise<Record<string, string>>
@@ -931,6 +933,74 @@ export async function run (): Promise<void> {
                 await vscode.commands.executeCommand('dari.forgetPassword', { profileId: HOST_ID })
                 await vscode.workspace.getConfiguration('dari').update('hosts', hostsBefore, vscode.ConfigurationTarget.Global)
                 await vscode.window.tabGroups.close(tabs())
+            }
+        })
+
+        await step('connection details: a host shows its address, user, keys and password state without connecting; the password only on the eye; stale and unknown messages do nothing (UI-41)', async () => {
+            const hostsBefore = vscode.workspace.getConfiguration('dari').get<unknown[]>('hosts')
+            const secret = 'e2e-Det4ils-pw'
+            type Details = { hostId: string, name: string, rows: { id: string, value: string }[], userAtHost: string, password?: { available: boolean, saved: boolean, note: string }, keys?: { list: { path: string, note: string }[] } }
+            type Reply = { type: string, details?: Details, hostId?: string, saved?: boolean, value?: string }
+            const message = async (msg: unknown) => {
+                const r = await api!.hostDetailsMessage!(msg)
+                return { ...r, replies: r.replies as Reply[] }
+            }
+            const shown = async () => {
+                const r = await message({ type: 'ready' })
+                const host = r.replies.find(x => x.type === 'host')
+                assert.ok(host?.details, JSON.stringify(r.replies))
+                return { ...r, details: host.details, raw: JSON.stringify(r.replies) }
+            }
+            const editorTabs = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(tab => tab.input instanceof vscode.TabInputWebview && tab.label === 'Host: E2E')
+            const connectedBefore = api!.hostTreeItem(HOST_ID)?.contextValue
+            try {
+                await vscode.commands.executeCommand('dari.showHostDetails', { profileId: HOST_ID })
+                const first = await shown()
+                const [major, minor] = vscode.version.split('.').map(Number)
+                assert.equal(first.viewId, major > 1 || minor >= 106 ? 'dari.hostDetails' : 'dari.hostDetailsSide', 'Secondary Side Bar from 1.106')
+                assert.equal(first.hostId, HOST_ID)
+                const value = (id: string) => first.details.rows.find(r => r.id === id)?.value
+                assert.deepEqual([value('name'), value('address'), value('port'), value('protocol'), value('user')], ['E2E', '127.0.0.1', String(srv.port), 'SSH', 'key'])
+                assert.equal(first.details.userAtHost, 'key@127.0.0.1')
+                assert.deepEqual(first.details.keys?.list.map(k => [k.path, k.note]), [[keyFile, 'No passphrase']])
+                assert.deepEqual(first.details.password, { available: true, saved: false, note: first.details.password?.note })
+                assert.ok(!first.raw.includes('PRIVATE KEY'), 'no key contents')
+
+                // a password saved in the host editor: the view learns that there is one, not the value
+                await vscode.commands.executeCommand('dari.editHost', { profileId: HOST_ID })
+                await waitFor('editor tab', () => editorTabs().length === 1)
+                const init = (await api!.hostEditorMessage!(HOST_ID, { type: 'ready' }) as { type: string, form?: unknown }[]).find(x => x.type === 'init')
+                await api!.hostEditorMessage!(HOST_ID, { type: 'save', form: init?.form, password: secret })
+                const saved = await shown()
+                assert.equal(saved.details.password?.saved, true)
+                assert.ok(!saved.raw.includes(secret), 'not sent before the eye is clicked')
+                const reveal = await message({ type: 'revealPassword', hostId: HOST_ID })
+                assert.deepEqual(reveal.replies, [{ type: 'password', hostId: HOST_ID, saved: true, value: secret }])
+
+                // copy buttons: the extension copies what it knows, not what the page says
+                await message({ type: 'copy', hostId: HOST_ID, what: 'userAtHost', value: 'evil' })
+                assert.equal(await vscode.env.clipboard.readText(), 'key@127.0.0.1')
+                await message({ type: 'copy', hostId: HOST_ID, what: 'address' })
+                assert.equal(await vscode.env.clipboard.readText(), '127.0.0.1')
+
+                // unknown messages and a host that is not shown get no answer
+                for (const bad of [{ type: 'revealPassword' }, { type: 'copy', hostId: HOST_ID, what: 'password' }, { type: 'save', hostId: HOST_ID }, { type: 'revealPassword', hostId: JUMP_TARGET_ID }]) {
+                    assert.deepEqual((await message(bad)).replies, [], JSON.stringify(bad))
+                }
+
+                // another host replaces the shown one; the previous host's password is not answered any more
+                await vscode.commands.executeCommand('dari.showHostDetails', { profileId: JUMP_TARGET_ID })
+                const second = await shown()
+                assert.equal(second.details.hostId, JUMP_TARGET_ID)
+                assert.equal(second.details.name, 'Behind bastion')
+                assert.deepEqual((await message({ type: 'revealPassword', hostId: HOST_ID })).replies, [])
+
+                assert.equal(api!.hostTreeItem(HOST_ID)?.contextValue, connectedBefore, 'showing details does not connect')
+                assert.equal(api!.hostTreeItem(JUMP_TARGET_ID)?.contextValue?.endsWith('.connected'), false, 'showing details does not connect')
+            } finally {
+                await vscode.commands.executeCommand('dari.forgetPassword', { profileId: HOST_ID })
+                await vscode.workspace.getConfiguration('dari').update('hosts', hostsBefore, vscode.ConfigurationTarget.Global)
+                await vscode.window.tabGroups.close(editorTabs())
             }
         })
 

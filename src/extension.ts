@@ -30,6 +30,7 @@ import { LogRing } from './core/diagnostics'
 import { registerDiagnosticsCommands } from './ui/diagnostics'
 import { registrar } from './ui/commands'
 import { HostEditorTestOptions, messageHostEditor } from './ui/hostEditor'
+import { messageHostDetails, registerHostDetails } from './ui/hostDetails'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
@@ -56,6 +57,11 @@ export interface DariApi {
      * Only in extension tests: it can read a saved password, so other extensions never get it.
      */
     hostEditorMessage?(hostId: string, message: { type: string, [key: string]: unknown }, options?: HostEditorTestOptions): Promise<unknown[]>
+    /**
+     * UI-41: hands a message to the connection details view as its page would; returns the shown host,
+     * the view id and the answers. Only in extension tests: it can read a saved password.
+     */
+    hostDetailsMessage?(message: unknown): Promise<{ hostId: string | undefined, viewId: string | undefined, replies: unknown[] }>
     /** SEC-29: answers the FTPS certificate dialogs instead of showing them; undefined shows them again (only in extension tests) */
     ftpCertificateDialogs?(hook: FtpDialogHook | undefined): void
     /** SEC-29: the FTPS fingerprints trusted in a dialog; `value` replaces them (only in extension tests) */
@@ -173,17 +179,20 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         // SEC-26: arguments that skip a confirmation are for the E2E suite only
         testMode: context.extensionMode === vscode.ExtensionMode.Test,
     }
-    context.subscriptions.push(tree, vscode.window.createTreeView('dari.hosts', {
+    const hostsView = vscode.window.createTreeView('dari.hosts', {
         treeDataProvider: tree,
         showCollapseAll: true,
         canSelectMany: true,
         dragAndDropController: new HostDragAndDrop(commandContext),
-    }))
+    })
+    context.subscriptions.push(tree, hostsView)
     const snippetTree = new SnippetTreeProvider()
     context.subscriptions.push(snippetTree, vscode.window.createTreeView('dari.snippetView', { treeDataProvider: snippetTree, dragAndDropController: snippetTree }))
     context.subscriptions.push(
         ...registerCommands(commandContext),
         ...registerDiagnosticsCommands(commandContext, registrar(commandContext), ring, String((context.extension.packageJSON as { version?: string }).version)),
+        // UI-41: connection details of the selected host (Secondary Side Bar)
+        ...registerHostDetails(commandContext, hostsView, registrar(commandContext), context.secrets.onDidChange),
         registerTerminalProfile(commandContext),
         trackActiveTerminal(),
         createConnectionStatus(commandContext),
@@ -216,6 +225,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
                 trackedFolders: (root: vscode.Uri) => fsProvider.trackedFolders(root),
                 terminalOutput: (terminal: vscode.Terminal, listener: (data: string) => void) => sshPtyFor(terminal)?.onDidWrite(listener),
                 hostEditorMessage: (hostId: string, message: { type: string, [key: string]: unknown }, options?: HostEditorTestOptions) => messageHostEditor(hostId, message, options),
+                hostDetailsMessage: (message: unknown) => messageHostDetails(message),
                 ftpCertificateDialogs: (hook: FtpDialogHook | undefined) => {
                     ftpConnections.testDialogs = hook
                 },
