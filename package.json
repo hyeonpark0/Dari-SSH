@@ -74,6 +74,13 @@
           "title": "%viewsContainers.dari.title%",
           "icon": "media/ssh.svg"
         }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "dari-details",
+          "title": "%viewsContainers.dariDetails.title%",
+          "icon": "media/ssh.svg"
+        }
       ]
     },
     "views": {
@@ -89,6 +96,24 @@
           "name": "%views.dari.snippetView.name%",
           "icon": "media/ssh.svg",
           "contextualTitle": "SSH"
+        },
+        {
+          "type": "webview",
+          "id": "dari.hostDetailsSide",
+          "name": "%views.dari.hostDetails.name%",
+          "icon": "media/ssh.svg",
+          "contextualTitle": "SSH",
+          "when": "dari.hostDetailsLocation == side"
+        }
+      ],
+      "dari-details": [
+        {
+          "type": "webview",
+          "id": "dari.hostDetails",
+          "name": "%views.dari.hostDetails.name%",
+          "icon": "media/ssh.svg",
+          "contextualTitle": "SSH",
+          "when": "dari.hostDetailsLocation == secondary"
         }
       ]
     },
@@ -185,6 +210,12 @@
         "title": "%command.openSettings.title%",
         "category": "SSH",
         "icon": "$(gear)"
+      },
+      {
+        "command": "dari.showHostDetails",
+        "title": "%command.showHostDetails.title%",
+        "category": "SSH",
+        "icon": "$(info)"
       },
       {
         "command": "dari.editHost",
@@ -957,6 +988,11 @@
           "command": "dari.replaceFtpCertificate",
           "when": "view == dari.hosts && viewItem =~ /^ftp\\.[^.]+\\.tls/",
           "group": "4_secret@4"
+        },
+        {
+          "command": "dari.showHostDetails",
+          "when": "view == dari.hosts && viewItem =~ /^(host|ftp)\\./",
+          "group": "0_details@0"
         },
         {
           "command": "dari.editHost",
@@ -2729,6 +2765,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "%config.hostList.showStatus%"
+        },
+        "dari.hostDetails.openOnSelect": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.hostDetails.openOnSelect%"
         },
         "dari.snippets": {
           "type": "array",

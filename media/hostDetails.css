@@ -1,0 +1,190 @@
+/* Connection details view (UI-41): theme colors only, sized for a side bar */
+body {
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+    color: var(--vscode-foreground);
+    padding: 0 12px 16px;
+}
+
+header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 10px 0 6px;
+}
+
+h1 {
+    font-size: 1.25em;
+    font-weight: 600;
+    margin: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+dl {
+    margin: 8px 0 12px;
+}
+
+.row {
+    display: grid;
+    grid-template-columns: minmax(80px, 35%) 1fr;
+    gap: 8px;
+    padding: 3px 0;
+    align-items: center;
+}
+
+dt {
+    color: var(--vscode-descriptionForeground);
+}
+
+dd {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.value {
+    overflow-wrap: anywhere;
+}
+
+.muted {
+    color: var(--vscode-descriptionForeground);
+    font-style: italic;
+}
+
+.mono {
+    font-family: var(--vscode-editor-font-family);
+}
+
+.block {
+    margin-bottom: 12px;
+}
+
+.label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+.help {
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.92em;
+    margin-top: 4px;
+}
+
+.help.warn {
+    color: var(--vscode-errorForeground);
+}
+
+.empty {
+    margin-top: 12px;
+}
+
+ul.keys {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+ul.keys li {
+    display: flex;
+    flex-direction: column;
+    padding: 2px 0;
+    overflow-wrap: anywhere;
+}
+
+ul.keys li .help {
+    margin-top: 0;
+}
+
+input[type="text"],
+input[type="password"] {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 4px 6px;
+    font: inherit;
+    color: var(--vscode-input-foreground);
+    background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent));
+    border-radius: 2px;
+}
+
+input:disabled {
+    opacity: 0.5;
+}
+
+input:focus,
+button:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+.with-action {
+    display: flex;
+    gap: 4px;
+    align-items: flex-start;
+}
+
+.actions {
+    margin: 4px 0 8px;
+}
+
+button {
+    font: inherit;
+    padding: 4px 12px;
+    border: 1px solid var(--vscode-button-border, transparent);
+    border-radius: 2px;
+    color: var(--vscode-button-foreground);
+    background: var(--vscode-button-background);
+    cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+    background: var(--vscode-button-hoverBackground);
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+button.secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    color: var(--vscode-button-secondaryForeground);
+    background: var(--vscode-button-secondaryBackground);
+}
+
+button.secondary span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+button.secondary:hover:not(:disabled) {
+    background: var(--vscode-button-secondaryHoverBackground);
+}
+
+button.icon {
+    display: flex;
+    align-items: center;
+    background: none;
+    color: var(--vscode-foreground);
+    padding: 2px 4px;
+}
+
+button.icon:hover:not(:disabled) {
+    background: var(--vscode-toolbar-hoverBackground, transparent);
+}
+
+/* SEC-14: show / hide the password (same as the host editor) */
+button.eye {
+    padding: 4px 6px;
+}

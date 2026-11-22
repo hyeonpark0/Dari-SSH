@@ -32,6 +32,7 @@ Unlike Remote-SSH, no VS Code Server is installed on the server. All the server 
    - **Open Remote Folder**: browse the server's folders (or type a path such as `/var/www`, `~/app`, `../log`) and add one to the Explorer → open files to edit and save them
 4. The first time you connect to a server, a dialog asks you to confirm its host key fingerprint. Click **Trust and save** to record it in `~/.ssh/known_hosts`.
 5. Organize hosts in groups: drag hosts (several with Ctrl/Shift) or whole groups onto a group, a host or "My hosts". From the keyboard: right-click → **Move to Group…** / **Rename Group…**. **New Group…** (in the host list's **…** menu, or right-click "My hosts", a group or a host) makes a group before any host is in it: inside the clicked group, or next to the clicked host. An empty group stays in the list (marked "no hosts", kept in `dari.hostGroups`) until a host moves in. **Delete Group** removes an empty group at once; a group with hosts asks first, then moves its hosts and sub-groups up one level — no host is deleted.
+6. **Connection details**: click a host (or move to it with the arrow keys) to see what it takes to log in, in the **Connection Details** view on the right: name, address and port, protocol, user, authentication method, the private key files (and whether a passphrase is saved — never the key itself), the SSH agent, the authentication profile and the group. Copy buttons for the address, the user and `user@host`. A saved password stays masked until you click the **eye** (only then is it read from the OS keychain). **Edit Host…** opens the full editor for everything else. Selecting a host never connects. The view is in the **Secondary Side Bar** from VS Code 1.106; on older versions it is below the host list (drag it anywhere you like). Turn off `dari.hostDetails.openOnSelect` if selecting a host should not open the view; right-click → **Show Connection Details** always does.
 
 ### Switching to key login
 
@@ -508,6 +509,7 @@ In the Explorer, right-click a remote folder → **Search Text on Server…** / 
 | Connect… (Open Terminal) | Pick a host or type `user@host:port` |
 | Open Remote Folder / Open Remote File | Open in the Explorer or editor via `sftp://` |
 | Add Host / Edit Host… / Edit in settings.json / Delete Host | Host management. **Edit Host…** opens a tabbed editor (General, Connection, Terminal, Port forwarding, Login scripts; Ctrl+S saves); **Edit Host (Quick Pick)…** edits one field at a time |
+| Show Connection Details | Address, user, authentication and keys of a host in the Connection Details view (also opens when a host is selected); the saved password behind the eye button |
 | Copy to My Hosts | Turn a `~/.ssh/config` host into an editable host of your own |
 | Manage Authentication Profiles… | Shared login details (user, method, keys, password) for many hosts |
 | Add Port Forward… / Start Forwards Only (No Terminal) | Port forwarding |
