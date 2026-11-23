@@ -1,0 +1,25 @@
+name: Feature request / 기능 제안
+description: An idea that would make Dari SSH more useful.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One rule shapes every feature: **nothing is ever installed on the server.** Ideas that need an agent or a server component are out of scope.
+        모든 기능은 **서버에 아무것도 설치하지 않는다** 는 원칙을 지킵니다.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do? / 하고 싶은 것
+      description: The task or problem, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work? / 어떻게 되면 좋을까요
+  - type: textarea
+    id: other
+    attributes:
+      label: Other tools / 다른 도구에서는
+      description: How Remote-SSH, Tabby, Xshell, MobaXterm, … do it, if you know.

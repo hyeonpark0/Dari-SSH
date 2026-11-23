@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+[K-OpenSource](#라이선스) 프로젝트입니다.
+
 **서버에 아무것도 설치하지 않고** SSH 터미널과 원격 파일 편집을 VS Code 안에서 사용합니다.
 [Tabby](https://github.com/Eugeny/tabby)의 SSH 기능 설계를 참고해 만들었습니다.
 
@@ -566,3 +568,11 @@ npm run package      # .vsix 생성
 
 VS Code에서 이 폴더를 열고 F5(Run Extension)로 개발용 창을 띄울 수 있습니다.
 원격 측정(telemetry)은 수집하지 않습니다.
+
+## 기여와 보안
+
+이슈와 풀 리퀘스트를 환영합니다. [CONTRIBUTING.md](CONTRIBUTING.md) 와 [행동 강령](CODE_OF_CONDUCT.md) 을 봐 주세요. 보안 문제는 [SECURITY.md](SECURITY.md) 에 적힌 대로 비공개로 알려 주세요.
+
+## 라이선스
+
+코드는 MIT 라이선스입니다 ([LICENSE](LICENSE)). 함께 들어 있는 라이브러리는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 에 있습니다. "Dari SSH", "K-OpenSource" 이름과 로고는 라이선스에 포함되지 않습니다: 포크는 환영하지만, 사용자가 구분할 수 있도록 다른 이름과 아이콘을 써 주세요.

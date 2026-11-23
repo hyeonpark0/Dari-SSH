@@ -2,6 +2,8 @@
 
 [한국어](README.ko.md)
 
+A [K-OpenSource](#license) project.
+
 SSH terminals and remote file editing inside VS Code, **with nothing to install on the server**.
 The SSH feature design is based on [Tabby](https://github.com/Eugeny/tabby).
 
@@ -566,3 +568,11 @@ Design documents (Korean): [Tabby code analysis](docs/tabby-analysis.md) · [Set
 
 Open this folder in VS Code and press F5 (Run Extension) to launch a development window.
 No telemetry is collected.
+
+## Contributing and security
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+The code is under the MIT license ([LICENSE](LICENSE)); bundled libraries are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The names "Dari SSH" and "K-OpenSource" and the logo are not part of the license: forks are welcome, but please give them their own name and icon so users can tell them apart.

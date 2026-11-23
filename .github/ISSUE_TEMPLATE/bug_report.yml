@@ -1,0 +1,52 @@
+name: Bug report / 버그 신고
+description: Something does not work as described. (Security problems → SECURITY.md, not here.)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! English or Korean is fine. 영어나 한국어로 써 주세요.
+        **Never paste passwords, private keys or real host names you want to keep private.**
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / 무슨 일이 있었나요
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 재현 방법
+      placeholder: |
+        1. Add a host with …
+        2. Open a terminal …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Dari SSH version / 버전
+      placeholder: 0.45.1
+    validations:
+      required: true
+  - type: input
+    id: vscode
+    attributes:
+      label: VS Code version and OS / VS Code 버전과 운영체제
+      placeholder: VS Code 1.106, Windows 11
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server / 서버
+      description: OS and SSH or FTP server, if it matters.
+      placeholder: Ubuntu 24.04, OpenSSH 9.6
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics / 진단 정보
+      description: Run **SSH: Copy Diagnostics** and paste it here (it leaves out passwords and anonymizes hosts; check before posting). Relevant lines from the "Dari SSH" output channel help too.
+      render: text
