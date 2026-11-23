@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.45.1
+
+- **확장 아이콘** (K-OpenSource): 실제 태극기와 같은 태극에 흰색 터미널 프롬프트 `>_`. 확장 목록과 마켓플레이스에 표시. 원본 SVG 는 `brand/`
+
 ## 0.45.0
 
 - **마켓플레이스 공개 전 보안 점검**: 결과와 고친 내용은 [docs/security-review-2026-11.md](docs/security-review-2026-11.md) (High 2, Medium 6, Low 15, Info 6 수정). 주요 항목은 아래
