@@ -104,7 +104,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dari-ssh-vsix
       - name: Release notes from CHANGELOG.md (tag must match package.json)
