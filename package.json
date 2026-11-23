@@ -5,6 +5,7 @@
   "version": "0.45.0",
   "publisher": "hyeonpark0",
   "license": "MIT",
+  "icon": "media/icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/hyeonpark0/Dari-SSH.git"
