@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.46.0
 
 - **AI 에이전트 연동** (AI-01…05, 이슈 #8–#12): Claude Code·Codex·Copilot 이 VS Code 안의 로컬 MCP 서버로 Dari SSH 의 호스트를 다룸. 비밀번호·키는 에이전트에 넘기지 않고, 서버에 설치하는 것 없음
   - **SSH: 에이전트가 쓸 호스트 선택…**: 호스트별 읽기 전용 / 묻기 / 허용 (`dari.agent.hosts`), 고르지 않은 호스트는 보이지 않음. 위험한 명령은 허용 모드에서도 항상 물음
