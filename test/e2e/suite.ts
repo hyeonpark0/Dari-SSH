@@ -2664,6 +2664,66 @@ other.example ssh-ed25519 ${current.toString('base64')}
             assert.deepEqual(policy.hosts(), [])
         })
 
+        await step('agents end to end: an MCP client lists the tools and the allowed hosts, reads a file, a denied command never reaches the server, an approved one runs, a write shows its diff and lands, other hosts stay invisible (AI-05)', async () => {
+            const agent = api?.agentPolicy?.()
+            assert.ok(agent?.hooks, 'the policy test hooks')
+            const { hooks } = agent
+            type Info = { url: string, token: string }
+            type Result = { content: { type: string, text?: string }[], isError?: boolean }
+            const text = (r: unknown): string => ((r as Result).content ?? []).map(c => c.text ?? '').join('')
+            const config = vscode.workspace.getConfiguration('dari')
+            fs.mkdirSync(local('/home/agent'), { recursive: true })
+            fs.writeFileSync(local('/home/agent/app.conf'), 'port=80\n')
+            const info = await vscode.commands.executeCommand<Info>('dari.agentConnect', { reveal: true })
+            const client = new Client({ name: 'e2e-agent', version: '1.0.0' })
+            await client.connect(new StreamableHTTPClientTransport(new URL(info.url), { requestInit: { headers: { Authorization: `Bearer ${info.token}` } } }))
+            try {
+                await vscode.commands.executeCommand('dari.agentHosts', { modes: { [HOST_ID]: 'ask' } })
+                const { tools } = await client.listTools()
+                assert.deepEqual(tools.map(t => t.name).sort(), ['list_dir', 'list_hosts', 'read_file', 'run_command', 'server_status', 'tail_log', 'write_file'])
+
+                const hosts = text(await client.callTool({ name: 'list_hosts', arguments: {} }))
+                assert.ok(hosts.includes(HOST_ID), hosts)
+                assert.ok(!hosts.includes(JUMP_TARGET_ID) && !hosts.includes('id_e2e'), 'only allowed hosts, no key paths')
+
+                // A read needs no question
+                const read = await client.callTool({ name: 'read_file', arguments: { host: HOST_ID, path: '/home/agent/app.conf' } }) as Result
+                assert.ok(!read.isError && text(read).includes('port=80'), text(read))
+                const asked = hooks.asked().length
+
+                // A denied command never reaches the server; an approved one runs
+                srv.events.length = 0
+                hooks.answerNext('deny')
+                const denied = await client.callTool({ name: 'run_command', arguments: { host: HOST_ID, command: 'test:echo agent-ran' } }) as Result
+                assert.ok(denied.isError, text(denied))
+                assert.ok(!srv.events.some(e => e.includes('agent-ran')), 'nothing ran')
+                hooks.answerNext('once')
+                const ran = await client.callTool({ name: 'run_command', arguments: { host: HOST_ID, command: 'test:echo agent-ran' } }) as Result
+                assert.ok(!ran.isError && text(ran).includes('agent-ran'), text(ran))
+                assert.ok(srv.events.includes('exec:test:echo agent-ran'))
+
+                // A write shows the diff in the question, and lands once approved
+                hooks.answerNext('once')
+                const wrote = await client.callTool({ name: 'write_file', arguments: { host: HOST_ID, path: '/home/agent/app.conf', content: 'port=8080\n' } }) as Result
+                assert.ok(!wrote.isError, text(wrote))
+                assert.equal(fs.readFileSync(local('/home/agent/app.conf'), 'utf8'), 'port=8080\n')
+                const questions = hooks.asked()
+                assert.equal(questions.length, asked + 3, 'deny, run and write each asked')
+                const write = questions[questions.length - 1].request
+                assert.equal(write.client, 'e2e-agent')
+                assert.ok(write.detail?.includes('-port=80') && write.detail.includes('+port=8080'), write.detail)
+
+                // A host that is not allowed does not exist for the agent
+                const other = await client.callTool({ name: 'read_file', arguments: { host: JUMP_TARGET_ID, path: '/home/agent/app.conf' } }) as Result
+                assert.ok(other.isError, text(other))
+            } finally {
+                await client.close()
+                await vscode.commands.executeCommand('dari.agentDisconnect')
+                await config.update('agent.hosts', undefined, vscode.ConfigurationTarget.Global)
+                fs.rmSync(local('/home/agent'), { recursive: true, force: true })
+            }
+        })
+
         console.log('E2E passed')
     } finally {
         await server?.close()
