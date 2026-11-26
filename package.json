@@ -213,6 +213,17 @@
         "icon": "$(gear)"
       },
       {
+        "command": "dari.agentHosts",
+        "title": "%command.agentHosts.title%",
+        "category": "SSH",
+        "icon": "$(robot)"
+      },
+      {
+        "command": "dari.agentForgetApprovals",
+        "title": "%command.agentForgetApprovals.title%",
+        "category": "SSH"
+      },
+      {
         "command": "dari.showHostDetails",
         "title": "%command.showHostDetails.title%",
         "category": "SSH",
@@ -2322,6 +2333,25 @@
           "default": "",
           "scope": "application",
           "markdownDescription": "%config.agentPath.description%"
+        },
+        "dari.agent.hosts": {
+          "type": "object",
+          "default": {},
+          "scope": "application",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "readOnly",
+              "ask",
+              "allow"
+            ],
+            "enumDescriptions": [
+              "%config.agent.hosts.enumDescriptions.readOnly%",
+              "%config.agent.hosts.enumDescriptions.ask%",
+              "%config.agent.hosts.enumDescriptions.allow%"
+            ]
+          },
+          "markdownDescription": "%config.agent.hosts.description%"
         },
         "dari.x11Display": {
           "type": "string",
