@@ -32,6 +32,7 @@ import { registrar } from './ui/commands'
 import { HostEditorTestOptions, messageHostEditor } from './ui/hostEditor'
 import { messageHostDetails, registerHostDetails } from './ui/hostDetails'
 import { NO_AGENT_TOOLS, REFUSE_ALL_POLICY, registerAgent, stopAgentServer } from './ui/agent'
+import { agentPolicyTestHooks, createAgentPolicy } from './ui/agentPolicy'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
@@ -180,6 +181,9 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         // SEC-26: arguments that skip a confirmation are for the E2E suite only
         testMode: context.extensionMode === vscode.ExtensionMode.Test,
     }
+    // AI-02: the host allowlist and approvals that agent tools go through
+    const agentPolicy = createAgentPolicy(commandContext)
+    context.subscriptions.push(agentPolicy)
     const hostsView = vscode.window.createTreeView('dari.hosts', {
         treeDataProvider: tree,
         showCollapseAll: true,
@@ -234,6 +238,8 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
                 terminalOutput: (terminal: vscode.Terminal, listener: (data: string) => void) => sshPtyFor(terminal)?.onDidWrite(listener),
                 hostEditorMessage: (hostId: string, message: { type: string, [key: string]: unknown }, options?: HostEditorTestOptions) => messageHostEditor(hostId, message, options),
                 hostDetailsMessage: (message: unknown) => messageHostDetails(message),
+                // AI-02: the policy, and answers for its dialogs
+                agentPolicy: () => ({ policy: agentPolicy, hooks: agentPolicyTestHooks(agentPolicy) }),
                 ftpCertificateDialogs: (hook: FtpDialogHook | undefined) => {
                     ftpConnections.testDialogs = hook
                 },

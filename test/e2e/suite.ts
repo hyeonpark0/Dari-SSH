@@ -20,6 +20,8 @@ import type { FtpDialog } from '../../src/ftp/ftpConnections'
 import { sshConfigHostId } from '../../src/config/sshConfigImport'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { AgentPolicy, AgentRequest } from '../../src/agent/contract'
+import type { AgentPolicyTestHooks } from '../../src/ui/agentPolicy'
 
 interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
@@ -35,6 +37,8 @@ interface DariApi {
     /** SEC-29: answers the FTPS certificate dialogs (index of the button) instead of showing them */
     ftpCertificateDialogs?(hook: ((dialog: FtpDialog) => number | undefined) | undefined): void
     ftpSavedCertificates?(value?: Record<string, string>): Promise<Record<string, string>>
+    /** AI-02: the agent policy, and answers for its dialogs (only in extension tests) */
+    agentPolicy?(): { policy: AgentPolicy, hooks?: AgentPolicyTestHooks }
 }
 
 const HOST_ID = 'e2e-host'
@@ -2597,6 +2601,67 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 await config.update('terminal.suggest.inline', undefined, vscode.ConfigurationTarget.Global)
                 fs.rmSync(path.join(srv.root, 'home', 'suggest-me.txt'), { force: true })
             }
+        })
+
+        await step('agents: only listed hosts, reads without a question, read-only refuses, ask once or for the session, dangerous commands always ask (AI-02)', async () => {
+            const agent = api?.agentPolicy?.()
+            assert.ok(agent?.hooks, 'the policy and its test hooks')
+            const { policy, hooks } = agent
+            const commands = await vscode.commands.getCommands(true)
+            assert.ok(commands.includes('dari.agentHosts') && commands.includes('dari.agentForgetApprovals'))
+            const ask = (access: AgentRequest['access'], detail?: string, hostId = HOST_ID) =>
+                policy.authorize({ client: 'e2e', tool: access === 'read' ? 'read_file' : 'run_command', access, hostId, summary: `${access} ${detail ?? ''}`, detail })
+            const setModes = (modes: Record<string, string | null>) => vscode.commands.executeCommand<Record<string, string>>('dari.agentHosts', { modes })
+            try {
+                assert.deepEqual(policy.hosts(), [], 'nothing is listed by default')
+                assert.deepEqual(await setModes({ [HOST_ID]: 'readOnly', 'no-such-host': 'allow' }), { [HOST_ID]: 'readOnly', 'no-such-host': 'allow' })
+                const hosts = policy.hosts()
+                assert.equal(hosts.length, 1, 'a listed id without a host is left out')
+                assert.deepEqual(Object.keys(hosts[0]).sort(), ['address', 'connected', 'id', 'mode', 'name', 'user'])
+                assert.deepEqual({ ...hosts[0], connected: undefined }, { id: HOST_ID, name: 'E2E', address: `127.0.0.1:${srv.port}`, user: 'key', connected: undefined, mode: 'readOnly' })
+                assert.equal(typeof hosts[0].connected, 'boolean')
+                assert.ok(!JSON.stringify(hosts).includes('id_e2e'), 'no key paths')
+
+                // read: allowed without a question; exec on readOnly: refused; a host not listed: refused
+                assert.deepEqual(await ask('read', '/home/a.txt'), { allowed: true })
+                const readOnly = await ask('exec', 'uptime')
+                assert.ok(!readOnly.allowed && /read-only/.test(readOnly.reason), JSON.stringify(readOnly))
+                assert.equal((await ask('read', '/home', JUMP_TARGET_ID)).allowed, false)
+                assert.equal(hooks.asked().length, 0)
+
+                // ask: "once" allows one request, the next asks again (no answer left: deny)
+                await setModes({ [HOST_ID]: 'ask', 'no-such-host': null })
+                hooks.answerNext('once')
+                assert.deepEqual(await ask('exec', 'uptime'), { allowed: true })
+                assert.equal(hooks.asked().length, 1)
+                const again = await ask('exec', 'uptime')
+                assert.ok(!again.allowed && /denied/.test(again.reason))
+                assert.equal(hooks.asked().length, 2)
+
+                // "for this session": no second question until forgotten
+                hooks.answerNext('session')
+                assert.deepEqual(await ask('exec', 'uptime'), { allowed: true })
+                assert.deepEqual(await ask('exec', 'df -h'), { allowed: true })
+                assert.equal(hooks.asked().length, 3)
+                assert.equal(await vscode.commands.executeCommand('dari.agentForgetApprovals'), 1)
+                assert.equal((await ask('exec', 'df -h')).allowed, false)
+                assert.equal(hooks.asked().length, 4)
+
+                // allow: harmless commands run without a question, a dangerous one still asks
+                await setModes({ [HOST_ID]: 'allow' })
+                assert.deepEqual(await ask('exec', 'systemctl status nginx'), { allowed: true })
+                assert.equal(hooks.asked().length, 4)
+                hooks.answerNext('once')
+                assert.deepEqual(await ask('exec', 'sudo rm -rf /var/www'), { allowed: true })
+                const asked = hooks.asked()
+                assert.equal(asked.length, 5)
+                assert.equal(asked[4].request.detail, 'sudo rm -rf /var/www')
+                assert.ok(asked[4].dangerous, 'asked as dangerous')
+                assert.equal(asked[0].dangerous, undefined)
+            } finally {
+                await config.update('agent.hosts', undefined, vscode.ConfigurationTarget.Global)
+            }
+            assert.deepEqual(policy.hosts(), [])
         })
 
         console.log('E2E passed')
