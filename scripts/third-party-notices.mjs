@@ -30,17 +30,25 @@ export async function bundledPackages () {
     })
     const names = new Set()
     for (const input of Object.keys(result.metafile.inputs)) {
-        const m = /node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(input)
+        // The innermost node_modules: a nested copy (sdk/node_modules/ajv) is its own package
+        const m = /^(.*node_modules\/)((?:@[^/]+\/)?[^/]+)\//.exec(input)
         if (m) {
-            names.add(m[1])
+            names.add(m[1].replace(/^.*?node_modules\//, '') + m[2])
         }
     }
-    return [...names].sort()
+    const byName = path => `${packageName(path)}\0${path}`
+    return [...names].sort((a, b) => (byName(a) < byName(b) ? -1 : byName(a) > byName(b) ? 1 : 0))
 }
 
-/** Version, license id and license text of an installed package */
-export function packageInfo (name) {
-    const dir = join(ROOT, 'node_modules', name)
+/** `a/node_modules/b` → `b` */
+function packageName (path) {
+    return path.split('node_modules/').pop()
+}
+
+/** Version, license id and license text of an installed package (path below node_modules) */
+export function packageInfo (path) {
+    const name = packageName(path)
+    const dir = join(ROOT, 'node_modules', path)
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     const file = readdirSync(dir).find(f => /^(licen[cs]e|copying)(\.(md|txt))?$/i.test(f))
     if (!file) {
@@ -53,6 +61,15 @@ export function packageInfo (name) {
         throw new Error(`${name}: no license in package.json`)
     }
     return { name, version: pkg.version, license, text }
+}
+
+/** One entry per name and version: nested copies of the same release are listed once */
+export function uniqueInfos (infos) {
+    const seen = new Set()
+    return infos.filter(i => {
+        const key = `${i.name}@${i.version}`
+        return !seen.has(key) && !!seen.add(key)
+    })
 }
 
 /** The generated part of THIRD_PARTY_NOTICES.md, markers included */
@@ -84,7 +101,7 @@ export function withSection (text, section) {
 }
 
 async function main () {
-    const infos = (await bundledPackages()).map(packageInfo)
+    const infos = uniqueInfos((await bundledPackages()).map(packageInfo))
     const current = readFileSync(NOTICES_FILE, 'utf8').replace(/\r\n/g, '\n')
     const wanted = withSection(current, noticesSection(infos))
     if (process.argv.includes('--write')) {
