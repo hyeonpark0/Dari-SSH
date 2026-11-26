@@ -18,6 +18,8 @@ import { makeSmallFiles, snapshot } from '../integration/sftpFolderCopy'
 import { startFtpServer } from '../integration/ftpServer'
 import type { FtpDialog } from '../../src/ftp/ftpConnections'
 import { sshConfigHostId } from '../../src/config/sshConfigImport'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
 interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
@@ -2190,6 +2192,36 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await new Promise(r => setTimeout(r, 500))
             await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
             await shown
+        })
+
+        await step('agent server: connect starts it on 127.0.0.1, the MCP SDK client lists tools, a wrong token is refused, disconnect stops it (AI-01)', async () => {
+            type Info = { url: string, token: string }
+            const info = await vscode.commands.executeCommand<Info>('dari.agentConnect', { reveal: true })
+            assert.match(info.url, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/)
+            assert.ok(info.token.length >= 40, 'a 32-byte token')
+            // Running already: same address and token
+            assert.deepEqual(await vscode.commands.executeCommand<Info>('dari.agentConnect', { reveal: true }), info)
+
+            const transport = (token: string) => new StreamableHTTPClientTransport(new URL(info.url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } })
+            const client = new Client({ name: 'e2e', version: '1.0.0' })
+            await client.connect(transport(info.token))
+            try {
+                assert.equal(client.getServerVersion()?.name, 'dari-ssh')
+                const { tools } = await client.listTools()
+                assert.ok(Array.isArray(tools))
+            } finally {
+                await client.close()
+            }
+            await assert.rejects(new Client({ name: 'e2e-wrong', version: '1.0.0' }).connect(transport('wrong-token')))
+
+            assert.equal(await vscode.commands.executeCommand('dari.agentDisconnect'), true)
+            await assert.rejects(new Client({ name: 'e2e-late', version: '1.0.0' }).connect(transport(info.token)), 'stopped')
+            assert.equal(await vscode.commands.executeCommand('dari.agentDisconnect'), false)
+
+            // A new start has a new token
+            const next = await vscode.commands.executeCommand<Info>('dari.agentConnect', { reveal: true })
+            assert.notEqual(next.token, info.token)
+            assert.equal(await vscode.commands.executeCommand('dari.agentDisconnect'), true)
         })
 
         await step('drop to upload: files and a folder dropped on an SSH terminal go into the shell folder (OSC 7, else the title) once confirmed, not typed; ask (the default) can type the path; off types it (TERM-30, SEC-27)', async () => {
