@@ -27,16 +27,6 @@ export interface AgentDeps {
     version?: string
 }
 
-/**
- * Placeholder until the tools (AI-03/04) and the policy (AI-02) are wired in: no tools, and a
- * policy that sees no hosts and refuses everything.
- */
-export const NO_AGENT_TOOLS = (): AgentTool[] => []
-export const REFUSE_ALL_POLICY: AgentPolicy = {
-    hosts: () => [],
-    authorize: async () => ({ allowed: false, reason: 'Agent access is not set up yet' }),
-}
-
 /** What `dari.agentConnect` returns with `{ reveal: true }`, in test mode only */
 export interface AgentConnectInfo {
     url: string

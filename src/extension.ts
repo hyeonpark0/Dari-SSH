@@ -31,7 +31,8 @@ import { registerDiagnosticsCommands } from './ui/diagnostics'
 import { registrar } from './ui/commands'
 import { HostEditorTestOptions, messageHostEditor } from './ui/hostEditor'
 import { messageHostDetails, registerHostDetails } from './ui/hostDetails'
-import { NO_AGENT_TOOLS, REFUSE_ALL_POLICY, registerAgent, stopAgentServer } from './ui/agent'
+import { registerAgent, stopAgentServer } from './ui/agent'
+import { createAgentTools } from './ui/agentTools'
 import { agentPolicyTestHooks, createAgentPolicy } from './ui/agentPolicy'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
@@ -184,6 +185,8 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     // AI-02: the host allowlist and approvals that agent tools go through
     const agentPolicy = createAgentPolicy(commandContext)
     context.subscriptions.push(agentPolicy)
+    // AI-03/04: what agents can do (each call asks the policy first)
+    const agentTools = createAgentTools(commandContext)
     const hostsView = vscode.window.createTreeView('dari.hosts', {
         treeDataProvider: tree,
         showCollapseAll: true,
@@ -198,10 +201,10 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         ...registerDiagnosticsCommands(commandContext, registrar(commandContext), ring, String((context.extension.packageJSON as { version?: string }).version)),
         // UI-41: connection details of the selected host (Secondary Side Bar)
         ...registerHostDetails(commandContext, hostsView, registrar(commandContext), context.secrets.onDidChange),
-        // AI-01: agents through a local MCP server. Placeholder tools and policy until AI-02/03/04 are wired in
+        // AI-01: agents through a local MCP server, with the tools (AI-03/04) going through the allowlist and approvals (AI-02)
         ...registerAgent(commandContext, registrar(commandContext), {
-            tools: NO_AGENT_TOOLS,
-            policy: () => REFUSE_ALL_POLICY,
+            tools: () => agentTools,
+            policy: () => agentPolicy,
             storageUri: context.globalStorageUri,
             version: String((context.extension.packageJSON as { version?: string }).version),
         }),
