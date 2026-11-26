@@ -13,6 +13,7 @@ The SSH feature design is based on [Tabby](https://github.com/Eugeny/tabby).
 - Host management: your hosts and `~/.ssh/config` hosts in the sidebar
 - Authentication: password / private key (with passphrase) / SSH agent / keyboard-interactive (OTP, two-factor authentication)
 - FTP / FTPS hosts for servers without SSH: open, edit, upload and download their files the same way (files only)
+- AI agents (Claude Code, Codex, Copilot) can use your hosts through a local MCP server: only the hosts you allow, every change approved by you, no secrets handed out
 - Jump hosts (ProxyJump, multiple hops) / ProxyCommand / SOCKS5 and HTTP proxies
 - Agent forwarding, optional automatic reconnect on disconnect
 - Port forwarding: Local (-L) / Remote (-R) / Dynamic SOCKS5 (-D), with status in the sidebar
@@ -225,6 +226,25 @@ For servers that only offer FTP (web hosting, NAS, devices), add a host with `"p
 - Certificates: one the system trusts is used without a question. Otherwise (self-signed, wrong name, expired) you see its SHA-256 fingerprint and decide once — before the password is sent. Pin one ahead of time with `"dari.ftp.trustedCertificates": { "ftp.example.com:21": "AA:BB:…" }` (user settings).
 - A certificate that differs from the trusted one is **refused**, like a changed SSH host key: the password is not sent and the dialog has no button to trust it. If you know why it changed (for example, it was renewed), run **Replace Trusted FTPS Certificate…** (host list right-click on an FTPS host, the Command Palette, or the button in that dialog): it fetches the certificate again without logging in, shows the trusted and the new SHA-256 fingerprint, and trusts the new one only after you confirm. A fingerprint pinned in `dari.ftp.trustedCertificates` is not changed from there; edit the setting. `executeCommand('dari.replaceFtpCertificate', { profileId, action: 'check' })` only reports what the server shows.
 - Passive mode only (works through NAT and most firewalls). Files are saved in place, keeping their permissions on the server. Changes on the server are picked up by the same polling as SFTP. If the server closes an idle connection, the next file operation connects again.
+
+## AI agents (Claude Code, Codex, Copilot)
+
+Dari SSH can let AI agents work on your servers through a **local MCP server** inside VS Code. The agent never gets a password or key: it names a host, and Dari SSH connects with what is saved in the keychain, through your jump hosts and host key checks as usual.
+
+1. **SSH: Choose Hosts for Agents…** — pick the hosts agents may see, each with a mode: **read only**, **ask** (every command or file change asks you), or **allow** (runs without asking, but dangerous commands such as `rm -rf`, `shutdown`, `mkfs` or `DROP DATABASE` still ask). Hosts not chosen are invisible to agents. Setting: `dari.agent.hosts`.
+2. **SSH: Connect an Agent…** — starts the server on `127.0.0.1` with a new token and copies the setup for:
+   - Claude Code: `claude mcp add --transport http dari <url> --header "Authorization: Bearer <token>"`
+   - Codex: a `[mcp_servers.dari]` block for `~/.codex/config.toml` (`url`, `http_headers`)
+   - Copilot (agent mode) finds it by itself in VS Code versions that support extension MCP servers.
+3. Ask the agent, e.g. "check the disk and the failed services on web-1". Approvals show the client, the host, and the exact command — or the diff of a file write — with **Allow Once / Allow for This Session / Deny** (a dangerous command offers no "for this session"). **SSH: Disconnect Agents** stops the server; **SSH: Forget Agent Approvals** drops "for this session" answers.
+
+Tools: `list_hosts`, `server_status`, `list_dir`, `read_file`, `tail_log` (reads: no question) and `run_command`, `write_file` (approved). Nothing is installed on the servers.
+
+- The server only listens on `127.0.0.1`, needs the token (new on every start, never logged) and refuses browser requests (`Origin`) and foreign `Host` headers. `dari.agent.port` fixes the port (default: a free one).
+- Every request is logged — client, tool, host, outcome — in the "Dari SSH" output and `agent-audit.log` in the extension's storage; no output data or secrets.
+- Server output goes to the agent as data. A command an agent was tricked into still has to pass your approval.
+- No `sudo` passwords: a command that needs one fails with a note.
+- VS Code has to be running: the server lives in the extension.
 
 ## Old devices (algorithms)
 
