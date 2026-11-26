@@ -31,6 +31,7 @@ import { registerDiagnosticsCommands } from './ui/diagnostics'
 import { registrar } from './ui/commands'
 import { HostEditorTestOptions, messageHostEditor } from './ui/hostEditor'
 import { messageHostDetails, registerHostDetails } from './ui/hostDetails'
+import { NO_AGENT_TOOLS, REFUSE_ALL_POLICY, registerAgent, stopAgentServer } from './ui/agent'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
@@ -193,6 +194,13 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         ...registerDiagnosticsCommands(commandContext, registrar(commandContext), ring, String((context.extension.packageJSON as { version?: string }).version)),
         // UI-41: connection details of the selected host (Secondary Side Bar)
         ...registerHostDetails(commandContext, hostsView, registrar(commandContext), context.secrets.onDidChange),
+        // AI-01: agents through a local MCP server. Placeholder tools and policy until AI-02/03/04 are wired in
+        ...registerAgent(commandContext, registrar(commandContext), {
+            tools: NO_AGENT_TOOLS,
+            policy: () => REFUSE_ALL_POLICY,
+            storageUri: context.globalStorageUri,
+            version: String((context.extension.packageJSON as { version?: string }).version),
+        }),
         registerTerminalProfile(commandContext),
         trackActiveTerminal(),
         createConnectionStatus(commandContext),
@@ -235,8 +243,9 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     }
 }
 
-export function deactivate (): void {
+export async function deactivate (): Promise<void> {
     // Release first so shutting down is not reported as a lost connection
     fileSystem?.releaseAll()
     manager?.disconnectAll()
+    await stopAgentServer()
 }

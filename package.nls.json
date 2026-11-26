@@ -272,5 +272,8 @@
   "config.terminal.suggest.acceptKey.enumDescriptions.right": "→ (Right Arrow) only",
   "config.terminal.suggest.ctrlSpace.description": "**Ctrl+Space** in an SSH terminal opens a list of suggestions for what you are typing: commands you ran on this host, snippets, common commands with a description, the server's commands, subcommands, and file names in the shell's folder. Off: Ctrl+Space goes to the shell.",
   "config.terminal.suggest.history.description": "Remember the commands you run in SSH terminals, per host, on this computer (for the gray suggestions and the list). Only lines the shell echoed are kept, so passwords typed at a prompt are not; neither are lines that start with a space or look like they hold a password or token. **Clear Command History…** forgets them.",
-  "config.terminal.suggest.historySize.description": "How many commands to remember per host."
+  "config.terminal.suggest.historySize.description": "How many commands to remember per host.",
+  "command.agentConnect.title": "Connect an Agent…",
+  "command.agentDisconnect.title": "Disconnect Agents",
+  "config.agent.port.description": "Port of the local agent (MCP) server that **Connect an Agent…** starts on 127.0.0.1. `0` picks a free port on every start; a fixed port keeps the address in the agent setups the same. A new access token is made on every start either way."
 }

@@ -811,6 +811,18 @@
         "title": "%command.clearCommandHistory.title%",
         "category": "SSH",
         "icon": "$(clear-all)"
+      },
+      {
+        "command": "dari.agentConnect",
+        "title": "%command.agentConnect.title%",
+        "category": "SSH",
+        "icon": "$(hubot)"
+      },
+      {
+        "command": "dari.agentDisconnect",
+        "title": "%command.agentDisconnect.title%",
+        "category": "SSH",
+        "icon": "$(debug-disconnect)"
       }
     ],
     "keybindings": [
@@ -2858,6 +2870,14 @@
               }
             }
           }
+        },
+        "dari.agent.port": {
+          "type": "integer",
+          "scope": "application",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 65535,
+          "markdownDescription": "%config.agent.port.description%"
         }
       }
     },
@@ -2907,7 +2927,13 @@
       "terminal.integrated.commandsToSkipShell": [
         "dari.terminalBroadcastToggle"
       ]
-    }
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "dari.agentServer",
+        "label": "Dari SSH"
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",
@@ -2942,12 +2968,14 @@
     "test:zmodem": "npm run test:compile && node out/test/docker/zmodem.js"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "basic-ftp": "^6.2.6",
     "bcrypt-pbkdf": "^1.0.2",
     "js-yaml": "^4.3.2",
     "shell-quote": "^1.12.0",
     "ssh-config": "^5.3.0",
-    "ssh2": "^1.17.0"
+    "ssh2": "^1.17.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
