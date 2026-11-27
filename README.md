@@ -232,15 +232,17 @@ For servers that only offer FTP (web hosting, NAS, devices), add a host with `"p
 Dari SSH can let AI agents work on your servers through a **local MCP server** inside VS Code. The agent never gets a password or key: it names a host, and Dari SSH connects with what is saved in the keychain, through your jump hosts and host key checks as usual.
 
 1. **SSH: Choose Hosts for Agents…** — pick the hosts agents may see, each with a mode: **read only**, **ask** (every command or file change asks you), or **allow** (runs without asking, but dangerous commands such as `rm -rf`, `shutdown`, `mkfs` or `DROP DATABASE` still ask). Hosts not chosen are invisible to agents. Setting: `dari.agent.hosts`.
-2. **SSH: Connect an Agent…** — starts the server on `127.0.0.1` with a new token and copies the setup for:
+2. **SSH: Connect an Agent…** — starts the server on `127.0.0.1` and copies the setup for:
    - Claude Code: `claude mcp remove dari --scope user; claude mcp add --scope user --transport http dari <url> --header "Authorization: Bearer <token>"` — user scope, so Claude Code sees it in every folder; the old entry is replaced because the token changes on every connect
    - Codex: a `[mcp_servers.dari]` block for `~/.codex/config.toml` (`url`, `http_headers`)
    - Copilot (agent mode) finds it by itself in VS Code versions that support extension MCP servers.
 3. Ask the agent, e.g. "check the disk and the failed services on web-1". Approvals show the client, the host, and the exact command — or the diff of a file write — with **Allow Once / Allow for This Session / Deny** (a dangerous command offers no "for this session"). **SSH: Disconnect Agents** stops the server; **SSH: Forget Agent Approvals** drops "for this session" answers.
 
+The status bar shows **Agents: On / Off**; click it to turn the server on or off, copy a setup, choose hosts, or open the audit log (`dari.statusBar.agent` hides it). The access token stays in the OS keychain and the port is reused, so an agent set up once reconnects after the server or VS Code restarts; **SSH: New Agent Access Token…** replaces the token (agents then need the setup again). `dari.agent.autoStart` turns the server on with VS Code.
+
 Tools: `list_hosts`, `server_status`, `list_dir`, `read_file`, `tail_log` (reads: no question) and `run_command`, `write_file` (approved). Nothing is installed on the servers.
 
-- The server only listens on `127.0.0.1`, needs the token (new on every start, never logged) and refuses browser requests (`Origin`) and foreign `Host` headers. `dari.agent.port` fixes the port (default: a free one).
+- The server only listens on `127.0.0.1`, needs the token (kept in the OS keychain, never logged) and refuses browser requests (`Origin`) and foreign `Host` headers. `dari.agent.port` fixes the port (default: a free one, reused on later starts).
 - Every request is logged — client, tool, host, outcome — in the "Dari SSH" output and `agent-audit.log` in the extension's storage; no output data or secrets.
 - Server output goes to the agent as data. A command an agent was tricked into still has to pass your approval.
 - No `sudo` passwords: a command that needs one fails with a note.

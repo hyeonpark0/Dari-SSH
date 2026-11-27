@@ -2198,7 +2198,7 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await shown
         })
 
-        await step('agent server: connect starts it on 127.0.0.1, the MCP SDK client lists tools, a wrong token is refused, disconnect stops it (AI-01)', async () => {
+        await step('agent server: connect starts it on 127.0.0.1, the MCP SDK client lists tools, a wrong token is refused, disconnect stops it (AI-01); the token and port survive a restart, a new token replaces it, the status bar shows on or off (AI-10)', async () => {
             type Info = { url: string, token: string }
             const info = await vscode.commands.executeCommand<Info>('dari.agentConnect', { reveal: true })
             assert.match(info.url, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/)
@@ -2222,10 +2222,38 @@ other.example ssh-ed25519 ${current.toString('base64')}
             await assert.rejects(new Client({ name: 'e2e-late', version: '1.0.0' }).connect(transport(info.token)), 'stopped')
             assert.equal(await vscode.commands.executeCommand('dari.agentDisconnect'), false)
 
-            // A new start has a new token
+            // AI-10: the status bar shows off, then on after a start
+            type Bar = { text: string, shown: boolean, command: string }
+            const bar = () => vscode.commands.executeCommand<Bar>('dari.agentMenu', { statusBar: true })
+            const off = await bar()
+            assert.ok(off.shown && off.command === 'dari.agentMenu', 'shown by default, opens the menu')
+            assert.match(off.text, /circle-slash/)
+
+            // AI-10: a new start keeps the token (keychain) and the port, so setups keep working
             const next = await vscode.commands.executeCommand<Info>('dari.agentConnect', { reveal: true })
-            assert.notEqual(next.token, info.token)
+            assert.deepEqual(next, info)
+            assert.match((await bar()).text, /hubot/)
+            const again = new Client({ name: 'e2e-again', version: '1.0.0' })
+            await again.connect(transport(info.token))
+            await again.close()
+
+            // A new token: the running server takes it, the old one is refused
+            assert.equal(await vscode.commands.executeCommand('dari.agentNewToken', { confirm: false }), true)
+            const renewed = await vscode.commands.executeCommand<Info>('dari.agentConnect', { reveal: true })
+            assert.notEqual(renewed.token, info.token)
+            assert.equal(renewed.url, info.url, 'same port')
+            await assert.rejects(new Client({ name: 'e2e-old', version: '1.0.0' }).connect(transport(info.token)), 'old token')
+
+            // dari.statusBar.agent hides it
+            const config = vscode.workspace.getConfiguration('dari')
+            await config.update('statusBar.agent', false, vscode.ConfigurationTarget.Global)
+            try {
+                assert.equal((await bar()).shown, false)
+            } finally {
+                await config.update('statusBar.agent', undefined, vscode.ConfigurationTarget.Global)
+            }
             assert.equal(await vscode.commands.executeCommand('dari.agentDisconnect'), true)
+            assert.match((await bar()).text, /circle-slash/)
         })
 
         await step('drop to upload: files and a folder dropped on an SSH terminal go into the shell folder (OSC 7, else the title) once confirmed, not typed; ask (the default) can type the path; off types it (TERM-30, SEC-27)', async () => {

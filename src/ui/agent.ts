@@ -1,8 +1,11 @@
 /**
  * AI-01: "Connect an Agent…" starts the local MCP server (src/agent/mcpServer.ts) and hands out a
  * ready-to-paste config for Claude Code and Codex; Copilot gets it through VS Code's MCP provider
- * API when there is one. Off by default, a new token on every start, the token only ever goes to
- * the clipboard (and to VS Code for Copilot), never to a log.
+ * API when there is one. Off by default (on with VS Code if `dari.agent.autoStart`). The access
+ * token is kept in the OS keychain and the port is remembered, so agent setups keep working after a
+ * restart; **New Access Token…** replaces it. The token only ever goes to the keychain, the
+ * clipboard (and to VS Code for Copilot), never to a log.
+ * AI-10: a status bar item shows whether the server is on and turns it on or off.
  */
 import { randomBytes } from 'crypto'
 import * as fs from 'fs'
@@ -12,7 +15,8 @@ import { redactSecrets } from '../core/redact'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { AgentAuditEntry, AgentPolicy, AgentTool } from '../agent/contract'
 import { AgentServer, startAgentServer } from '../agent/mcpServer'
-import { claudeCodeCommand, codexConfig } from '../agent/setup'
+import { AGENT_TOKEN_MIN_LENGTH, agentPortPlan, claudeCodeCommand, codexConfig } from '../agent/setup'
+import { mustConfirm } from '../core/unattended'
 import { CommandContext } from './common'
 import type { Register } from './commands'
 
@@ -23,6 +27,8 @@ export interface AgentDeps {
     policy: () => AgentPolicy
     /** Folder of agent-audit.log (context.globalStorageUri) */
     storageUri: vscode.Uri
+    /** Remembers the port of the last start (context.globalState) */
+    state: vscode.Memento
     /** Told to clients as the server version */
     version?: string
 }
@@ -35,6 +41,10 @@ export interface AgentConnectInfo {
 
 const PROVIDER_ID = 'dari.agentServer'
 const AUDIT_FILE = 'agent-audit.log'
+/** Keychain entry of the access token */
+const TOKEN_KEY = 'dari:agent:token'
+/** globalState entry of the last port (when `dari.agent.port` is 0) */
+const PORT_KEY = 'dari.agent.lastPort'
 /** The audit file is moved to agent-audit.log.1 beyond this size */
 const AUDIT_MAX_BYTES = 5 * 1024 * 1024
 
@@ -67,16 +77,36 @@ class AgentRuntime {
 
     constructor (private readonly ctx: CommandContext, private readonly deps: AgentDeps) {}
 
-    /** Starts the server unless it runs; a new token on every start */
+    /** The saved access token, made (and saved) the first time */
+    private async accessToken (): Promise<string> {
+        const saved = await this.ctx.secrets.get(TOKEN_KEY)
+        if (saved && saved.length >= AGENT_TOKEN_MIN_LENGTH) {
+            return saved
+        }
+        const token = randomBytes(32).toString('base64url')
+        await this.ctx.secrets.set(TOKEN_KEY, token)
+        return token
+    }
+
+    /** Replaces the saved token; a running server restarts with it (old setups stop working) */
+    async renewToken (): Promise<void> {
+        await this.ctx.secrets.set(TOKEN_KEY, randomBytes(32).toString('base64url'))
+        if (await this.stop()) {
+            await this.start()
+        }
+    }
+
+    /** Starts the server unless it runs, with the saved token and, if free, the last port */
     async start (): Promise<AgentServer> {
         if (this.server) {
             return this.server
         }
         this.starting ??= (async () => {
-            const token = randomBytes(32).toString('base64url')
-            const port = vscode.workspace.getConfiguration(CONFIG_SECTION).get<number>('agent.port', 0)
+            const token = await this.accessToken()
+            const configured = vscode.workspace.getConfiguration(CONFIG_SECTION).get<number>('agent.port', 0)
+            const plan = agentPortPlan(configured, this.deps.state.get<number>(PORT_KEY))
             const deps = this.deps
-            const server = await startAgentServer({
+            const listen = (port: number) => startAgentServer({
                 tools: () => deps.tools(),
                 // Read on every call, so a policy wired in later is used at once
                 policy: {
@@ -85,9 +115,28 @@ class AgentRuntime {
                 },
                 audit: { record: entry => this.record(entry) },
                 token,
-                port: Number.isInteger(port) && port > 0 && port < 65536 ? port : 0,
+                port,
                 version: deps.version,
             })
+            let server: AgentServer
+            try {
+                server = await listen(plan.port)
+            } catch (e) {
+                if (!plan.fallback || (e as NodeJS.ErrnoException).code !== 'EADDRINUSE') {
+                    throw e
+                }
+                server = await listen(0)
+                this.ctx.logger.warn(`Agent server port ${plan.port} is taken; listening on ${server.port}`)
+                if (!this.ctx.testMode) {
+                    void vscode.window.showWarningMessage(
+                        t('Port {0} is taken by another program, so the agent server now listens on {1}. Copy the agent setup again.', plan.port, server.port),
+                        t('Copy Setup…'),
+                    ).then(pick => pick && vscode.commands.executeCommand('dari.agentConnect'))
+                }
+            }
+            if (!(configured > 0)) {
+                await this.deps.state.update(PORT_KEY, server.port)
+            }
             this.server = server
             this.token = token
             this.ctx.logger.info(`Agent server listening on ${server.url}`)
@@ -173,24 +222,73 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
         }
     }
 
+    // AI-10: always there (unless dari.statusBar.agent is off), on or off; click for the menu
     const item = vscode.window.createStatusBarItem('dari.agentServer', vscode.StatusBarAlignment.Left, 48)
     item.name = t('Dari SSH agent server')
-    item.command = 'dari.agentConnect'
+    item.command = 'dari.agentMenu'
+    let shown = false
     const update = () => {
         if (runtime.server) {
-            item.text = `$(hubot) ${t('Agents')}`
-            item.tooltip = t('Agents can use Dari SSH through {0}. Click to copy the setup again or disconnect.', runtime.server.url)
+            item.text = `$(hubot) ${t('Agents: On')}`
+            item.tooltip = t('Agents can use Dari SSH through {0}. Click to turn it off or copy the agent setup.', runtime.server.url)
+            item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground')
+        } else {
+            item.text = `$(circle-slash) ${t('Agents: Off')}`
+            item.tooltip = t('The agent server is off: agents cannot reach Dari SSH. Click to turn it on.')
+            item.backgroundColor = undefined
+        }
+        shown = vscode.workspace.getConfiguration(CONFIG_SECTION).get<boolean>('statusBar.agent', true)
+        if (shown) {
             item.show()
         } else {
             item.hide()
         }
     }
-    disposables.push(item, runtime.onDidChange(update))
+    update()
+    disposables.push(
+        item,
+        runtime.onDidChange(update),
+        vscode.workspace.onDidChangeConfiguration(e => e.affectsConfiguration(`${CONFIG_SECTION}.statusBar.agent`) && update()),
+    )
 
     const copy = async (text: string, client: string) => {
         await vscode.env.clipboard.writeText(text)
-        void vscode.window.showInformationMessage(t('Copied the {0} setup with its access token. It works until the agent server stops; a fixed port (dari.agent.port) keeps the address the same.', client))
+        void vscode.window.showInformationMessage(t('Copied the {0} setup with its access token. It keeps working when the agent server is turned off and on again, until you make a new access token.', client))
     }
+
+    type Pick = vscode.QuickPickItem & { run: () => Promise<unknown> }
+    /** Copy items for each agent, for a running server */
+    const setupPicks = (server: AgentServer, token: string): Pick[] => [
+        {
+            label: '$(terminal) Claude Code',
+            detail: t('Copies a "claude mcp add" command to run in a terminal'),
+            run: () => copy(claudeCodeCommand(server.url, token), 'Claude Code'),
+        },
+        {
+            label: '$(file-code) Codex',
+            detail: t('Copies a section for ~/.codex/config.toml'),
+            run: () => copy(codexConfig(server.url, token), 'Codex'),
+        },
+        ...(copilot
+            ? [{
+                label: '$(copilot) GitHub Copilot',
+                detail: t('Already offered to Copilot in VS Code as "Dari SSH" while the server runs'),
+                run: async () => {
+                    await Promise.resolve(vscode.commands.executeCommand('workbench.mcp.listServer')).catch(() => undefined)
+                },
+            }]
+            : []),
+    ]
+    const turnOff: Pick = {
+        label: `$(debug-stop) ${t('Turn Off')}`,
+        detail: t('Stops the agent server; agents cannot reach Dari SSH until it is on again'),
+        run: () => runtime.stop(),
+    }
+    const command = (label: string, detail: string, id: string): Pick => ({
+        label,
+        detail,
+        run: () => Promise.resolve(vscode.commands.executeCommand(id)),
+    })
 
     disposables.push(
         reg('agentConnect', t('Connect an agent'), async (arg?: unknown) => {
@@ -200,36 +298,7 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
             if (ctx.testMode && (arg as { reveal?: unknown } | undefined)?.reveal === true) {
                 return { url: server.url, token } satisfies AgentConnectInfo
             }
-            type Pick = vscode.QuickPickItem & { run: () => Promise<void> }
-            const picks: Pick[] = [
-                {
-                    label: '$(terminal) Claude Code',
-                    detail: t('Copies a "claude mcp add" command to run in a terminal'),
-                    run: () => copy(claudeCodeCommand(server.url, token), 'Claude Code'),
-                },
-                {
-                    label: '$(file-code) Codex',
-                    detail: t('Copies a section for ~/.codex/config.toml'),
-                    run: () => copy(codexConfig(server.url, token), 'Codex'),
-                },
-                ...(copilot
-                    ? [{
-                        label: '$(copilot) GitHub Copilot',
-                        detail: t('Already offered to Copilot in VS Code as "Dari SSH" while the server runs'),
-                        run: async () => {
-                            await Promise.resolve(vscode.commands.executeCommand('workbench.mcp.listServer')).catch(() => undefined)
-                        },
-                    }]
-                    : []),
-                {
-                    label: `$(debug-disconnect) ${t('Disconnect agents')}`,
-                    detail: t('Stops the agent server; the copied setups stop working'),
-                    run: async () => {
-                        await runtime.stop()
-                    },
-                },
-            ]
-            const pick = await vscode.window.showQuickPick(picks, {
+            const pick = await vscode.window.showQuickPick([...setupPicks(server, token), turnOff], {
                 title: t('Connect an agent to Dari SSH'),
                 placeHolder: t('Agent server running on {0}. Copy the setup for…', server.url),
             })
@@ -243,6 +312,81 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
             }
             return stopped
         }),
+        // AI-10: the status bar menu: on/off, the setups, hosts, approvals, token, audit log
+        reg('agentMenu', t('Show the agent server menu'), async (arg?: unknown) => {
+            // The status bar item as shown, for the E2E suite only
+            if (ctx.testMode && (arg as { statusBar?: unknown } | undefined)?.statusBar === true) {
+                return { text: item.text, shown, command: item.command }
+            }
+            const server = runtime.server
+            const token = runtime.token
+            const common: Pick[] = [
+                command(`$(server) ${t('Choose Hosts for Agents…')}`, t('Which hosts agents see, and whether they read only, ask, or run'), 'dari.agentHosts'),
+                ...(server
+                    ? [
+                        command(`$(discard) ${t('Forget Agent Approvals')}`, t('Ask again for what was allowed for this session'), 'dari.agentForgetApprovals'),
+                        command(`$(key) ${t('New Access Token…')}`, t('Replaces the token; agents set up with the old one stop connecting'), 'dari.agentNewToken'),
+                    ]
+                    : []),
+                {
+                    label: `$(output) ${t('Open Agent Audit Log')}`,
+                    detail: t('Every agent request: client, tool, host and outcome'),
+                    run: async () => {
+                        const file = vscode.Uri.joinPath(deps.storageUri, AUDIT_FILE)
+                        if (!fs.existsSync(file.fsPath)) {
+                            void vscode.window.showInformationMessage(t('No agent request has been logged yet.'))
+                            return
+                        }
+                        await vscode.window.showTextDocument(file, { preview: true })
+                    },
+                },
+                command(`$(gear) ${t('Agent Settings')}`, t('Port, start with VS Code, status bar'), 'dari.agentSettings'),
+            ]
+            const picks: Pick[] = server && token
+                ? [turnOff, ...setupPicks(server, token), ...common]
+                : [{
+                    label: `$(play) ${t('Turn On')}`,
+                    detail: t('Starts the agent server on 127.0.0.1; agents you already set up connect again'),
+                    run: () => runtime.start(),
+                }, ...common]
+            const pick = await vscode.window.showQuickPick(picks, {
+                title: t('Dari SSH agent server'),
+                placeHolder: server ? t('On at {0}', server.url) : t('Off'),
+            })
+            await pick?.run()
+            return undefined
+        }),
+        reg('agentNewToken', t('Make a new agent access token'), async (arg?: unknown) => {
+            if (mustConfirm(ctx.testMode, (arg as { confirm?: unknown } | undefined)?.confirm)) {
+                const ok = t('New Token')
+                const answer = await vscode.window.showWarningMessage(
+                    t('Make a new access token for agents?'),
+                    { modal: true, detail: t('Agents set up with the current token stop connecting until you copy their setup again.') },
+                    ok,
+                )
+                if (answer !== ok) {
+                    return false
+                }
+            }
+            await runtime.renewToken()
+            if (!ctx.testMode) {
+                const again = t('Copy Setup…')
+                void vscode.window.showInformationMessage(
+                    runtime.server ? t('Made a new access token. Copy the agent setup again.') : t('Made a new access token. It is used when the agent server is turned on.'),
+                    ...(runtime.server ? [again] : []),
+                ).then(pick => pick && vscode.commands.executeCommand('dari.agentConnect'))
+            }
+            return true
+        }),
+        reg('agentSettings', t('Open the agent settings'), async () => {
+            const ids = ['agent.port', 'agent.autoStart', 'agent.hosts', 'statusBar.agent'].map(id => `@id:${CONFIG_SECTION}.${id}`)
+            await vscode.commands.executeCommand('workbench.action.openSettings', ids.join(' '))
+        }),
     )
+
+    // AI-10: on with VS Code when asked (never in the E2E suite: each step starts it itself)
+    if (!ctx.testMode && vscode.workspace.getConfiguration(CONFIG_SECTION).get<boolean>('agent.autoStart', false)) {
+        void runtime.start().catch(e => ctx.logger.warn(`Could not start the agent server: ${e instanceof Error ? e.message : String(e)}`))
+    }
     return disposables
 }
