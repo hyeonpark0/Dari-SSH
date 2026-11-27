@@ -834,6 +834,24 @@
         "title": "%command.agentDisconnect.title%",
         "category": "SSH",
         "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "dari.agentMenu",
+        "title": "%command.agentMenu.title%",
+        "category": "SSH",
+        "icon": "$(hubot)"
+      },
+      {
+        "command": "dari.agentNewToken",
+        "title": "%command.agentNewToken.title%",
+        "category": "SSH",
+        "icon": "$(key)"
+      },
+      {
+        "command": "dari.agentSettings",
+        "title": "%command.agentSettings.title%",
+        "category": "SSH",
+        "icon": "$(gear)"
       }
     ],
     "keybindings": [
@@ -2804,6 +2822,11 @@
           "default": true,
           "markdownDescription": "%config.statusBar.localStatus%"
         },
+        "dari.statusBar.agent": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.statusBar.agent%"
+        },
         "dari.hostList.showStatus": {
           "type": "boolean",
           "default": true,
@@ -2908,6 +2931,12 @@
           "minimum": 0,
           "maximum": 65535,
           "markdownDescription": "%config.agent.port.description%"
+        },
+        "dari.agent.autoStart": {
+          "type": "boolean",
+          "scope": "application",
+          "default": false,
+          "markdownDescription": "%config.agent.autoStart.description%"
         }
       }
     },

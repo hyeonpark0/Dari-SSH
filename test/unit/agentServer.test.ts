@@ -7,7 +7,7 @@ import * as http from 'http'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentServer, clientName, startAgentServer } from '../../src/agent/mcpServer'
-import { claudeCodeCommand, codexConfig } from '../../src/agent/setup'
+import { agentPortPlan, claudeCodeCommand, codexConfig } from '../../src/agent/setup'
 import { AgentAuditEntry, AgentDecision, AgentPolicy, AgentRequest, AgentTool, AGENT_OUTPUT_LIMIT } from '../../src/agent/contract'
 
 const TOKEN = 'test-token-0123456789abcdef'
@@ -270,5 +270,19 @@ describe('agent setups (AI-01)', () => {
             'http_headers = { "Authorization" = "Bearer abc_-1" }',
             '',
         ].join('\n'))
+    })
+})
+
+describe('agent server port (AI-10)', () => {
+    it('a fixed dari.agent.port is used as set, with no fallback', () => {
+        assert.deepEqual(agentPortPlan(4711, 5000), { port: 4711, fallback: false })
+    })
+    it('otherwise the port of the last start, falling back to a free one if taken', () => {
+        assert.deepEqual(agentPortPlan(0, 5000), { port: 5000, fallback: true })
+    })
+    it('a free port the first time, and for a bad remembered value', () => {
+        assert.deepEqual(agentPortPlan(0, undefined), { port: 0, fallback: false })
+        assert.deepEqual(agentPortPlan(0, 70000), { port: 0, fallback: false })
+        assert.deepEqual(agentPortPlan(-1, 1.5), { port: 0, fallback: false })
     })
 })

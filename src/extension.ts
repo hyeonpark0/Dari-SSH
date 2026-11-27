@@ -206,6 +206,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
             tools: () => agentTools,
             policy: () => agentPolicy,
             storageUri: context.globalStorageUri,
+            state: context.globalState,
             version: String((context.extension.packageJSON as { version?: string }).version),
         }),
         registerTerminalProfile(commandContext),
