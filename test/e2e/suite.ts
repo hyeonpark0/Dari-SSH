@@ -2244,6 +2244,21 @@ other.example ssh-ed25519 ${current.toString('base64')}
             assert.equal(renewed.url, info.url, 'same port')
             await assert.rejects(new Client({ name: 'e2e-old', version: '1.0.0' }).connect(transport(info.token)), 'old token')
 
+            // Another program on the remembered port: a free port and a new token (agents set up
+            // earlier would send the old token to that program)
+            assert.equal(await vscode.commands.executeCommand('dari.agentDisconnect'), true)
+            const squatter = http.createServer((_req, res) => res.end())
+            await new Promise<void>(resolve => squatter.listen(Number(new URL(renewed.url).port), '127.0.0.1', () => resolve()))
+            try {
+                const moved = await vscode.commands.executeCommand<Info>('dari.agentConnect', { reveal: true })
+                assert.notEqual(moved.url, renewed.url)
+                assert.notEqual(moved.token, renewed.token, 'a new token with the new port')
+                await assert.rejects(new Client({ name: 'e2e-moved-old', version: '1.0.0' }).connect(
+                    new StreamableHTTPClientTransport(new URL(moved.url), { requestInit: { headers: { Authorization: `Bearer ${renewed.token}` } } })), 'the spent token')
+            } finally {
+                await new Promise(resolve => squatter.close(resolve))
+            }
+
             // dari.statusBar.agent hides it
             const config = vscode.workspace.getConfiguration('dari')
             await config.update('statusBar.agent', false, vscode.ConfigurationTarget.Global)
@@ -2717,6 +2732,18 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 // A read needs no question
                 const read = await client.callTool({ name: 'read_file', arguments: { host: HOST_ID, path: '/home/agent/app.conf' } }) as Result
                 assert.ok(!read.isError && text(read).includes('port=80'), text(read))
+
+                // A secret file asks first, even for a read; denied, nothing of it reaches the agent
+                fs.writeFileSync(local('/home/agent/.env'), 'API_KEY=e2e-secret-value\n')
+                hooks.answerNext('deny')
+                const secret = await client.callTool({ name: 'read_file', arguments: { host: HOST_ID, path: '/home/agent/.env' } }) as Result
+                assert.ok(secret.isError && !text(secret).includes('e2e-secret-value'), text(secret))
+                const secretAsk = hooks.asked().at(-1)
+                assert.equal(secretAsk?.request.access, 'read')
+                assert.ok(secretAsk?.dangerous, 'asked as a secret file')
+                hooks.answerNext('once')
+                const allowed = await client.callTool({ name: 'read_file', arguments: { host: HOST_ID, path: '/home/agent/.env' } }) as Result
+                assert.ok(!allowed.isError && text(allowed).includes('e2e-secret-value'), text(allowed))
                 const asked = hooks.asked().length
 
                 // A denied command never reaches the server; an approved one runs

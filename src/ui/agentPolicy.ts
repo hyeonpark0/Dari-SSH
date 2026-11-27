@@ -182,7 +182,9 @@ export function createAgentPolicy (ctx: CommandContext): AgentPolicyService {
 function accessTitle (access: AgentAccess, client: string, host: string): string {
     return access === 'exec'
         ? t('{0} wants to run a command on {1}', client, host)
-        : t('{0} wants to change a file on {1}', client, host)
+        : access === 'read'
+            ? t('{0} wants to read a file that may hold keys or passwords on {1}', client, host)
+            : t('{0} wants to change a file on {1}', client, host)
 }
 
 /** The approval dialog: modal, the full command or diff in its detail, a warning when dangerous */
@@ -198,6 +200,9 @@ async function askInDialog (ctx: CommandContext, request: AgentRequest, dangerou
         lines.push(t('Warning: this looks dangerous ({0}). Read it carefully before you allow it.', dangerous), '')
     }
     lines.push(summary, t('Tool: {0}', displayText(request.tool, true, 60)))
+    if (request.access === 'read') {
+        lines.push('', t('What it reads goes to the agent and to the AI service it uses.'))
+    }
     if (full) {
         lines.push('', cut ? full.slice(0, DIALOG_DETAIL_LIMIT) : full)
         if (cut) {

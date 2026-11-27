@@ -102,7 +102,7 @@ class AgentRuntime {
             return this.server
         }
         this.starting ??= (async () => {
-            const token = await this.accessToken()
+            let token = await this.accessToken()
             const configured = vscode.workspace.getConfiguration(CONFIG_SECTION).get<number>('agent.port', 0)
             const plan = agentPortPlan(configured, this.deps.state.get<number>(PORT_KEY))
             const deps = this.deps
@@ -125,11 +125,15 @@ class AgentRuntime {
                 if (!plan.fallback || (e as NodeJS.ErrnoException).code !== 'EADDRINUSE') {
                     throw e
                 }
+                // Agents set up earlier still send the token to the old port, now held by another
+                // program: that token is spent, so the new port gets a new one
+                token = randomBytes(32).toString('base64url')
+                await this.ctx.secrets.set(TOKEN_KEY, token)
                 server = await listen(0)
-                this.ctx.logger.warn(`Agent server port ${plan.port} is taken; listening on ${server.port}`)
+                this.ctx.logger.warn(`Agent server port ${plan.port} is taken; listening on ${server.port} with a new access token`)
                 if (!this.ctx.testMode) {
                     void vscode.window.showWarningMessage(
-                        t('Port {0} is taken by another program, so the agent server now listens on {1}. Copy the agent setup again.', plan.port, server.port),
+                        t('Port {0} is taken by another program, so the agent server now listens on {1} with a new access token (agents set up for the old port would send their token there). Copy the agent setup again.', plan.port, server.port),
                         t('Copy Setup…'),
                     ).then(pick => pick && vscode.commands.executeCommand('dari.agentConnect'))
                 }

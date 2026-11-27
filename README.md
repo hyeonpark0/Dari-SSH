@@ -240,11 +240,13 @@ Dari SSH can let AI agents work on your servers through a **local MCP server** i
 
 The status bar shows **Agents: On / Off**; click it to turn the server on or off, copy a setup, choose hosts, or open the audit log (`dari.statusBar.agent` hides it). The access token stays in the OS keychain and the port is reused, so an agent set up once reconnects after the server or VS Code restarts; **SSH: New Agent Access Token…** replaces the token (agents then need the setup again). `dari.agent.autoStart` turns the server on with VS Code.
 
-Tools: `list_hosts`, `server_status`, `list_dir`, `read_file`, `tail_log` (reads: no question) and `run_command`, `write_file` (approved). Nothing is installed on the servers.
+Tools: `list_hosts`, `server_status`, `list_dir`, `read_file`, `tail_log` (reads: no question, except files that may hold keys or passwords — SSH and cloud keys, `.env`, private keys, `/etc/shadow`… — which ask every time, even on read-only hosts) and `run_command`, `write_file` (approved). Nothing is installed on the servers.
 
 - The server only listens on `127.0.0.1`, needs the token (kept in the OS keychain, never logged) and refuses browser requests (`Origin`) and foreign `Host` headers. `dari.agent.port` fixes the port (default: a free one, reused on later starts).
 - Every request is logged — client, tool, host, outcome — in the "Dari SSH" output and `agent-audit.log` in the extension's storage; no output data or secrets.
 - Server output goes to the agent as data. A command an agent was tricked into still has to pass your approval.
+- **allow** means you trust the agent on that host: the dangerous-command check reads the command text and cannot see through every trick (an encoded command, a script it wrote first). Use **ask** where that matters.
+- If the remembered port is taken by another program, the server moves to a free port with a new token (agents set up for the old port would send their token there). The copied setup command contains the token, so it also lands in your shell history; **New Agent Access Token…** replaces a token you think was seen.
 - No `sudo` passwords: a command that needs one fails with a note.
 - VS Code has to be running: the server lives in the extension.
 

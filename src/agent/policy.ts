@@ -4,7 +4,8 @@
  *
  * - `dari.agent.hosts` maps host ids to `readOnly`, `ask` or `allow`; hosts not listed are
  *   invisible to agents and refused.
- * - `read` on a listed host is allowed without a question.
+ * - `read` on a listed host is allowed without a question, except a secret file (keys, `.env`,
+ *   password hashes…, see danger.ts), which asks every time, in every mode.
  * - `write` / `exec` on `readOnly` are refused; on `ask` they ask unless a "for this session"
  *   answer covers the host and the access; on `allow` they run without a question.
  * - Dangerous requests (src/agent/danger.ts) always ask, whatever the mode.
@@ -140,7 +141,8 @@ export class AgentApprovals implements AgentPolicy {
             return refuse(`Host "${request.hostId}" is not available to agents. The user can allow it with the Dari SSH command "Choose Hosts for Agents…".`)
         }
         if (request.access === 'read') {
-            return { allowed: true }
+            const secret = dangerOf(request)
+            return secret ? this.askInTurn(request, secret, signal) : { allowed: true }
         }
         if (host.mode === 'readOnly') {
             return refuse(`Host "${host.name}" is read-only for agents: ${request.access === 'exec' ? 'running commands' : 'writing files'} is not allowed. The user can change this with the Dari SSH command "Choose Hosts for Agents…".`)

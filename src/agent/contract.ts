@@ -41,6 +41,8 @@ export interface AgentRequest {
     summary: string
     /** The full command, or the diff of a file write */
     detail?: string
+    /** The absolute, normalized remote file a read is about (secret files always ask) */
+    path?: string
 }
 
 export type AgentDecision = { allowed: true } | { allowed: false, reason: string }

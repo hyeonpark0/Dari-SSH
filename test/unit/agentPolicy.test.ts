@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
 import { AgentHost, AgentRequest } from '../../src/agent/contract'
-import { dangerOf, dangerousCommand, dangerousWrite, parseShell, protectedPath } from '../../src/agent/danger'
+import { dangerOf, dangerousCommand, dangerousWrite, parseShell, protectedPath, secretFile } from '../../src/agent/danger'
 import { AgentAnswer, AgentApprovals, displayText, parseAgentHosts, withHostMode } from '../../src/agent/policy'
 
 const HOSTS: AgentHost[] = [
@@ -72,6 +72,24 @@ describe('agent approvals (AI-02)', () => {
             assert.deepEqual(await approvals.authorize(request(host.id, 'read', 'rm -rf /')), { allowed: true })
         }
         assert.equal(asked.length, 0)
+    })
+
+    it('asks before reading a secret file, on every host and every time, with no "for this session"', async () => {
+        const { approvals, asked } = policy(['once', 'deny', 'once', 'session'])
+        const read = (hostId: string, path: string) => approvals.authorize({ ...request(hostId, 'read'), tool: 'read_file', path })
+        assert.deepEqual(await read('ro', '/home/u/.ssh/id_ed25519'), { allowed: true })
+        const denied = await read('allow', '/srv/app/.env')
+        assert.equal(denied.allowed, false)
+        assert.deepEqual(await read('ask', '/etc/shadow'), { allowed: true })
+        // "session" is never offered for these; even if answered, the next read asks again
+        assert.deepEqual(await read('ask', '/etc/shadow'), { allowed: true })
+        assert.deepEqual(await read('ask', '/etc/shadow'), { allowed: false, reason: denied.allowed ? '' : denied.reason })
+        assert.equal(asked.length, 5)
+        assert.ok(asked.every(a => a.dangerous && /keys or passwords/.test(a.dangerous)))
+        // Ordinary files and public keys do not ask
+        assert.deepEqual(await read('ask', '/home/u/.ssh/id_ed25519.pub'), { allowed: true })
+        assert.deepEqual(await read('ask', '/var/log/nginx/error.log'), { allowed: true })
+        assert.equal(asked.length, 5)
     })
 
     it('refuses writes and commands on read-only hosts with a reason the agent can read', async () => {
@@ -305,6 +323,22 @@ describe('dangerous agent requests (AI-02)', () => {
         assert.ok(dangerOf(request('x', 'exec', '   ')))
         assert.equal(dangerOf(request('x', 'exec', 'uptime')), undefined)
         assert.ok(dangerOf({ ...request('x', 'read'), access: 'other' as never }))
+    })
+
+    it('secret files: keys, credentials, password hashes, a process environment (not public keys)', () => {
+        for (const p of ['/home/u/.ssh/id_rsa', '/root/.ssh/config', '/home/u/.ssh/authorized_keys', '/srv/app/.env', '/srv/app/.env.production',
+            '/home/u/.aws/credentials', '/home/u/.kube/config', '/home/u/.docker/config.json', '/home/u/.config/gcloud/application_default_credentials.json',
+            '/home/u/.netrc', '/home/u/.pgpass', '/home/u/.git-credentials', '/home/u/.npmrc', '/etc/shadow', '/etc/gshadow-',
+            '/etc/ssl/private/site.key', '/etc/letsencrypt/live/example.com/privkey.pem', '/etc/ssh/ssh_host_ed25519_key', '/opt/certs/server.pem',
+            '/opt/keystore.jks', '/home/u/backup.ppk', '/proc/123/environ', '/root/.bash_history', '/srv/app/config/secrets.yml', '/tmp/../home/u/.ssh/id_rsa']) {
+            assert.ok(secretFile(p), p)
+        }
+        for (const p of ['/home/u/.ssh/id_rsa.pub', '/etc/ssh/ssh_host_ed25519_key.pub', '/var/log/syslog', '/etc/nginx/nginx.conf', '/srv/app/env.js',
+            '/srv/app/.environment-notes', '/etc/passwd', '/home/u/keys.txt', '']) {
+            assert.equal(secretFile(p), undefined, p)
+        }
+        assert.ok(dangerOf({ ...request('x', 'read'), path: '/srv/app/.env' }))
+        assert.equal(dangerOf({ ...request('x', 'read'), path: '/srv/app/app.js' }), undefined)
     })
 
     it('file writes to /etc, /boot and SSH keys are dangerous', () => {
