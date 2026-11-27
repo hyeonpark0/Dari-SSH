@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **에이전트 연결 — Claude Code 명령**: 복사되는 명령이 `--scope user` 로 등록해 어느 폴더에서 `claude` 를 켜도 dari 가 보임. 다시 연결하면 토큰이 바뀌어 같은 이름 등록이 실패하던 것을, 예전 등록을 먼저 지우고 (`claude mcp remove dari --scope user;`) 다시 등록하게 바꿈
+
 ## 0.46.0
 
 - **AI 에이전트 연동** (AI-01…05, 이슈 #8–#12): Claude Code·Codex·Copilot 이 VS Code 안의 로컬 MCP 서버로 Dari SSH 의 호스트를 다룸. 비밀번호·키는 에이전트에 넘기지 않고, 서버에 설치하는 것 없음
