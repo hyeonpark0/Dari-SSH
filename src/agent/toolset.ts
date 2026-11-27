@@ -46,9 +46,11 @@ function fail (text: string): AgentToolResult {
 
 /** Asks the policy; a refusal becomes the tool result */
 async function authorize (
-    ctx: AgentToolContext, tool: string, access: AgentAccess, host: AgentHost, summary: string, detail?: string,
+    ctx: AgentToolContext, tool: string, access: AgentAccess, host: AgentHost, summary: string, detail?: string, path?: string,
 ): Promise<AgentToolResult | undefined> {
-    const decision = await ctx.policy.authorize({ client: ctx.client, tool, access, hostId: host.id, summary, detail }, ctx.signal)
+    const decision = await ctx.policy.authorize({
+        client: ctx.client, tool, access, hostId: host.id, summary, ...(detail === undefined ? {} : { detail }), ...(path === undefined ? {} : { path }),
+    }, ctx.signal)
     return decision.allowed ? undefined : fail(decision.reason)
 }
 
@@ -237,7 +239,7 @@ export function buildAgentTools (backend: AgentBackend): AgentTool[] {
             const host = hostArg(input, ctx.policy.hosts())
             const path = remotePathArg(input)
             const maxBytes = intArg(input, 'maxBytes', READ_DEFAULT_BYTES, 1, READ_MAX_BYTES)
-            const denied = await authorize(ctx, 'read_file', 'read', host, `read ${oneLine(path)}`)
+            const denied = await authorize(ctx, 'read_file', 'read', host, `read ${oneLine(path)}`, undefined, path)
             if (denied) {
                 return denied
             }
@@ -287,7 +289,7 @@ export function buildAgentTools (backend: AgentBackend): AgentTool[] {
             const lines = intArg(input, 'lines', TAIL_DEFAULT_LINES, 1, TAIL_MAX_LINES)
             const command = tailCommand(target, lines)
             const what = 'unit' in target ? `journal of ${target.unit}` : target.path
-            const denied = await authorize(ctx, 'tail_log', 'read', host, oneLine(`read the last ${lines} lines of ${what}`), command)
+            const denied = await authorize(ctx, 'tail_log', 'read', host, oneLine(`read the last ${lines} lines of ${what}`), command, 'path' in target ? target.path : undefined)
             if (denied) {
                 return denied
             }

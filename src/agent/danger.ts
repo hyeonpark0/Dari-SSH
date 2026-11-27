@@ -16,7 +16,7 @@ import { AgentRequest } from './contract'
 export function dangerOf (request: AgentRequest): string | undefined {
     switch (request.access) {
         case 'read':
-            return undefined
+            return request.path ? secretFile(request.path) : undefined
         case 'exec':
             return request.detail?.trim() ? dangerousCommand(request.detail) : t('the full command was not given')
         case 'write':
@@ -24,6 +24,39 @@ export function dangerOf (request: AgentRequest): string | undefined {
         default:
             return t('unknown kind of access')
     }
+}
+
+// ---------------------------------------------------------------- secret files
+
+/** Folders whose files are keys or credentials (any depth below them) */
+const SECRET_DIRS = /(^|\/)(\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.config\/gcloud|\.password-store)(\/|$)/
+/** Files that hold passwords, keys or tokens, by name */
+const SECRET_NAMES = /^(\.env(\..*)?|\.netrc|\.pgpass|\.my\.cnf|\.git-credentials|\.npmrc|\.pypirc|\.vault-token|credentials(\.json)?|secrets?\.(ya?ml|json|toml)|id_(rsa|dsa|ecdsa|ed25519)(_sk)?|ssh_host_\w+_key)$/i
+/** Key stores and private keys, by extension */
+const SECRET_EXTENSIONS = /\.(pem|key|p12|pfx|jks|keystore|ppk|kdbx)$/i
+/** Password hashes, TLS private keys, a process's environment, root's shell history */
+const SECRET_SYSTEM = /^(\/etc\/(g?shadow-?|security\/opasswd|ssl\/private(\/.*)?|letsencrypt\/(live|archive)\/.*)|\/proc\/[^/]+\/environ|\/root\/\.\w*_?history)$/
+
+/**
+ * Why reading `file` needs the user's yes: SSH and cloud keys, `.env` and other credential files,
+ * private keys and key stores, password hashes, a process's environment. Public keys (`.pub`)
+ * and listing a folder are fine. Read without a question, these would go straight to the
+ * agent's model provider, so a prompt hidden in server output could ask for them.
+ */
+export function secretFile (file: string): string | undefined {
+    const raw = file.trim()
+    if (!raw) {
+        return undefined
+    }
+    const p = raw.startsWith('/') ? path.posix.normalize(raw).replace(/(.)\/+$/, '$1') : raw
+    const name = path.posix.basename(p)
+    if (name.endsWith('.pub')) {
+        return undefined
+    }
+    if (SECRET_DIRS.test(p) || SECRET_NAMES.test(name) || SECRET_EXTENSIONS.test(name) || SECRET_SYSTEM.test(p)) {
+        return t('reads a file that may hold keys or passwords: {0}', raw)
+    }
+    return undefined
 }
 
 // ---------------------------------------------------------------- protected paths
