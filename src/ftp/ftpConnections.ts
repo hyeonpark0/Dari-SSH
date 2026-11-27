@@ -1,8 +1,8 @@
 /**
  * FTP / FTPS connections of the sftp:// file system (CONN-35), one per host, with the questions
  * around them: the user and password (saved in the OS keychain like SSH passwords), a server
- * certificate the system does not trust (FTPS, remembered by fingerprint), and a warning before
- * plain FTP sends the password unencrypted.
+ * certificate the system does not trust (FTPS, remembered by fingerprint in a file, see ftpPinFile),
+ * and a warning before plain FTP sends the password unencrypted.
  *
  * SEC-29: a certificate that differs from the trusted one is refused, like a changed SSH host key.
  * "Replace Trusted FTPS Certificate" (`dari.replaceFtpCertificate`) fetches it again without
@@ -18,10 +18,12 @@ import { CONFIG_SECTION } from '../config/profileStore'
 import { hostPasswordKey, SecretStore } from '../config/secrets'
 import type { ConnectionUi, PasswordRetry } from '../ssh/connection'
 import type { RemoteFs } from '../sftp/remoteFs'
+import { readPinFile, writePinFile } from './ftpPinFile'
 import { FtpCertificate, FtpLoginError, FtpRemoteFs, FtpSession, probeCertificate } from './ftpSession'
 import { CertificatePin, certificateKey, certificatePin, checkCertificate, ReplacePlan, replacePlan } from './ftpTrust'
 
-const TRUSTED_KEY = 'dari.ftpTrustedCertificates'
+/** Where the pins were kept before the pin file (read until the file exists, removed on the first save) */
+const LEGACY_TRUSTED_KEY = 'dari.ftpTrustedCertificates'
 const MAX_LOGIN_ATTEMPTS = 4
 
 /** A modal dialog about a certificate; `kind` names it for the E2E hook */
@@ -81,6 +83,8 @@ export class FtpConnections implements vscode.Disposable {
         private readonly secrets: SecretStore,
         private readonly ui: ConnectionUi,
         private readonly state: vscode.Memento,
+        /** JSON file of the fingerprints trusted in a dialog (in the extension's global storage) */
+        private readonly pinFile: string,
         private readonly logger: Logger,
     ) { }
 
@@ -205,33 +209,46 @@ export class FtpConnections implements vscode.Disposable {
         }
     }
 
-    /** The fingerprints trusted in a dialog (extension storage), by `host:port` */
-    private saved (): Record<string, string> {
-        return this.state.get<Record<string, string>>(TRUSTED_KEY, {})
+    /** The fingerprints trusted in a dialog, by `host:port`; throws when the pin file is unreadable */
+    private async saved (): Promise<Record<string, string>> {
+        let pins: Record<string, string> | undefined
+        try {
+            pins = await readPinFile(this.pinFile)
+        } catch (e) {
+            throw new Error(t('Could not read the trusted FTPS certificates ({0}): {1}', this.pinFile, errorMessage(e)), { cause: e })
+        }
+        return pins ?? this.state.get<Record<string, string>>(LEGACY_TRUSTED_KEY, {})
+    }
+
+    private async writeSaved (pins: Record<string, string>): Promise<void> {
+        await writePinFile(this.pinFile, pins)
+        if (this.state.get(LEGACY_TRUSTED_KEY) !== undefined) {
+            await this.state.update(LEGACY_TRUSTED_KEY, undefined)
+        }
     }
 
     private async savePin (key: string, fingerprint: string | undefined): Promise<void> {
-        const next = { ...this.saved() }
+        const next = { ...await this.saved() }
         if (fingerprint) {
             next[key] = fingerprint
         } else {
             delete next[key]
         }
-        await this.state.update(TRUSTED_KEY, next)
+        await this.writeSaved(next)
     }
 
     /** The pinned fingerprint of a server: the user setting (shared by a team, synced) first */
-    private pinOf (profile: HostProfile): CertificatePin | undefined {
+    private async pinOf (profile: HostProfile): Promise<CertificatePin | undefined> {
         const settings = vscode.workspace.getConfiguration(CONFIG_SECTION).get<Record<string, unknown>>('ftp.trustedCertificates', {})
-        return certificatePin(certificateKey(profile.host, profile.port), settings, this.saved())
+        return certificatePin(certificateKey(profile.host, profile.port), settings, await this.saved())
     }
 
     /** E2E (extension tests only): the fingerprints trusted in a dialog; `value` replaces them */
     async savedCertificates (value?: Record<string, string>): Promise<Record<string, string>> {
         if (value) {
-            await this.state.update(TRUSTED_KEY, Object.keys(value).length ? value : undefined)
+            await this.writeSaved(value)
         }
-        return { ...this.saved() }
+        return { ...await this.saved() }
     }
 
     /** A modal dialog of the certificate checks (or the E2E hook's answer): the button picked */
@@ -254,7 +271,7 @@ export class FtpConnections implements vscode.Disposable {
      * no button to trust it, only the way to replace it on purpose.
      */
     private async trustCertificate (profile: HostProfile, cert: FtpCertificate): Promise<boolean> {
-        const pin = this.pinOf(profile)
+        const pin = await this.pinOf(profile)
         const check = checkCertificate(cert.fingerprint, pin)
         if (check === 'pinned') {
             return true
@@ -316,7 +333,7 @@ export class FtpConnections implements vscode.Disposable {
             throw new Error(t('{0} is not an FTPS host', profile.name))
         }
         const { cert, trusted } = await probeCertificate({ host: profile.host, port: profile.port, protocol: profile.protocol, timeoutMs: profile.readyTimeout })
-        const pin = this.pinOf(profile)
+        const pin = await this.pinOf(profile)
         return { plan: replacePlan({ fingerprint: cert.fingerprint, trusted }, pin), certificate: cert, trusted, pin }
     }
 
