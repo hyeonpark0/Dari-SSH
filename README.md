@@ -233,7 +233,7 @@ Dari SSH can let AI agents work on your servers through a **local MCP server** i
 
 1. **SSH: Choose Hosts for Agents…** — pick the hosts agents may see, each with a mode: **read only**, **ask** (every command or file change asks you), or **allow** (runs without asking, but dangerous commands such as `rm -rf`, `shutdown`, `mkfs` or `DROP DATABASE` still ask). Hosts not chosen are invisible to agents. Setting: `dari.agent.hosts`.
 2. **SSH: Connect an Agent…** — starts the server on `127.0.0.1` with a new token and copies the setup for:
-   - Claude Code: `claude mcp add --transport http dari <url> --header "Authorization: Bearer <token>"`
+   - Claude Code: `claude mcp remove dari --scope user; claude mcp add --scope user --transport http dari <url> --header "Authorization: Bearer <token>"` — user scope, so Claude Code sees it in every folder; the old entry is replaced because the token changes on every connect
    - Codex: a `[mcp_servers.dari]` block for `~/.codex/config.toml` (`url`, `http_headers`)
    - Copilot (agent mode) finds it by itself in VS Code versions that support extension MCP servers.
 3. Ask the agent, e.g. "check the disk and the failed services on web-1". Approvals show the client, the host, and the exact command — or the diff of a file write — with **Allow Once / Allow for This Session / Deny** (a dangerous command offers no "for this session"). **SSH: Disconnect Agents** stops the server; **SSH: Forget Agent Approvals** drops "for this session" answers.

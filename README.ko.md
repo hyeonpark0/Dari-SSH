@@ -233,7 +233,7 @@ Dari SSH 는 VS Code 안의 **로컬 MCP 서버** 로 AI 에이전트가 서버�
 
 1. **SSH: 에이전트가 쓸 호스트 선택…** — 에이전트에 보일 호스트와 모드를 고릅니다: **읽기 전용**, **묻기** (명령·파일 변경마다 물음), **허용** (묻지 않고 실행하지만 `rm -rf`, `shutdown`, `mkfs`, `DROP DATABASE` 같은 위험한 명령은 여전히 물음). 고르지 않은 호스트는 에이전트에 보이지 않습니다. 설정: `dari.agent.hosts`.
 2. **SSH: 에이전트 연결…** — `127.0.0.1` 에서 새 토큰으로 서버를 켜고, 다음 설정을 복사합니다:
-   - Claude Code: `claude mcp add --transport http dari <url> --header "Authorization: Bearer <토큰>"`
+   - Claude Code: `claude mcp remove dari --scope user; claude mcp add --scope user --transport http dari <url> --header "Authorization: Bearer <토큰>"` — user 범위라 어느 폴더에서든 보이고, 토큰이 연결할 때마다 바뀌므로 예전 등록을 지우고 다시 등록
    - Codex: `~/.codex/config.toml` 에 넣을 `[mcp_servers.dari]` (`url`, `http_headers`)
    - Copilot (에이전트 모드) 은 확장 MCP 서버를 지원하는 VS Code 버전에서 스스로 찾습니다.
 3. 에이전트에게 부탁합니다. 예: "web-1 의 디스크와 실패한 서비스 확인해 줘". 승인 창에는 클라이언트, 호스트, 정확한 명령 (파일 쓰기면 바뀌는 내용) 이 보이고 **한 번 허용 / 이 세션 동안 허용 / 거부** 를 고릅니다 (위험한 명령에는 "이 세션 동안" 이 없음). **SSH: 에이전트 연결 끊기** 로 서버를 끄고, **SSH: 에이전트 승인 잊기** 로 "이 세션 동안" 답을 지웁니다.

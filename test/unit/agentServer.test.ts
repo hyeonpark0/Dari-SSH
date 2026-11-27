@@ -259,8 +259,9 @@ describe('agent MCP server (AI-01)', () => {
 
 describe('agent setups (AI-01)', () => {
     const url = 'http://127.0.0.1:4711/mcp'
-    it('Claude Code: claude mcp add over HTTP with the header', () => {
-        assert.equal(claudeCodeCommand(url, 'abc_-1'), 'claude mcp add --transport http dari http://127.0.0.1:4711/mcp --header "Authorization: Bearer abc_-1"')
+    it('Claude Code: replaces the user-scope entry, over HTTP with the header', () => {
+        assert.equal(claudeCodeCommand(url, 'abc_-1'), 'claude mcp remove dari --scope user; '
+            + 'claude mcp add --scope user --transport http dari http://127.0.0.1:4711/mcp --header "Authorization: Bearer abc_-1"')
     })
     it('Codex: an [mcp_servers.dari] section with url and http_headers', () => {
         assert.equal(codexConfig(url, 'abc_-1'), [
