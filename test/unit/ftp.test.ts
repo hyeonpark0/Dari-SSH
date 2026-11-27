@@ -1,8 +1,12 @@
 import { describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
 import { FileInfo, FileType } from 'basic-ftp'
 import { defaultPort, describeProfile, isFtpHost, normalizeProfile } from '../../src/config/profile'
 import { formToPatch, hostToForm } from '../../src/config/hostForm'
+import { readPinFile, writePinFile } from '../../src/ftp/ftpPinFile'
 import { ftpErrorCode, ftpPath, parseListDate, toRemoteStat } from '../../src/ftp/ftpSession'
 import { certificateKey, certificatePin, checkCertificate, normalizeFingerprint, replacePlan, sameFingerprint } from '../../src/ftp/ftpTrust'
 import { SFTP_STATUS } from '../../src/sftp/sftpOps'
@@ -137,5 +141,42 @@ describe('FTP hosts: trusted FTPS certificates (SEC-29)', () => {
         assert.equal(replacePlan(untrusted(A), undefined), 'none')
         assert.equal(replacePlan({ fingerprint: B, trusted: true }, { source: 'saved', fingerprint: A }), 'system', 'the system trusts it: no pin is checked')
         assert.equal(replacePlan({ fingerprint: B, trusted: true }, undefined), 'system')
+    })
+})
+
+describe('FTP hosts: the file of trusted FTPS certificates (SEC-29)', () => {
+    const A = 'AA:'.repeat(31) + 'AA'
+    const B = 'BB:'.repeat(31) + 'BB'
+
+    it('no file yet: undefined; written pins read back right away, the folder is created', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-pins-'))
+        try {
+            const file = path.join(dir, 'globalStorage', 'pins.json')
+            assert.equal(await readPinFile(file), undefined)
+            await writePinFile(file, { 'h:21': A })
+            assert.deepEqual(await readPinFile(file), { 'h:21': A })
+            await writePinFile(file, { 'h:21': B, 'g:990': A })
+            assert.deepEqual(await readPinFile(file), { 'h:21': B, 'g:990': A }, 'the latest write, at once')
+            await writePinFile(file, {})
+            assert.deepEqual(await readPinFile(file), {}, 'an empty file is not "no file"')
+            assert.deepEqual(fs.readdirSync(path.dirname(file)), ['pins.json'], 'no temporary file left')
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true })
+        }
+    })
+
+    it('a damaged file is an error, not "nothing pinned"; entries that are not fingerprints are skipped', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dari-pins-'))
+        try {
+            const file = path.join(dir, 'pins.json')
+            fs.writeFileSync(file, '{"h:21": "AA')
+            await assert.rejects(readPinFile(file))
+            fs.writeFileSync(file, '["h:21"]')
+            await assert.rejects(readPinFile(file), /not a JSON object/)
+            fs.writeFileSync(file, JSON.stringify({ 'h:21': A, 'n:21': 5, 'e:21': '' }))
+            assert.deepEqual(await readPinFile(file), { 'h:21': A })
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true })
+        }
     })
 })

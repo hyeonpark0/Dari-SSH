@@ -315,6 +315,7 @@
     "Could not encrypt the key": "키를 암호화하지 못했습니다",
     "Could not end {0}: {1}": "{0} 을(를) 끝내지 못했습니다: {1}",
     "Could not measure {0}: {1}": "{0} 을(를) 측정하지 못했습니다: {1}",
+    "Could not read the trusted FTPS certificates ({0}): {1}": "신뢰한 FTPS 인증서 목록 ({0}) 을 읽지 못했습니다: {1}",
     "Create a new key (ed25519)": "새 키 만들기 (ed25519)",
     "Creating {0}…": "{0} 만드는 중…",
     "Crontab of {0} installed on {1}": "{1} 에 {0} 의 crontab 을 설치함",

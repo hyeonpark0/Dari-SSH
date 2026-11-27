@@ -1,4 +1,5 @@
 import * as os from 'os'
+import * as path from 'path'
 import * as vscode from 'vscode'
 import { Logger } from './core/log'
 import { setTranslator } from './core/l10n'
@@ -9,6 +10,7 @@ import { ConnectionManager } from './ssh/connectionManager'
 import { KnownHostsStore } from './ssh/knownHosts'
 import { SFTP_SCHEME, SftpFileSystemProvider } from './sftp/sftpFileSystem'
 import { FtpConnections, FtpDialogHook } from './ftp/ftpConnections'
+import { PIN_FILE_NAME } from './ftp/ftpPinFile'
 import { registerCommands } from './ui/commands'
 import { HostNode, HostTreeProvider } from './ui/hostTree'
 import { HostStatusMonitor } from './ui/hostListStatus'
@@ -139,7 +141,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
 
     // Register the file system before the first reload so sftp:// editors restored on startup resolve
     // CONN-35: FTP / FTPS hosts (files only)
-    const ftpConnections = new FtpConnections(secrets, ui, context.globalState, logger)
+    const ftpConnections = new FtpConnections(secrets, ui, context.globalState, path.join(context.globalStorageUri.fsPath, PIN_FILE_NAME), logger)
     context.subscriptions.push(ftpConnections)
     const fsProvider = new SftpFileSystemProvider(id => store.get(id), connections, logger, ftpConnections)
     fileSystem = fsProvider
