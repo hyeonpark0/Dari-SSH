@@ -852,6 +852,12 @@
         "title": "%command.agentSettings.title%",
         "category": "SSH",
         "icon": "$(gear)"
+      },
+      {
+        "command": "dari.agentActivity",
+        "title": "%command.agentActivity.title%",
+        "category": "SSH",
+        "icon": "$(terminal)"
       }
     ],
     "keybindings": [
@@ -2937,6 +2943,21 @@
           "scope": "application",
           "default": false,
           "markdownDescription": "%config.agent.autoStart.description%"
+        },
+        "dari.agent.showActivity": {
+          "type": "string",
+          "enum": [
+            "terminal",
+            "activity",
+            "off"
+          ],
+          "enumDescriptions": [
+            "%config.agent.showActivity.enumDescriptions.terminal%",
+            "%config.agent.showActivity.enumDescriptions.activity%",
+            "%config.agent.showActivity.enumDescriptions.off%"
+          ],
+          "default": "terminal",
+          "markdownDescription": "%config.agent.showActivity.description%"
         }
       }
     },

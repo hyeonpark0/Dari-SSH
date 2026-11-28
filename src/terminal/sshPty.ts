@@ -20,6 +20,7 @@ import { inputBroadcast } from './broadcast'
 import { ZmodemDetector, ZmodemStart } from './zmodem'
 import { CompiledRule, OutputHighlighter } from './highlight'
 import { ghostSequence, GHOST_CLEAR, InputLine } from './suggest'
+import { noteSequence, ScreenTail } from './screenNote'
 import type { ZmodemIo } from './zmodemSession'
 
 /** A ZModem transfer that owns the shell channel while it runs (src/ui/zmodem.ts) */
@@ -91,6 +92,9 @@ export function setTerminalHooks (h: TerminalHooks): void {
 const TAG = '\x1b[30;47m SSH \x1b[0m'
 const ERR = '\x1b[30;41m X \x1b[0m'
 
+/** AI-09: agent notes kept while the screen can't take them (the oldest go first) */
+const MAX_NOTE_LINES = 50
+
 export class SshPseudoterminal implements vscode.Pseudoterminal {
     private readonly writeEmitter = new vscode.EventEmitter<string>()
     private readonly closeEmitter = new vscode.EventEmitter<number | void>()
@@ -118,6 +122,9 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     /** TERM-31: the command line being typed, and the gray text shown after it */
     private input = new InputLine()
     private ghost?: string
+    /** AI-09: the line the shell is on, as the screen shows it, and notes waiting to be shown */
+    private readonly screenTail = new ScreenTail()
+    private notes: string[] = []
     /** A shell has been open in this terminal at least once */
     private wasOpen = false
     /** Automatic reconnect attempts since the shell was last open */
@@ -303,7 +310,46 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
     /** Shell output on its way to the screen: keyword highlighting (the logs get it as it is) */
     private show (text: string): void {
         if (text) {
-            this.write(this.highlighter.feed(text, hooks.highlights?.(this)))
+            const out = this.highlighter.feed(text, hooks.highlights?.(this))
+            this.screenTail.feed(out)
+            this.write(out)
+        }
+    }
+
+    /**
+     * AI-09: shows `lines` (dim) above the shell's current line, on this screen only: nothing goes
+     * to the shell. Kept until the screen can take them: not during a full-screen program (vim,
+     * top), a ZModem transfer, or while the cursor may be inside a line being edited.
+     */
+    note (lines: string[]): void {
+        if (this.isClosed() || !lines.length) {
+            return
+        }
+        this.notes.push(...lines)
+        if (this.notes.length > MAX_NOTE_LINES) {
+            this.notes.splice(0, this.notes.length - MAX_NOTE_LINES)
+        }
+        this.flushNotes()
+    }
+
+    private flushNotes (): void {
+        if (!this.notes.length || this.phase !== 'open' || this.transfer || this.highlighter.alternateScreen) {
+            return
+        }
+        if (this.input.text && !this.input.readyForGhost) {
+            return
+        }
+        const ghost = this.ghost
+        this.clearGhost()
+        const lines = this.notes.splice(0)
+        const current = this.screenTail.line
+        this.write(noteSequence(lines, current, this.dims.columns))
+        if (current === undefined) {
+            // The note ended with a line break: the screen is on an empty line now
+            this.screenTail.feed('\n')
+        }
+        if (ghost !== undefined) {
+            this.showGhost()
         }
     }
 
@@ -446,6 +492,9 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
         this.show(text)
         if (text) {
             this.activity++
+        }
+        if (this.notes.length) {
+            this.flushNotes()
         }
         const ev = this.osc.feed(text)
         if (ev.cwd) {

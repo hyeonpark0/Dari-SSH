@@ -74,6 +74,15 @@ export interface AgentAudit {
     record (entry: AgentAuditEntry): void
 }
 
+/**
+ * AI-09: what an agent does, as it happens, for the user's screen only (never a log). `begin`
+ * comes once the policy allowed the call (tools that need no host have none); `end` comes for
+ * every call, with the text the agent got.
+ */
+export type AgentActivity =
+    | { phase: 'begin', id: number, time: number, client: string, tool: string, hostId: string, summary: string }
+    | { phase: 'end', id: number, time: number, client: string, tool: string, hostId?: string, summary: string, outcome: AgentAuditEntry['outcome'], note?: string, text: string, ms: number }
+
 export interface AgentToolResult {
     /** What the agent reads */
     text: string

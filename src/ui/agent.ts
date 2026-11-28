@@ -13,7 +13,8 @@ import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { redactSecrets } from '../core/redact'
 import { CONFIG_SECTION } from '../config/profileStore'
-import { AgentAuditEntry, AgentPolicy, AgentTool } from '../agent/contract'
+import { AgentActivity, AgentAuditEntry, AgentPolicy, AgentTool } from '../agent/contract'
+import { AgentActivityView, registerAgentActivity } from './agentActivity'
 import { AgentServer, startAgentServer } from '../agent/mcpServer'
 import { AGENT_TOKEN_MIN_LENGTH, agentPortPlan, claudeCodeCommand, codexConfig } from '../agent/setup'
 import { mustConfirm } from '../core/unattended'
@@ -72,6 +73,8 @@ class AgentRuntime {
     token: string | undefined
     private starting: Promise<AgentServer> | undefined
     private readonly changed = new vscode.EventEmitter<void>()
+    /** AI-09: each agent call as it happens, for the screen */
+    activity?: (event: AgentActivity) => void
     readonly onDidChange = this.changed.event
     private auditQueue: Promise<void> = Promise.resolve()
 
@@ -114,6 +117,7 @@ class AgentRuntime {
                     authorize: (request, signal) => deps.policy().authorize(request, signal),
                 },
                 audit: { record: entry => this.record(entry) },
+                activity: event => this.activity?.(event),
                 token,
                 port,
                 version: deps.version,
@@ -204,9 +208,12 @@ class AgentRuntime {
 
 export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDeps): vscode.Disposable[] {
     const runtime = new AgentRuntime(ctx, deps)
+    // AI-09: agent activity on screen (the user's SSH terminal and the activity terminal)
+    const activityView = new AgentActivityView(ctx)
+    runtime.activity = event => activityView.handle(event)
     running = runtime
     // Stop first, then drop the event emitter
-    const disposables: vscode.Disposable[] = [{ dispose: () => void runtime.stop() }, runtime]
+    const disposables: vscode.Disposable[] = [{ dispose: () => void runtime.stop() }, runtime, activityView, ...registerAgentActivity(ctx, reg, activityView)]
 
     // Copilot: VS Code lists the server itself while it runs (feature-detected, VS Code 1.101+)
     const api = vscode as unknown as { lm?: McpProviderApi, McpHttpServerDefinition?: McpHttpServerDefinitionCtor }
@@ -325,6 +332,7 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
             const server = runtime.server
             const token = runtime.token
             const common: Pick[] = [
+                command(`$(terminal) ${t('Show Agent Activity')}`, t('What agents ran and got, as it happened'), 'dari.agentActivity'),
                 command(`$(server) ${t('Choose Hosts for Agents…')}`, t('Which hosts agents see, and whether they read only, ask, or run'), 'dari.agentHosts'),
                 ...(server
                     ? [

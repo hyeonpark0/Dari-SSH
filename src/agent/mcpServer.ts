@@ -13,7 +13,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js'
 import { CallToolRequestSchema, CallToolResult, isInitializeRequest, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { redactSecrets } from '../core/redact'
-import { AgentAudit, AgentAuditEntry, AgentPolicy, AgentRequest, AgentTool, limitOutput } from './contract'
+import { AgentActivity, AgentAudit, AgentAuditEntry, AgentPolicy, AgentRequest, AgentTool, limitOutput } from './contract'
 
 export const AGENT_SERVER_NAME = 'dari-ssh'
 /** The only path the server answers on */
@@ -36,6 +36,8 @@ export interface AgentServerOptions {
     port?: number
     /** Server version told to clients */
     version?: string
+    /** AI-09: each call as it happens, for the user's screen (not a log) */
+    activity?: (event: AgentActivity) => void
 }
 
 export interface AgentServer {
@@ -224,13 +226,19 @@ async function callTool (
     if (typeof input.hostId === 'string') {
         entry.hostId = input.hostId
     }
+    const id = ++activityIds
     const finish = (text: string, isError: boolean, outcome: AgentAuditEntry['outcome'], note?: string): CallToolResult => {
         entry.outcome = outcome
         if (note) {
             entry.note = note
         }
         record(options.audit, entry)
-        return { content: [{ type: 'text', text: limitOutput(text) }], ...(isError ? { isError: true } : {}) }
+        const sent = limitOutput(text)
+        tell(options, {
+            phase: 'end', id, time: Date.now(), client, tool: name, summary: entry.summary, outcome, text: sent, ms: Date.now() - entry.time,
+            ...(entry.hostId === undefined ? {} : { hostId: entry.hostId }), ...(note ? { note } : {}),
+        })
+        return { content: [{ type: 'text', text: sent }], ...(isError ? { isError: true } : {}) }
     }
 
     const tool = options.tools().find(t => t.name === name)
@@ -257,6 +265,8 @@ async function callTool (
             const decision = await options.policy.authorize(request, signal)
             if (!decision.allowed) {
                 denied = decision.reason
+            } else {
+                tell(options, { phase: 'begin', id, time: Date.now(), client, tool: name, hostId: request.hostId, summary: entry.summary })
             }
             return decision
         },
@@ -285,6 +295,17 @@ async function callTool (
         for (const s of signals) {
             s.removeEventListener('abort', onAbort)
         }
+    }
+}
+
+/** Numbers calls so a begin and its end go together */
+let activityIds = 0
+
+function tell (options: AgentServerOptions, event: AgentActivity): void {
+    try {
+        options.activity?.(event)
+    } catch {
+        // A broken screen must not break the call
     }
 }
 
