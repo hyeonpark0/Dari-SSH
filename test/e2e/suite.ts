@@ -2757,13 +2757,47 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 assert.ok(!ran.isError && text(ran).includes('agent-ran'), text(ran))
                 assert.ok(srv.events.includes('exec:test:echo agent-ran'))
 
+                // AI-09: with an SSH terminal of the host open, the next command shows there as a
+                // note (on screen only: the shell gets nothing), and fully in the activity record
+                const term = api!.openTerminal(HOST_ID)!
+                let screen = ''
+                const sub = api!.terminalOutput!(term, d => { screen += d })!
+                try {
+                    await waitFor('shell open', () => screen.includes('TERM='))
+                    term.show()
+                    await waitFor('the SSH terminal is active', () => vscode.window.activeTerminal === term)
+                    const typedBefore = srv.events.filter(e => e.startsWith('shell:data:')).length
+                    hooks.answerNext('once')
+                    const noted = await client.callTool({ name: 'run_command', arguments: { host: HOST_ID, command: 'test:echo agent-noted' } }) as Result
+                    assert.ok(!noted.isError, text(noted))
+                    await waitFor('the note on screen', () => screen.includes('[agent] e2e-agent') && screen.includes('agent-noted'))
+                    assert.ok(screen.includes('see Agent Activity'))
+                    const typedAfter = srv.events.filter(e => e.startsWith('shell:data:')).slice(typedBefore)
+                    assert.ok(!typedAfter.some(e => e.includes('agent')), `nothing typed into the shell: ${typedAfter.join(' | ')}`)
+                } finally {
+                    sub.dispose()
+                    term.dispose()
+                }
+                const history = () => vscode.commands.executeCommand<string>('dari.agentActivity', { history: true })
+                const record = await history()
+                assert.ok(record.includes('run "test:echo agent-noted"') && record.includes('agent-ran'), record)
+                assert.ok(record.includes('sent to the agent') && !record.includes('port=80') && !record.includes('e2e-secret-value'), 'reads show their size only')
+                await config.update('agent.showActivity', 'off', vscode.ConfigurationTarget.Global)
+                try {
+                    const before = (await history()).length
+                    await client.callTool({ name: 'list_hosts', arguments: {} })
+                    assert.equal((await history()).length, before, 'off: nothing on screen')
+                } finally {
+                    await config.update('agent.showActivity', undefined, vscode.ConfigurationTarget.Global)
+                }
+
                 // A write shows the diff in the question, and lands once approved
                 hooks.answerNext('once')
                 const wrote = await client.callTool({ name: 'write_file', arguments: { host: HOST_ID, path: '/home/agent/app.conf', content: 'port=8080\n' } }) as Result
                 assert.ok(!wrote.isError, text(wrote))
                 assert.equal(fs.readFileSync(local('/home/agent/app.conf'), 'utf8'), 'port=8080\n')
                 const questions = hooks.asked()
-                assert.equal(questions.length, asked + 3, 'deny, run and write each asked')
+                assert.equal(questions.length, asked + 4, 'deny, run, the noted run and write each asked')
                 const write = questions[questions.length - 1].request
                 assert.equal(write.client, 'e2e-agent')
                 assert.ok(write.detail?.includes('-port=80') && write.detail.includes('+port=8080'), write.detail)

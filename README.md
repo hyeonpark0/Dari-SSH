@@ -238,6 +238,8 @@ Dari SSH can let AI agents work on your servers through a **local MCP server** i
    - Copilot (agent mode) finds it by itself in VS Code versions that support extension MCP servers.
 3. Ask the agent, e.g. "check the disk and the failed services on web-1". Approvals show the client, the host, and the exact command — or the diff of a file write — with **Allow Once / Allow for This Session / Deny** (a dangerous command offers no "for this session"). **SSH: Disconnect Agents** stops the server; **SSH: Forget Agent Approvals** drops "for this session" answers.
 
+What agents do shows as it happens: a dim one-line note in your SSH terminal of that host (only on screen: nothing goes to the shell), and the commands, output and outcome in the **Dari Agent Activity** terminal — click "see Agent Activity" in the note, or **SSH: Show Agent Activity**. `dari.agent.showActivity`: `terminal` (default), `activity` (only the activity terminal) or `off`. Nothing of it is saved.
+
 The status bar shows **Agents: On / Off**; click it to turn the server on or off, copy a setup, choose hosts, or open the audit log (`dari.statusBar.agent` hides it). The access token stays in the OS keychain and the port is reused, so an agent set up once reconnects after the server or VS Code restarts; **SSH: New Agent Access Token…** replaces the token (agents then need the setup again). `dari.agent.autoStart` turns the server on with VS Code.
 
 Tools: `list_hosts`, `server_status`, `list_dir`, `read_file`, `tail_log` (reads: no question, except files that may hold keys or passwords — SSH and cloud keys, `.env`, private keys, `/etc/shadow`… — which ask every time, even on read-only hosts) and `run_command`, `write_file` (approved). Nothing is installed on the servers.
