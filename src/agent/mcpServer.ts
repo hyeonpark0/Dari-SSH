@@ -14,6 +14,7 @@ import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv
 import { CallToolRequestSchema, CallToolResult, isInitializeRequest, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { redactSecrets } from '../core/redact'
 import { AgentActivity, AgentAudit, AgentAuditEntry, AgentPolicy, AgentRequest, AgentTool, limitOutput } from './contract'
+import { HELLO_PATH, helloProof, validNonce } from './peer'
 
 export const AGENT_SERVER_NAME = 'dari-ssh'
 /** The only path the server answers on */
@@ -129,11 +130,21 @@ export async function startAgentServer (options: AgentServerOptions): Promise<Ag
         if (req.headers.origin !== undefined) {
             return reply(res, 403, 'Forbidden: browser requests are not accepted')
         }
+        const [path, query = ''] = (req.url ?? '').split('?')
+        if (path === HELLO_PATH) {
+            // Another window asks whether this server holds the same token: an HMAC of its challenge (peer.ts)
+            const nonce = new URLSearchParams(query).get('nonce') ?? ''
+            if (req.method !== 'GET' || !validNonce(nonce)) {
+                return reply(res, 400, 'Bad request')
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json' })
+            res.end(JSON.stringify({ server: AGENT_SERVER_NAME, proof: helloProof(options.token, nonce) }))
+            return
+        }
         if (!authorized(req.headers.authorization, expected)) {
             res.setHeader('WWW-Authenticate', 'Bearer')
             return reply(res, 401, 'Unauthorized')
         }
-        const path = (req.url ?? '').split('?')[0]
         if (path !== AGENT_PATH) {
             return reply(res, 404, 'Not found')
         }

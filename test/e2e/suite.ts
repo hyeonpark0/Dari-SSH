@@ -20,6 +20,7 @@ import type { FtpDialog } from '../../src/ftp/ftpConnections'
 import { sshConfigHostId } from '../../src/config/sshConfigImport'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { startAgentServer } from '../../src/agent/mcpServer'
 import type { AgentPolicy, AgentRequest } from '../../src/agent/contract'
 import type { AgentPolicyTestHooks } from '../../src/ui/agentPolicy'
 
@@ -2245,6 +2246,24 @@ other.example ssh-ed25519 ${current.toString('base64')}
             assert.notEqual(renewed.token, info.token)
             assert.equal(renewed.url, info.url, 'same port')
             await assert.rejects(new Client({ name: 'e2e-old', version: '1.0.0' }).connect(transport(info.token)), 'old token')
+
+            // Another VS Code window serves agents on the remembered port with the same token: this
+            // window starts no second server and makes no new token; it shows "other window"
+            assert.equal(await vscode.commands.executeCommand('dari.agentDisconnect'), true)
+            const otherWindow = await startAgentServer({
+                tools: () => [], policy: { hosts: () => [], authorize: async () => ({ allowed: false, reason: 'test' }) },
+                audit: { record: () => undefined }, token: renewed.token, port: Number(new URL(renewed.url).port),
+            })
+            try {
+                assert.deepEqual(await vscode.commands.executeCommand<Info>('dari.agentConnect', { reveal: true }), { ...renewed, elsewhere: true })
+                assert.match((await bar()).text, /Other Window/)
+                assert.equal(await vscode.commands.executeCommand('dari.agentNewToken', { confirm: false }), false, 'no new token from this window')
+                assert.equal(await vscode.commands.executeCommand('dari.agentDisconnect'), false, 'nothing to stop here')
+            } finally {
+                await otherWindow.close()
+            }
+            // That window closed: this one starts its own server, same address and token
+            assert.deepEqual(await vscode.commands.executeCommand<Info>('dari.agentConnect', { reveal: true }), renewed)
 
             // Another program on the remembered port: a free port and a new token (agents set up
             // earlier would send the old token to that program)

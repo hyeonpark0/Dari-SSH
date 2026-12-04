@@ -15,7 +15,8 @@ import { redactSecrets } from '../core/redact'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { AgentActivity, AgentAuditEntry, AgentPolicy, AgentTool } from '../agent/contract'
 import { AgentActivityView, registerAgentActivity } from './agentActivity'
-import { AgentServer, startAgentServer } from '../agent/mcpServer'
+import { AGENT_PATH, AgentServer, startAgentServer } from '../agent/mcpServer'
+import { isOurServer } from '../agent/peer'
 import { AGENT_TOKEN_MIN_LENGTH, agentPortPlan, claudeCodeCommand, codexConfig, portUnavailable } from '../agent/setup'
 import { mustConfirm } from '../core/unattended'
 import { CommandContext } from './common'
@@ -38,6 +39,8 @@ export interface AgentDeps {
 export interface AgentConnectInfo {
     url: string
     token: string
+    /** The server is another window's (this window did not start one) */
+    elsewhere?: boolean
 }
 
 const PROVIDER_ID = 'dari.agentServer'
@@ -68,9 +71,22 @@ interface McpProviderApi {
     }): vscode.Disposable
 }
 
+/** Another VS Code window serves agents on the remembered port, with the same token */
+export class RunningElsewhere extends Error {
+    constructor (readonly url: string) {
+        super(t('The agent server is already on in another VS Code window ({0}). Agents use that one; turn it off there.', url))
+    }
+}
+
+/** How often a window checks that the other window's server is still on */
+const ELSEWHERE_CHECK_MS = 30_000
+
 class AgentRuntime {
     server: AgentServer | undefined
     token: string | undefined
+    /** The URL of the agent server of another window (same token), when that one serves agents */
+    elsewhere: string | undefined
+    private elsewhereTimer?: ReturnType<typeof setInterval>
     private starting: Promise<AgentServer> | undefined
     private readonly changed = new vscode.EventEmitter<void>()
     /** AI-09: each agent call as it happens, for the screen */
@@ -91,8 +107,47 @@ class AgentRuntime {
         return token
     }
 
+    /** Where agents reach Dari SSH now: this window's server, or another window's */
+    get endpoint (): { url: string, token: string } | undefined {
+        const url = this.server?.url ?? this.elsewhere
+        return url && this.token ? { url, token: this.token } : undefined
+    }
+
+    private markElsewhere (port: number, token: string): string {
+        const url = `http://127.0.0.1:${port}${AGENT_PATH}`
+        this.elsewhere = url
+        this.token = token
+        clearInterval(this.elsewhereTimer)
+        // When the other window turns its server off (or closes), this window shows "off" again
+        this.elsewhereTimer = setInterval(() => {
+            void isOurServer(port, token).then(on => {
+                if (!on && this.elsewhere === url) {
+                    this.clearElsewhere()
+                }
+            })
+        }, ELSEWHERE_CHECK_MS)
+        this.ctx.logger.info(`Agent server already on in another window: ${url}`)
+        this.changed.fire()
+        return url
+    }
+
+    private clearElsewhere (): void {
+        clearInterval(this.elsewhereTimer)
+        this.elsewhereTimer = undefined
+        if (this.elsewhere !== undefined) {
+            this.elsewhere = undefined
+            if (!this.server) {
+                this.token = undefined
+            }
+            this.changed.fire()
+        }
+    }
+
     /** Replaces the saved token; a running server restarts with it (old setups stop working) */
     async renewToken (): Promise<void> {
+        if (this.elsewhere) {
+            throw new RunningElsewhere(this.elsewhere)
+        }
         await this.ctx.secrets.set(TOKEN_KEY, randomBytes(32).toString('base64url'))
         if (await this.stop()) {
             await this.start()
@@ -108,6 +163,7 @@ class AgentRuntime {
             let token = await this.accessToken()
             const configured = vscode.workspace.getConfiguration(CONFIG_SECTION).get<number>('agent.port', 0)
             const plan = agentPortPlan(configured, this.deps.state.get<number>(PORT_KEY))
+            this.clearElsewhere()
             const deps = this.deps
             const listen = (port: number) => startAgentServer({
                 tools: () => deps.tools(),
@@ -127,6 +183,11 @@ class AgentRuntime {
                 server = await listen(plan.port)
             } catch (e) {
                 const code = (e as NodeJS.ErrnoException).code
+                // Another window of Dari SSH serves agents there with the same token: agents already
+                // reach it, so this window neither starts a second server nor makes a new token
+                if (code === 'EADDRINUSE' && plan.port > 0 && await isOurServer(plan.port, token)) {
+                    throw new RunningElsewhere(this.markElsewhere(plan.port, token))
+                }
                 if (!plan.fallback || !portUnavailable(code)) {
                     throw e
                 }
@@ -203,6 +264,7 @@ class AgentRuntime {
     }
 
     dispose (): void {
+        clearInterval(this.elsewhereTimer)
         this.changed.dispose()
     }
 }
@@ -244,6 +306,10 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
             item.text = `$(hubot) ${t('Agents: On')}`
             item.tooltip = t('Agents can use Dari SSH through {0}. Click to turn it off or copy the agent setup.', runtime.server.url)
             item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground')
+        } else if (runtime.elsewhere) {
+            item.text = `$(hubot) ${t('Agents: Other Window')}`
+            item.tooltip = t('The agent server is on in another VS Code window ({0}): its approvals and activity show there, and it is turned off there. Click to copy the agent setup.', runtime.elsewhere)
+            item.backgroundColor = undefined
         } else {
             item.text = `$(circle-slash) ${t('Agents: Off')}`
             item.tooltip = t('The agent server is off: agents cannot reach Dari SSH. Click to turn it on.')
@@ -269,19 +335,19 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
     }
 
     type Pick = vscode.QuickPickItem & { run: () => Promise<unknown> }
-    /** Copy items for each agent, for a running server */
-    const setupPicks = (server: AgentServer, token: string): Pick[] => [
+    /** Copy items for each agent, for a running server (Copilot only for this window's own server) */
+    const setupPicks = (url: string, token: string, own: boolean): Pick[] => [
         {
             label: '$(terminal) Claude Code',
             detail: t('Copies a "claude mcp add" command to run in a terminal'),
-            run: () => copy(claudeCodeCommand(server.url, token), 'Claude Code'),
+            run: () => copy(claudeCodeCommand(url, token), 'Claude Code'),
         },
         {
             label: '$(file-code) Codex',
             detail: t('Copies a section for ~/.codex/config.toml'),
-            run: () => copy(codexConfig(server.url, token), 'Codex'),
+            run: () => copy(codexConfig(url, token), 'Codex'),
         },
-        ...(copilot
+        ...(copilot && own
             ? [{
                 label: '$(copilot) GitHub Copilot',
                 detail: t('Already offered to Copilot in VS Code as "Dari SSH" while the server runs'),
@@ -296,6 +362,23 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
         detail: t('Stops the agent server; agents cannot reach Dari SSH until it is on again'),
         run: () => runtime.stop(),
     }
+    /**
+     * Starts this window's server, or finds the one another window runs; the URL agents use.
+     * `tell`: say so when it is the other window's.
+     */
+    const startOrElsewhere = async (tell = false): Promise<string> => {
+        try {
+            return (await runtime.start()).url
+        } catch (e) {
+            if (!(e instanceof RunningElsewhere)) {
+                throw e
+            }
+            if (tell && !ctx.testMode) {
+                void vscode.window.showInformationMessage(e.message)
+            }
+            return e.url
+        }
+    }
     const command = (label: string, detail: string, id: string): Pick => ({
         label,
         detail,
@@ -304,15 +387,19 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
 
     disposables.push(
         reg('agentConnect', t('Connect an agent'), async (arg?: unknown) => {
-            const server = await runtime.start()
+            // Another window may serve agents already: its setup is the same (same port and token)
+            const url = await startOrElsewhere()
             const token = runtime.token!
+            const own = !!runtime.server
             // SEC-26: the token goes back to the caller only in the E2E suite
             if (ctx.testMode && (arg as { reveal?: unknown } | undefined)?.reveal === true) {
-                return { url: server.url, token } satisfies AgentConnectInfo
+                return { url, token, ...(own ? {} : { elsewhere: true }) } satisfies AgentConnectInfo
             }
-            const pick = await vscode.window.showQuickPick([...setupPicks(server, token), turnOff], {
+            const pick = await vscode.window.showQuickPick([...setupPicks(url, token, own), ...(own ? [turnOff] : [])], {
                 title: t('Connect an agent to Dari SSH'),
-                placeHolder: t('Agent server running on {0}. Copy the setup for…', server.url),
+                placeHolder: own
+                    ? t('Agent server running on {0}. Copy the setup for…', url)
+                    : t('The agent server is on in another VS Code window ({0}). Copy the setup for…', url),
             })
             await pick?.run()
             return undefined
@@ -320,7 +407,9 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
         reg('agentDisconnect', t('Disconnect agents'), async () => {
             const stopped = await runtime.stop()
             if (!stopped && !ctx.testMode) {
-                void vscode.window.showInformationMessage(t('The agent server is not running.'))
+                void vscode.window.showInformationMessage(runtime.elsewhere
+                    ? t('The agent server runs in another VS Code window; turn it off there.')
+                    : t('The agent server is not running.'))
             }
             return stopped
         }),
@@ -355,21 +444,33 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
                 },
                 command(`$(gear) ${t('Agent Settings')}`, t('Port, start with VS Code, status bar'), 'dari.agentSettings'),
             ]
+            const elsewhere = runtime.elsewhere
             const picks: Pick[] = server && token
-                ? [turnOff, ...setupPicks(server, token), ...common]
-                : [{
-                    label: `$(play) ${t('Turn On')}`,
-                    detail: t('Starts the agent server on 127.0.0.1; agents you already set up connect again'),
-                    run: () => runtime.start(),
-                }, ...common]
+                ? [turnOff, ...setupPicks(server.url, token, true), ...common]
+                : elsewhere && token
+                    ? [{
+                        label: `$(info) ${t('On in Another Window')}`,
+                        detail: t('Approvals and activity show in that window; turn it off there. Pick this to check again.'),
+                        run: () => startOrElsewhere(true),
+                    }, ...setupPicks(elsewhere, token, false), ...common]
+                    : [{
+                        label: `$(play) ${t('Turn On')}`,
+                        detail: t('Starts the agent server on 127.0.0.1; agents you already set up connect again'),
+                        run: () => startOrElsewhere(true),
+                    }, ...common]
             const pick = await vscode.window.showQuickPick(picks, {
                 title: t('Dari SSH agent server'),
-                placeHolder: server ? t('On at {0}', server.url) : t('Off'),
+                placeHolder: server ? t('On at {0}', server.url) : elsewhere ? t('On in another VS Code window: {0}', elsewhere) : t('Off'),
             })
             await pick?.run()
             return undefined
         }),
         reg('agentNewToken', t('Make a new agent access token'), async (arg?: unknown) => {
+            if (runtime.elsewhere) {
+                // That window's server keeps the token it started with: a new one is made there
+                void vscode.window.showInformationMessage(t('The agent server runs in another VS Code window: make the new token there.'))
+                return false
+            }
             if (mustConfirm(ctx.testMode, (arg as { confirm?: unknown } | undefined)?.confirm)) {
                 const ok = t('New Token')
                 const answer = await vscode.window.showWarningMessage(
@@ -399,7 +500,11 @@ export function registerAgent (ctx: CommandContext, reg: Register, deps: AgentDe
 
     // AI-10: on with VS Code when asked (never in the E2E suite: each step starts it itself)
     if (!ctx.testMode && vscode.workspace.getConfiguration(CONFIG_SECTION).get<boolean>('agent.autoStart', false)) {
-        void runtime.start().catch(e => ctx.logger.warn(`Could not start the agent server: ${e instanceof Error ? e.message : String(e)}`))
+        void runtime.start().catch(e => {
+            if (!(e instanceof RunningElsewhere)) {
+                ctx.logger.warn(`Could not start the agent server: ${e instanceof Error ? e.message : String(e)}`)
+            }
+        })
     }
     return disposables
 }

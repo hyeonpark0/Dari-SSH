@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentServer, clientName, startAgentServer } from '../../src/agent/mcpServer'
 import { agentPortPlan, claudeCodeCommand, codexConfig, portUnavailable } from '../../src/agent/setup'
+import { HELLO_PATH, helloProof, isOurServer } from '../../src/agent/peer'
 import { AgentAuditEntry, AgentDecision, AgentPolicy, AgentRequest, AgentTool, AGENT_OUTPUT_LIMIT } from '../../src/agent/contract'
 
 const TOKEN = 'test-token-0123456789abcdef'
@@ -294,6 +295,60 @@ describe('agent server port that can no longer be used', () => {
         }
         for (const code of [undefined, 'ENOTFOUND', 'EPERM']) {
             assert.equal(portUnavailable(code), false, String(code))
+        }
+    })
+})
+
+describe('agent server of another window', () => {
+    const policy: AgentPolicy = { hosts: () => [], authorize: async () => ({ allowed: false, reason: 'test' }) }
+    const token = 'a'.repeat(43)
+
+    it('is recognized by a challenge only a server with the same token answers', async () => {
+        const server = await startAgentServer({ tools: () => [], policy, audit: { record: () => undefined }, token })
+        try {
+            assert.equal(await isOurServer(server.port, token), true)
+            assert.equal(await isOurServer(server.port, 'b'.repeat(43)), false, 'another token')
+        } finally {
+            await server.close()
+        }
+        assert.equal(await isOurServer(server.port, token), false, 'nothing listens')
+    })
+
+    it('another program on the port is not ours, and the token is never sent', async () => {
+        const seen: string[] = []
+        const other = http.createServer((req, res) => {
+            seen.push(`${req.url} ${req.headers.authorization ?? ''}`)
+            res.end(JSON.stringify({ proof: '0'.repeat(64) }))
+        })
+        await new Promise<void>(resolve => other.listen(0, '127.0.0.1', () => resolve()))
+        const port = (other.address() as { port: number }).port
+        try {
+            assert.equal(await isOurServer(port, token), false)
+            assert.equal(seen.length, 1)
+            assert.ok(seen[0].startsWith(`${HELLO_PATH}?nonce=`) && !seen[0].includes(token), seen[0])
+        } finally {
+            await new Promise(resolve => other.close(resolve))
+        }
+    })
+
+    it('the challenge answer keeps the Host check and needs a proper nonce', async () => {
+        const server = await startAgentServer({ tools: () => [], policy, audit: { record: () => undefined }, token })
+        const get = (path: string, host: string) => new Promise<{ status: number, body: string }>((resolve, reject) => {
+            http.get({ host: '127.0.0.1', port: server.port, path, headers: { Host: host } }, res => {
+                let body = ''
+                res.on('data', (c: Buffer) => { body += c.toString() })
+                res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
+            }).on('error', reject)
+        })
+        try {
+            const nonce = 'n'.repeat(24)
+            const ok = await get(`${HELLO_PATH}?nonce=${nonce}`, `127.0.0.1:${server.port}`)
+            assert.equal(ok.status, 200)
+            assert.equal((JSON.parse(ok.body) as { proof: string }).proof, helloProof(token, nonce))
+            assert.equal((await get(`${HELLO_PATH}?nonce=${nonce}`, 'evil.example')).status, 403)
+            assert.equal((await get(`${HELLO_PATH}?nonce=short`, `127.0.0.1:${server.port}`)).status, 400)
+        } finally {
+            await server.close()
         }
     })
 })
