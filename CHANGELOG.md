@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.49.0
 
 - **에이전트 서버가 켜지지 않던 문제** (`listen EACCES: permission denied 127.0.0.1:<포트>`): Windows 는 부팅할 때 Hyper-V·WSL·Docker 를 위해 포트 범위를 예약하는데 (`netsh interface ipv4 show excludedportrange protocol=tcp`), 기억해 둔 포트가 그 범위에 들면 열 수 없었음. 다른 프로그램이 쓰고 있을 때처럼 빈 포트와 새 접근 토큰으로 열고 설정을 다시 복사하라고 알림
 - **여러 파일·폴더를 호스트에 놓아 업로드** (TERM-32): VS Code 는 터미널에 여러 개를 끌어다 놓으면 첫 번째만 넘겨줘 (VS Code 1.148 터미널 코드로 확인) 폴더 여러 개가 올라가지 않았음. 이제 SSH 호스트 목록의 호스트 위에 놓으면 모두 그 호스트의 열린 터미널의 현재 폴더 (활성 터미널 먼저) 로, 모르면 고른 폴더로 올라감. 이 컴퓨터의 파일만 받음
