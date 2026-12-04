@@ -16,7 +16,7 @@ import { CONFIG_SECTION } from '../config/profileStore'
 import { AgentActivity, AgentAuditEntry, AgentPolicy, AgentTool } from '../agent/contract'
 import { AgentActivityView, registerAgentActivity } from './agentActivity'
 import { AgentServer, startAgentServer } from '../agent/mcpServer'
-import { AGENT_TOKEN_MIN_LENGTH, agentPortPlan, claudeCodeCommand, codexConfig } from '../agent/setup'
+import { AGENT_TOKEN_MIN_LENGTH, agentPortPlan, claudeCodeCommand, codexConfig, portUnavailable } from '../agent/setup'
 import { mustConfirm } from '../core/unattended'
 import { CommandContext } from './common'
 import type { Register } from './commands'
@@ -126,18 +126,19 @@ class AgentRuntime {
             try {
                 server = await listen(plan.port)
             } catch (e) {
-                if (!plan.fallback || (e as NodeJS.ErrnoException).code !== 'EADDRINUSE') {
+                const code = (e as NodeJS.ErrnoException).code
+                if (!plan.fallback || !portUnavailable(code)) {
                     throw e
                 }
-                // Agents set up earlier still send the token to the old port, now held by another
-                // program: that token is spent, so the new port gets a new one
+                // Agents set up earlier still send the token to the old port, which another program
+                // may hold (now or once Windows frees it): that token is spent, so the new port gets a new one
                 token = randomBytes(32).toString('base64url')
                 await this.ctx.secrets.set(TOKEN_KEY, token)
                 server = await listen(0)
-                this.ctx.logger.warn(`Agent server port ${plan.port} is taken; listening on ${server.port} with a new access token`)
+                this.ctx.logger.warn(`Agent server port ${plan.port} can't be used (${code}); listening on ${server.port} with a new access token`)
                 if (!this.ctx.testMode) {
                     void vscode.window.showWarningMessage(
-                        t('Port {0} is taken by another program, so the agent server now listens on {1} with a new access token (agents set up for the old port would send their token there). Copy the agent setup again.', plan.port, server.port),
+                        t('Port {0} can no longer be used (another program has it, or Windows reserved it), so the agent server now listens on {1} with a new access token. Copy the agent setup again.', plan.port, server.port),
                         t('Copy Setup…'),
                     ).then(pick => pick && vscode.commands.executeCommand('dari.agentConnect'))
                 }

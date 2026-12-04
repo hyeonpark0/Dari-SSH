@@ -48,3 +48,12 @@ export function agentPortPlan (configured: number, remembered: number | undefine
 function validPort (port: number): boolean {
     return Number.isInteger(port) && port > 0 && port < 65536
 }
+
+/**
+ * Whether a remembered port can't be listened on anymore and a free one should be used instead:
+ * another program has it (EADDRINUSE), or Windows reserved it (EACCES: Hyper-V, WSL and Docker
+ * reserve ranges of ports at boot, see `netsh interface ipv4 show excludedportrange protocol=tcp`).
+ */
+export function portUnavailable (code: string | undefined): boolean {
+    return code === 'EADDRINUSE' || code === 'EACCES' || code === 'EADDRNOTAVAIL'
+}

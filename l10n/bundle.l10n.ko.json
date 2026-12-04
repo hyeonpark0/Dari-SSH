@@ -911,7 +911,7 @@
     "Port forwards: {0}": "포트 포워딩 {0}개",
     "Port to open on the server": "서버에서 열 포트",
     "Port to open on your PC": "내 PC에서 열 포트",
-    "Port {0} is taken by another program, so the agent server now listens on {1} with a new access token (agents set up for the old port would send their token there). Copy the agent setup again.": "다른 프로그램이 포트 {0} 을 쓰고 있어 에이전트 서버를 {1} 에서 새 접근 토큰으로 열었습니다 (예전 포트로 등록된 에이전트는 그 프로그램에 토큰을 보내게 되므로). 에이전트 설정을 다시 복사하세요.",
+    "Port {0} can no longer be used (another program has it, or Windows reserved it), so the agent server now listens on {1} with a new access token. Copy the agent setup again.": "포트 {0} 을 더 이상 쓸 수 없어 (다른 프로그램이 쓰고 있거나 Windows 가 예약함) 에이전트 서버를 {1} 에서 새 접근 토큰으로 열었습니다. 에이전트 설정을 다시 복사하세요.",
     "Port {0}:{1} is already in use by another program": "{0}:{1} 포트를 이미 다른 프로그램이 사용 중입니다",
     "Port, start with VS Code, status bar": "포트, VS Code 와 함께 켜기, 상태 표시줄",
     "Ports not checked: the server allows no TCP forwarding and has no openssl": "포트는 확인하지 못함: 서버가 TCP 포워딩을 허용하지 않고 openssl 도 없습니다",

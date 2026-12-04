@@ -7,7 +7,7 @@ import * as http from 'http'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentServer, clientName, startAgentServer } from '../../src/agent/mcpServer'
-import { agentPortPlan, claudeCodeCommand, codexConfig } from '../../src/agent/setup'
+import { agentPortPlan, claudeCodeCommand, codexConfig, portUnavailable } from '../../src/agent/setup'
 import { AgentAuditEntry, AgentDecision, AgentPolicy, AgentRequest, AgentTool, AGENT_OUTPUT_LIMIT } from '../../src/agent/contract'
 
 const TOKEN = 'test-token-0123456789abcdef'
@@ -284,5 +284,16 @@ describe('agent server port (AI-10)', () => {
         assert.deepEqual(agentPortPlan(0, undefined), { port: 0, fallback: false })
         assert.deepEqual(agentPortPlan(0, 70000), { port: 0, fallback: false })
         assert.deepEqual(agentPortPlan(-1, 1.5), { port: 0, fallback: false })
+    })
+})
+
+describe('agent server port that can no longer be used', () => {
+    it('another program has it, or Windows reserved it: use a free port', () => {
+        for (const code of ['EADDRINUSE', 'EACCES', 'EADDRNOTAVAIL']) {
+            assert.equal(portUnavailable(code), true, code)
+        }
+        for (const code of [undefined, 'ENOTFOUND', 'EPERM']) {
+            assert.equal(portUnavailable(code), false, String(code))
+        }
     })
 })

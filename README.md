@@ -248,7 +248,7 @@ Tools: `list_hosts`, `server_status`, `list_dir`, `read_file`, `tail_log` (reads
 - Every request is logged — client, tool, host, outcome — in the "Dari SSH" output and `agent-audit.log` in the extension's storage; no output data or secrets.
 - Server output goes to the agent as data. A command an agent was tricked into still has to pass your approval.
 - **allow** means you trust the agent on that host: the dangerous-command check reads the command text and cannot see through every trick (an encoded command, a script it wrote first). Use **ask** where that matters.
-- If the remembered port is taken by another program, the server moves to a free port with a new token (agents set up for the old port would send their token there). The copied setup command contains the token, so it also lands in your shell history; **New Agent Access Token…** replaces a token you think was seen.
+- If the remembered port is taken by another program or reserved by Windows (Hyper-V, WSL and Docker reserve port ranges at boot), the server moves to a free port with a new token (agents set up for the old port would send their token there). The copied setup command contains the token, so it also lands in your shell history; **New Agent Access Token…** replaces a token you think was seen.
 - No `sudo` passwords: a command that needs one fails with a note.
 - VS Code has to be running: the server lives in the extension.
 
