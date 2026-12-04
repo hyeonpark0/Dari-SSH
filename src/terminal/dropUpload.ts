@@ -174,3 +174,8 @@ export function remoteTarget (dir: string, local: string, platform: NodeJS.Platf
     const name = (platform === 'win32' ? path.win32 : path.posix).basename(local)
     return path.posix.join(dir, name)
 }
+
+/** The URIs in a `text/uri-list` (RFC 2483): one per line, `#` lines are comments */
+export function uriList (text: string): string[] {
+    return text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'))
+}

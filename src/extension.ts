@@ -71,6 +71,8 @@ export interface DariApi {
     ftpCertificateDialogs?(hook: FtpDialogHook | undefined): void
     /** SEC-29: the FTPS fingerprints trusted in a dialog; `value` replaces them (only in extension tests) */
     ftpSavedCertificates?(value?: Record<string, string>): Promise<Record<string, string>>
+    /** TERM-32: drops a `text/uri-list` on a host of the host list, as VS Code would (only in extension tests) */
+    hostDrop?(hostId: string, uriList: string): Promise<void>
 }
 
 export async function activate (context: vscode.ExtensionContext): Promise<DariApi> {
@@ -189,11 +191,12 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     context.subscriptions.push(agentPolicy)
     // AI-03/04: what agents can do (each call asks the policy first)
     const agentTools = createAgentTools(commandContext)
+    const hostDnd = new HostDragAndDrop(commandContext)
     const hostsView = vscode.window.createTreeView('dari.hosts', {
         treeDataProvider: tree,
         showCollapseAll: true,
         canSelectMany: true,
-        dragAndDropController: new HostDragAndDrop(commandContext),
+        dragAndDropController: hostDnd,
     })
     context.subscriptions.push(tree, hostsView)
     const snippetTree = new SnippetTreeProvider()
@@ -250,6 +253,14 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
                     ftpConnections.testDialogs = hook
                 },
                 ftpSavedCertificates: (value?: Record<string, string>) => ftpConnections.savedCertificates(value),
+                hostDrop: async (hostId: string, uriList: string) => {
+                    const profile = store.get(hostId)
+                    if (profile) {
+                        const data = new vscode.DataTransfer()
+                        data.set('text/uri-list', new vscode.DataTransferItem(uriList))
+                        await hostDnd.handleDrop(new HostNode(profile), data)
+                    }
+                },
             }
             : {}),
     }

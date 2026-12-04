@@ -39,6 +39,8 @@ interface DariApi {
     ftpSavedCertificates?(value?: Record<string, string>): Promise<Record<string, string>>
     /** AI-02: the agent policy, and answers for its dialogs (only in extension tests) */
     agentPolicy?(): { policy: AgentPolicy, hooks?: AgentPolicyTestHooks }
+    /** TERM-32: a `text/uri-list` dropped on a host of the host list (only in extension tests) */
+    hostDrop?(hostId: string, uriList: string): Promise<void>
 }
 
 const HOST_ID = 'e2e-host'
@@ -2338,6 +2340,26 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 // Typing is untouched: a command with a path is sent as it is
                 ssh2.sendText(`cat ${file}`, false)
                 await waitFor('a command is typed', () => typed(`cat ${file}`))
+
+                // TERM-32: several files and folders dropped on the host in the host list (VS Code hands a
+                // terminal only the first): all go into the current folder of its active terminal; Enter picks it
+                const many = [path.join(local, 'multi-a.txt'), path.join(local, 'multi-b.txt'), path.join(local, 'multidir1'), path.join(local, 'multidir2')]
+                fs.writeFileSync(many[0], 'a')
+                fs.writeFileSync(many[1], 'b')
+                for (const dir of many.slice(2)) {
+                    fs.mkdirSync(dir)
+                    fs.writeFileSync(path.join(dir, 'inner.txt'), path.basename(dir))
+                }
+                ssh2.show()
+                await waitFor('the second terminal is active', () => vscode.window.activeTerminal === ssh2)
+                const list = ['# dropped', ...many.map(p => vscode.Uri.file(p).toString()), 'sftp://elsewhere/ignored'].join('\r\n')
+                const dropped = api!.hostDrop!(HOST_ID, list)
+                await accept()
+                await dropped
+                await waitFor('all four went into the folder of the terminal', () => fs.existsSync(path.join(second, 'multi-a.txt')) && fs.existsSync(path.join(second, 'multi-b.txt'))
+                    && fs.existsSync(path.join(second, 'multidir1', 'inner.txt')) && fs.existsSync(path.join(second, 'multidir2', 'inner.txt')))
+                assert.equal(fs.readFileSync(path.join(second, 'multidir2', 'inner.txt'), 'utf8'), 'multidir2')
+                assert.ok(!typed('multi-a.txt'), 'nothing typed into the shell')
 
                 // ask (the default, SEC-27): a pasted path that exists locally is not uploaded unless picked
                 await config.update('terminal.dropUpload', undefined, vscode.ConfigurationTarget.Global)

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
-import { dropItemNames, droppedPaths, dropUploadMode, expandHome, remoteTarget, titleFolder } from '../../src/terminal/dropUpload'
+import { dropItemNames, droppedPaths, dropUploadMode, expandHome, remoteTarget, titleFolder, uriList } from '../../src/terminal/dropUpload'
 
 describe('drop to upload: dropped paths (TERM-30)', () => {
     const posixFiles = new Set(['/home/me/a.txt', '/home/me/my file.txt', '/home/me/dir', '/tmp/x', '/tmp/x y'])
@@ -86,5 +86,13 @@ describe('drop to upload: confirm before uploading (SEC-27)', () => {
         assert.deepEqual(dropItemNames(['C:\\Users\\me\\a b.txt', 'D:\\'], 5, 'win32'), { names: ['a b.txt', 'D:\\'], more: 0 })
         assert.deepEqual(dropItemNames(['/a', '/b', '/c', '/d'], 2, 'linux'), { names: ['a', 'b'], more: 2 })
         assert.deepEqual(dropItemNames(['/'], 5, 'linux'), { names: ['/'], more: 0 })
+    })
+})
+
+describe('drop on a host: the dropped list (TERM-32)', () => {
+    it('reads one URI per line, without comments or blank lines', () => {
+        assert.deepEqual(uriList('# from the Explorer\r\nfile:///c%3A/a%20b.txt\r\n\r\n  file:///home/u/dir  \nsftp://h/x\n'),
+            ['file:///c%3A/a%20b.txt', 'file:///home/u/dir', 'sftp://h/x'])
+        assert.deepEqual(uriList(''), [])
     })
 })

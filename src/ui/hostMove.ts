@@ -2,6 +2,7 @@
  * UI-10: move hosts and groups in the sidebar — drag and drop, or "Move to Group…" / "Rename
  * Group…" for the keyboard. Only my hosts (settings) move; ~/.ssh/config hosts are read-only.
  * UI-40: "New Group…" makes a group before any host is in it; "Delete Group" removes one.
+ * TERM-32: local files and folders dropped on a host are uploaded to it (terminalDrop.ts).
  */
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
@@ -13,8 +14,11 @@ import {
 import { CommandContext } from './common'
 import type { Register } from './commands'
 import { GroupNode, HostNode, Node, SectionNode } from './hostTree'
+import { dropOnHost } from './terminalDrop'
 
 const MIME = 'application/vnd.code.tree.dari.hosts'
+/** Files from the OS or the Explorer */
+const URI_LIST = 'text/uri-list'
 
 /** Writes the hosts' new groups, then the saved (empty) groups: `saved` if given, without those hosts now fill */
 async function apply (ctx: CommandContext, changes: GroupChanges, saved?: string[]): Promise<void> {
@@ -54,7 +58,7 @@ function targetGroup (target: Node | undefined): string | undefined | null {
 
 export class HostDragAndDrop implements vscode.TreeDragAndDropController<Node> {
     readonly dragMimeTypes = [MIME]
-    readonly dropMimeTypes = [MIME]
+    readonly dropMimeTypes = [MIME, URI_LIST]
 
     constructor (private readonly ctx: CommandContext) { }
 
@@ -68,6 +72,14 @@ export class HostDragAndDrop implements vscode.TreeDragAndDropController<Node> {
     async handleDrop (target: Node | undefined, data: vscode.DataTransfer): Promise<void> {
         const nodes = data.get(MIME)?.value as Node[] | undefined
         if (!nodes?.length) {
+            const files = data.get(URI_LIST)
+            if (files) {
+                if (target instanceof HostNode) {
+                    await dropOnHost(this.ctx, target.profile, await files.asString())
+                } else {
+                    void vscode.window.showInformationMessage(t('SSH: drop files on a host to upload them there.'))
+                }
+            }
             return
         }
         const to = targetGroup(target)
