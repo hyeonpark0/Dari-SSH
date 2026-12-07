@@ -65,6 +65,7 @@ import { setupBroadcast } from './broadcast'
 import { registerTerminalNotifyCommands } from './terminalNotify'
 import { registerZmodemCommands } from './zmodem'
 import { registerAuthProfileCommands } from './authProfiles'
+import { EXTENSION_ID } from './conflicts'
 
 export type { CommandContext } from './common'
 
@@ -411,7 +412,7 @@ export function registerCommands (ctx: CommandContext): vscode.Disposable[] {
         reg('showLog', t('Show log'), () => ctx.showLog()),
         reg('refresh', t('Refresh'), () => ctx.store.reload()),
         reg('openSettings', t('Open settings'), async () => {
-            await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:hyeonpark0.dari-ssh')
+            await vscode.commands.executeCommand('workbench.action.openSettings', `@ext:${EXTENSION_ID}`)
         }),
     ]
 }

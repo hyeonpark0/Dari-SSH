@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>K-OpenSource</title>
+  <g transform="rotate(33.69 128 128)">
+    <circle cx="128" cy="128" r="128" fill="#0047A0"/>
+    <path d="M 0 128 A 128 128 0 0 1 256 128 A 64 64 0 0 0 128 128 A 64 64 0 0 1 0 128 Z" fill="#CD2E3A"/>
+  </g>
+</svg>

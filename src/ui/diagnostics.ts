@@ -6,7 +6,7 @@ import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { buildDiagnostics, LogRing } from '../core/diagnostics'
 import { CONFIG_SECTION } from '../config/profileStore'
-import { OLD_EXTENSIONS } from './conflicts'
+import { EXTENSION_ID, OLD_EXTENSIONS } from './conflicts'
 import { CommandContext } from './common'
 import type { Register } from './commands'
 
@@ -28,7 +28,7 @@ async function copyDiagnostics (ctx: CommandContext, ring: LogRing, extensionVer
     settings.hostDefaults = Object.keys(c.get<Record<string, unknown>>('hostDefaults') ?? {})
     settings.snippets = (c.inspect<unknown[]>('snippets')?.globalValue ?? []).length
     const conflicting = vscode.extensions.all
-        .filter(e => e.id.toLowerCase() !== 'hyeonpark0.dari-ssh')
+        .filter(e => e.id.toLowerCase() !== EXTENSION_ID)
         .filter(e => OLD_EXTENSIONS.some(o => o.id === e.id.toLowerCase()) || ((e.packageJSON as { activationEvents?: string[] }).activationEvents ?? []).includes('onFileSystem:sftp'))
         .map(e => `${e.id} ${(e.packageJSON as { version?: string }).version ?? ''}`.trim())
     const report = buildDiagnostics({
