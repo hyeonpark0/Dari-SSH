@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.50.0
 
 - **publisher 를 `kopensource` (K-OpenSource) 로 변경** — VS Code Marketplace 에 올리기 위해. 확장 id 가 `hyeonpark0.dari-ssh` 에서 **`kopensource.dari-ssh`** 로 바뀜 (설정 화면 `@ext:kopensource.dari-ssh`). 호스트 목록·설정 (`dari.*`) 과 `~/.ssh` 는 그대로지만, 확장마다 따로인 저장소 — OS 키체인에 저장한 비밀번호·키 암호, 에이전트 접근 토큰, 최근 호스트, 신뢰한 FTPS 인증서 — 는 새 id 에서 다시 입력해야 함. 이전 `hyeonpark0.dari-ssh` 가 설치돼 있으면 지우라고 안내 (같은 sftp:// 와 명령을 등록하므로)
 
