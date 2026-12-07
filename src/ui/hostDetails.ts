@@ -32,6 +32,8 @@ export const HOST_DETAILS_SIDE_VIEW = 'dari.hostDetailsSide'
 const LOCATION_CONTEXT_KEY = 'dari.hostDetailsLocation'
 
 type Reply = (message: unknown) => void
+/** What the page gets for the shown host, or for none */
+type PageContent = { type: 'host', details: HostDetails, strings: Record<string, string> } | { type: 'empty', strings: Record<string, string> }
 
 /** Strings the page needs besides the details */
 function pageStrings (): Record<string, string> {
@@ -65,8 +67,9 @@ function windowsAgentPipe (): string | undefined {
 export class HostDetailsView implements vscode.WebviewViewProvider, vscode.Disposable {
     private view: vscode.WebviewView | undefined
     private hostId: string | undefined
-    /** Drops details built for a host that is no longer the selected one */
+    /** Counts the builds of the page's content; a stale build answers with the newest one */
     private generation = 0
+    private latest: Promise<PageContent> | undefined
     private readonly disposables: vscode.Disposable[] = []
 
     constructor (private readonly ctx: CommandContext, readonly viewId: string) {
@@ -137,12 +140,23 @@ export class HostDetailsView implements vscode.WebviewViewProvider, vscode.Dispo
 
     private async init (reply: Reply): Promise<void> {
         const generation = ++this.generation
-        const profile = this.hostId ? this.ctx.store.get(this.hostId) : undefined
-        const details = profile ? await this.details(profile) : undefined
-        if (generation !== this.generation) {
-            return
+        const build = (async (): Promise<PageContent> => {
+            const profile = this.hostId ? this.ctx.store.get(this.hostId) : undefined
+            const details = profile ? await this.details(profile) : undefined
+            return details ? { type: 'host', details, strings: pageStrings() } : { type: 'empty', strings: pageStrings() }
+        })()
+        this.latest = build
+        let message: PageContent = await build
+        // A newer build started meanwhile (another host, a changed setting or password): answer with
+        // that one instead of this stale one, so every request (the page's "ready" too) gets an answer
+        while (generation !== this.generation && this.latest !== undefined) {
+            const newer: Promise<PageContent> = this.latest
+            message = await newer
+            if (newer === this.latest) {
+                break
+            }
         }
-        reply(details ? { type: 'host', details, strings: pageStrings() } : { type: 'empty', strings: pageStrings() })
+        reply(message)
     }
 
     /** Everything the page shows; no secret values */
