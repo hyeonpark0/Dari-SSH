@@ -1,7 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none">
   <title>K-OpenSource</title>
-  <g transform="rotate(33.69 128 128)">
-    <circle cx="128" cy="128" r="128" fill="#0047A0"/>
-    <path d="M 0 128 A 128 128 0 0 1 256 128 A 64 64 0 0 0 128 128 A 64 64 0 0 1 0 128 Z" fill="#CD2E3A"/>
+  <defs>
+    <clipPath id="taegeuk-cube-icon">
+      <circle cx="60" cy="60" r="22" />
+    </clipPath>
+  </defs>
+
+  <!-- 1. Cube wireframe -->
+  <polygon points="60,12 102,36 102,84 60,108 18,84 18,36" stroke="#334155" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Back edges (dashed) -->
+  <line x1="60" y1="12" x2="60" y2="60" stroke="#94A3B8" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>
+  <line x1="18" y1="84" x2="60" y2="60" stroke="#94A3B8" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>
+  <line x1="102" y1="84" x2="60" y2="60" stroke="#94A3B8" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>
+  <!-- Front edges (solid) -->
+  <polyline points="18,36 60,60 102,36" stroke="#334155" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="60" y1="60" x2="60" y2="108" stroke="#334155" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- 2. Taegeuk in the middle of the cube -->
+  <circle cx="60" cy="60" r="24" fill="#FFFFFF" />
+  <g clip-path="url(#taegeuk-cube-icon)" transform="rotate(33.69 60 60)">
+    <rect x="38" y="38" width="44" height="22" fill="#CD2E3A" />
+    <rect x="38" y="60" width="44" height="22" fill="#0047A0" />
+    <circle cx="49" cy="60" r="11" fill="#CD2E3A" />
+    <circle cx="71" cy="60" r="11" fill="#0047A0" />
   </g>
+  <circle cx="60" cy="60" r="22" stroke="#334155" stroke-width="2" />
 </svg>
