@@ -12,6 +12,15 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: development
+    ignore:
+      # Matches engines.vscode (the oldest VS Code supported): raise both together, by hand
+      - dependency-name: "@types/vscode"
+      # Major versions need code changes (typescript-eslint supports TypeScript < 6.1 for now;
+      # @types/node follows the Node.js of VS Code's Electron)
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
