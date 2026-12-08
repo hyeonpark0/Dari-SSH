@@ -2077,7 +2077,11 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 const head = table.findIndex(l => l.startsWith(vscode.l10n.t('Host')))
                 assert.ok(head > 0, text)
                 assert.ok(table[head + 2].startsWith('Down host') && table[head + 2].includes(vscode.l10n.t('unreachable')) && table[head + 2].includes('ECONNREFUSED'), text)
-                assert.ok(table[head + 3].startsWith('Behind bastion') && table[head + 3].includes('/var 93% !!') && table[head + 3].includes('5.20/4 !') && table[head + 3].includes('-5m !!'), text)
+                // The two critical hosts in either order (see above), both with their warnings marked
+                for (const line of [table[head + 3], table[head + 4]]) {
+                    assert.ok(line.includes('/var 93% !!') && line.includes('5.20/4 !') && line.includes('-5m !!'), text)
+                }
+                assert.deepEqual([table[head + 3], table[head + 4]].map(l => l.startsWith('E2E') ? 'E2E' : l.startsWith('Behind bastion') ? 'Behind bastion' : l).sort(), ['Behind bastion', 'E2E'], text)
 
                 // Refresh reads the same hosts again and updates the same tab
                 const again = await vscode.commands.executeCommand<Row[]>('dari.fleetRefresh')
@@ -2092,7 +2096,8 @@ other.example ssh-ed25519 ${current.toString('base64')}
                     await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext')
                 }
                 await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem')
-                const statusTitle = vscode.l10n.t('Status: {0}', 'Behind bastion')
+                // The 2nd host as the refresh sorted them (the two critical ones can swap)
+                const statusTitle = vscode.l10n.t('Status: {0}', again[1].host)
                 await waitFor('status panel', () => vscode.window.tabGroups.all.some(g => g.tabs.some(tb => tb.label === statusTitle)))
                 await vscode.commands.executeCommand('workbench.action.closeAllEditors')
 
