@@ -797,7 +797,12 @@ export async function run (): Promise<void> {
             await vscode.workspace.getConfiguration('dari').update('terminal.logDirectory', logDir, vscode.ConfigurationTarget.Global)
             srv.events.length = 0
             const ssh = api!.openTerminal(HOST_ID)!
+            // The server starts the shell a moment before the terminal counts it as open: wait for its output
+            let opened = ''
+            const openSub = api!.terminalOutput!(ssh, d => { opened += d })!
             await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
+            await waitFor('shell output in the terminal', () => opened.includes('TERM='))
+            openSub.dispose()
             ssh.show()
             await waitFor('SSH terminal active', () => vscode.window.activeTerminal === ssh)
             await vscode.commands.executeCommand('dari.terminalStartLog')
