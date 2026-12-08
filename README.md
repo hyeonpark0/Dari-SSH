@@ -44,6 +44,13 @@ A [K-OpenSource](#license) project. The SSH feature design is based on [Tabby](h
 
 Unlike Remote-SSH, no VS Code Server is installed on the server. All the server needs is SSH; files use SFTP (included with OpenSSH), or plain shell commands on servers without it.
 
+### Why "Dari"?
+
+**Dari (다리)** means **"bridge"** in Korean.
+Dari SSH is a bridge between your VS Code and your servers: it connects you to them over SSH,
+lets you cross over to their files and terminals, and comes back — without building anything
+on the other side. Nothing is installed on the server; the bridge is all on your side.
+
 ## Install
 
 - **VS Code Marketplace**: search for **Dari SSH** in the Extensions view, or open [the Marketplace page](https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh).

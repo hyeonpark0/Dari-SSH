@@ -43,6 +43,13 @@
 
 Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서버에 필요한 것은 SSH뿐입니다. 파일은 SFTP(OpenSSH 기본 포함)로, SFTP가 없는 서버에서는 셸 명령으로 다룹니다.
 
+### 왜 "다리(Dari)" 인가요?
+
+**Dari** 는 한국어 **"다리"** 에서 왔습니다.
+Dari SSH 는 내 VS Code 와 서버를 잇는 **다리** 입니다. SSH 로 서버와 연결하고,
+그 다리를 건너 서버의 파일과 터미널을 오갑니다. 건너편(서버)에는 아무것도 짓지 않습니다 —
+서버에 설치하는 것 없이, 다리는 모두 내 쪽에서 놓습니다.
+
 ## 설치
 
 - **VS Code 마켓플레이스**: 확장 보기에서 **Dari SSH** 를 검색하거나 [마켓플레이스 페이지](https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh) 를 엽니다.
