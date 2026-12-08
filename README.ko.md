@@ -9,6 +9,7 @@
   <a href="https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh"><img src="https://img.shields.io/visual-studio-marketplace/i/kopensource.dari-ssh?color=0047A0" alt="Installs"></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh&ssr=false#review-details"><img src="https://img.shields.io/visual-studio-marketplace/r/kopensource.dari-ssh?color=CD2E3A" alt="Rating"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-CD2E3A" alt="MIT license"></a>
+  <a href="https://github.com/sponsors/hyeonpark0"><img src="https://img.shields.io/github/sponsors/hyeonpark0?label=Sponsor&logo=githubsponsors&color=EA4AAA" alt="Sponsor"></a>
 </p>
 
 <p align="center">
@@ -16,6 +17,7 @@
   <a href="#설치">설치</a> ·
   <a href="#빠른-시작">빠른 시작</a> ·
   <a href="SUPPORT.md">지원</a> ·
+  <a href="#후원">후원</a> ·
   <a href="CONTRIBUTING.md">기여</a> ·
   <a href="CHANGELOG.md">변경 기록</a>
 </p>
@@ -623,6 +625,14 @@ VS Code에서 이 폴더를 열고 F5(Run Extension)로 개발용 창을 띄울 
 - 버그와 기능 제안: [GitHub Issues](https://github.com/hyeonpark0/Dari-SSH/issues) (양식이 재현에 필요한 내용을 묻습니다. **SSH: 진단 정보 복사** 는 비밀 없이 버전과 설정을 모아 줍니다)
 - 보안 문제: 공개 이슈가 아니라 [SECURITY.md](SECURITY.md) 에 적힌 대로 비공개로
 - 자세한 내용은 [SUPPORT.md](SUPPORT.md). Dari SSH 가 도움이 됐다면 GitHub ⭐ 나 [마켓플레이스](https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh) 리뷰가 다른 사람이 찾는 데 도움이 됩니다.
+
+## 후원
+
+Dari SSH 는 무료 오픈소스이고, 더 편리한 도구를 만드는 걸 좋아하는 한국 개발자가 만들고 있습니다.
+도움이 됐다면 **[GitHub Sponsors](https://github.com/sponsors/hyeonpark0)** 에서 개발을 응원할 수 있습니다 — 커피 한 잔의 일회성 후원도 큰 힘이 됩니다. ☕
+후원은 테스트 서버 비용과 새 기능, 버그 수정, 이슈 답변에 쓸 시간을 꾸준히 마련하는 데 쓰입니다.
+
+<a href="https://github.com/sponsors/hyeonpark0"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?logo=githubsponsors" alt="GitHub 에서 Dari SSH 후원하기"></a>
 
 ## 기여와 보안
 

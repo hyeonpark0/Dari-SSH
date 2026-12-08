@@ -9,6 +9,7 @@
   <a href="https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh"><img src="https://img.shields.io/visual-studio-marketplace/i/kopensource.dari-ssh?color=0047A0" alt="Installs"></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh&ssr=false#review-details"><img src="https://img.shields.io/visual-studio-marketplace/r/kopensource.dari-ssh?color=CD2E3A" alt="Rating"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-CD2E3A" alt="MIT license"></a>
+  <a href="https://github.com/sponsors/hyeonpark0"><img src="https://img.shields.io/github/sponsors/hyeonpark0?label=Sponsor&logo=githubsponsors&color=EA4AAA" alt="Sponsor"></a>
 </p>
 
 <p align="center">
@@ -17,6 +18,7 @@
   <a href="#quick-start">Quick Start</a> ·
   <a href="#commands-ssh-in-the-command-palette">Commands</a> ·
   <a href="SUPPORT.md">Support</a> ·
+  <a href="#sponsor">Sponsor</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
@@ -624,6 +626,14 @@ No telemetry is collected.
 - Bugs and feature ideas: [GitHub Issues](https://github.com/hyeonpark0/Dari-SSH/issues) (the forms ask for what helps us reproduce it; **SSH: Copy Diagnostics** gives the versions and settings without secrets)
 - Security problems: privately, as described in [SECURITY.md](SECURITY.md) — not as a public issue
 - More in [SUPPORT.md](SUPPORT.md). If Dari SSH helps you, a ⭐ on GitHub or a review on the [Marketplace](https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh) helps others find it.
+
+## Sponsor
+
+Dari SSH is free and open source, built by a Korean developer who loves making work easier.
+If it saves you time, you can support its development on **[GitHub Sponsors](https://github.com/sponsors/hyeonpark0)** — a one-time coffee helps too. ☕
+Sponsorships pay for test servers and give regular time for new features, fixes and answers to issues.
+
+<a href="https://github.com/sponsors/hyeonpark0"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?logo=githubsponsors" alt="Sponsor Dari SSH on GitHub"></a>
 
 ## Contributing
 

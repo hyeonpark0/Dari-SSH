@@ -24,6 +24,7 @@ Never as a public issue: follow [SECURITY.md](SECURITY.md) (private report on Gi
 
 ## Support the project
 
-Dari SSH is free and open source. A ⭐ on GitHub, a review on the
+Dari SSH is free and open source. You can sponsor its development on
+[GitHub Sponsors](https://github.com/sponsors/hyeonpark0) (one-time or monthly). A ⭐ on GitHub, a review on the
 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh),
 a bug report with clear steps, or a pull request ([CONTRIBUTING.md](CONTRIBUTING.md)) all help.

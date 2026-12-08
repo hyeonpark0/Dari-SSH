@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **후원 (GitHub Sponsors)**: 저장소의 ♥ Sponsor 버튼 (`.github/FUNDING.yml`), VS Code 확장 화면·마켓플레이스의 Sponsor 버튼 (package.json `sponsor`), README 의 후원 배지와 **후원** 절, SUPPORT.md 안내
 - **저장소·마켓플레이스 정리** (다른 오픈소스 구성 참고: Tabby, GitLens): README 첫 화면에 한 줄 소개, 마켓플레이스 버전·설치 수·평점·라이선스 배지, 바로가기 링크, **설치** 와 **지원** 절. `SUPPORT.md` (질문·버그 보고 방법, 진단 정보 복사), `.github/CODEOWNERS`. package.json 에 키워드 보강, `pricing: Free`, 마켓플레이스 Q&A 를 GitHub Issues 로, 마켓플레이스 페이지 머리 배너 색
 
 ## 0.50.0
