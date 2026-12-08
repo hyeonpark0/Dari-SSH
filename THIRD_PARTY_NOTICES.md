@@ -23,7 +23,7 @@
 | json-schema-traverse | 1.0.0 | MIT |
 | safer-buffer | 2.1.2 | MIT |
 | shell-quote | 1.12.0 | MIT |
-| ssh-config | 5.3.0 | MIT |
+| ssh-config | 5.3.2 | MIT |
 | ssh2 | 1.17.0 | MIT |
 | tweetnacl | 0.14.5 | Unlicense |
 | zod | 4.6.7 | MIT |
@@ -473,7 +473,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### ssh-config 5.3.0 (MIT)
+### ssh-config 5.3.2 (MIT)
 
 ```
 MIT License
