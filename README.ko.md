@@ -1,11 +1,26 @@
-# Dari SSH (VS Code 확장)
+<h1 align="center">Dari SSH</h1>
 
-[English](README.md)
+<p align="center">
+  <b>서버에 아무것도 설치하지 않고, VS Code 안에서 SSH 터미널과 원격 파일 편집</b>
+</p>
 
-[K-OpenSource](#라이선스) 프로젝트입니다.
+<p align="center">
+  <a href="https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh"><img src="https://img.shields.io/visual-studio-marketplace/v/kopensource.dari-ssh?label=VS%20Code%20Marketplace&color=0047A0" alt="VS Code Marketplace version"></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh"><img src="https://img.shields.io/visual-studio-marketplace/i/kopensource.dari-ssh?color=0047A0" alt="Installs"></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh&ssr=false#review-details"><img src="https://img.shields.io/visual-studio-marketplace/r/kopensource.dari-ssh?color=CD2E3A" alt="Rating"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-CD2E3A" alt="MIT license"></a>
+</p>
 
-**서버에 아무것도 설치하지 않고** SSH 터미널과 원격 파일 편집을 VS Code 안에서 사용합니다.
-[Tabby](https://github.com/Eugeny/tabby)의 SSH 기능 설계를 참고해 만들었습니다.
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="#설치">설치</a> ·
+  <a href="#빠른-시작">빠른 시작</a> ·
+  <a href="SUPPORT.md">지원</a> ·
+  <a href="CONTRIBUTING.md">기여</a> ·
+  <a href="CHANGELOG.md">변경 기록</a>
+</p>
+
+[K-OpenSource](#라이선스) 프로젝트입니다. [Tabby](https://github.com/Eugeny/tabby)의 SSH 기능 설계를 참고해 만들었습니다.
 
 - SSH 터미널: VS Code 터미널 그대로 (한글, 창 크기 변경, 같은 연결로 터미널 여러 개), 출력의 `error`·`warning` 같은 키워드 강조
 - 입력하는 동안 명령 추천: 그 호스트에서 실행한 명령을 커서 뒤에 흐리게 (Tab 으로 받아들임), Ctrl+Space 로 목록
@@ -25,6 +40,14 @@
 - 비밀번호·키 암호는 OS 키체인(VS Code SecretStorage)에 저장, 호스트 키는 `~/.ssh/known_hosts` 로 확인
 
 Remote-SSH와 달리 서버에 VS Code Server를 설치하지 않습니다. 서버에 필요한 것은 SSH뿐입니다. 파일은 SFTP(OpenSSH 기본 포함)로, SFTP가 없는 서버에서는 셸 명령으로 다룹니다.
+
+## 설치
+
+- **VS Code 마켓플레이스**: 확장 보기에서 **Dari SSH** 를 검색하거나 [마켓플레이스 페이지](https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh) 를 엽니다.
+- 명령줄: `code --install-extension kopensource.dari-ssh`
+- 오프라인: [Releases](https://github.com/hyeonpark0/Dari-SSH/releases) 페이지에서 버전의 `.vsix` 를 받아 확장 보기 → `…` → **VSIX에서 설치…**
+
+VS Code 1.90 이상이 필요합니다. 서버에는 SSH (또는 FTP/FTPS) 만 있으면 됩니다.
 
 ## 빠른 시작
 
@@ -594,6 +617,12 @@ npm run package      # .vsix 생성
 
 VS Code에서 이 폴더를 열고 F5(Run Extension)로 개발용 창을 띄울 수 있습니다.
 원격 측정(telemetry)은 수집하지 않습니다.
+
+## 지원
+
+- 버그와 기능 제안: [GitHub Issues](https://github.com/hyeonpark0/Dari-SSH/issues) (양식이 재현에 필요한 내용을 묻습니다. **SSH: 진단 정보 복사** 는 비밀 없이 버전과 설정을 모아 줍니다)
+- 보안 문제: 공개 이슈가 아니라 [SECURITY.md](SECURITY.md) 에 적힌 대로 비공개로
+- 자세한 내용은 [SUPPORT.md](SUPPORT.md). Dari SSH 가 도움이 됐다면 GitHub ⭐ 나 [마켓플레이스](https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh) 리뷰가 다른 사람이 찾는 데 도움이 됩니다.
 
 ## 기여와 보안
 

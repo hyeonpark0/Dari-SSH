@@ -1,11 +1,27 @@
-# Dari SSH
+<h1 align="center">Dari SSH</h1>
 
-[한국어](README.ko.md)
+<p align="center">
+  <b>SSH terminals and remote file editing inside VS Code, with nothing to install on the server.</b>
+</p>
 
-A [K-OpenSource](#license) project.
+<p align="center">
+  <a href="https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh"><img src="https://img.shields.io/visual-studio-marketplace/v/kopensource.dari-ssh?label=VS%20Code%20Marketplace&color=0047A0" alt="VS Code Marketplace version"></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh"><img src="https://img.shields.io/visual-studio-marketplace/i/kopensource.dari-ssh?color=0047A0" alt="Installs"></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh&ssr=false#review-details"><img src="https://img.shields.io/visual-studio-marketplace/r/kopensource.dari-ssh?color=CD2E3A" alt="Rating"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-CD2E3A" alt="MIT license"></a>
+</p>
 
-SSH terminals and remote file editing inside VS Code, **with nothing to install on the server**.
-The SSH feature design is based on [Tabby](https://github.com/Eugeny/tabby).
+<p align="center">
+  <a href="README.ko.md">한국어</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#commands-ssh-in-the-command-palette">Commands</a> ·
+  <a href="SUPPORT.md">Support</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+A [K-OpenSource](#license) project. The SSH feature design is based on [Tabby](https://github.com/Eugeny/tabby).
 
 - SSH terminal: the regular VS Code terminal (Unicode input, resizing, multiple terminals over one connection), with keywords such as `error` and `warning` highlighted in the output
 - Command suggestions while you type: commands you ran on that host in gray after the cursor (Tab takes them), and a list with Ctrl+Space
@@ -25,6 +41,14 @@ The SSH feature design is based on [Tabby](https://github.com/Eugeny/tabby).
 - Passwords and key passphrases are stored in the OS keychain (VS Code SecretStorage); host keys are verified against `~/.ssh/known_hosts`
 
 Unlike Remote-SSH, no VS Code Server is installed on the server. All the server needs is SSH; files use SFTP (included with OpenSSH), or plain shell commands on servers without it.
+
+## Install
+
+- **VS Code Marketplace**: search for **Dari SSH** in the Extensions view, or open [the Marketplace page](https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh).
+- Command line: `code --install-extension kopensource.dari-ssh`
+- Offline: download the `.vsix` of a version from the [Releases](https://github.com/hyeonpark0/Dari-SSH/releases) page, then Extensions view → `…` → **Install from VSIX…**
+
+Requires VS Code 1.90 or later. The server only needs SSH (or FTP/FTPS).
 
 ## Quick Start
 
@@ -595,9 +619,15 @@ Design documents (Korean): [Tabby code analysis](docs/tabby-analysis.md) · [Set
 Open this folder in VS Code and press F5 (Run Extension) to launch a development window.
 No telemetry is collected.
 
-## Contributing and security
+## Support
 
-Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+- Bugs and feature ideas: [GitHub Issues](https://github.com/hyeonpark0/Dari-SSH/issues) (the forms ask for what helps us reproduce it; **SSH: Copy Diagnostics** gives the versions and settings without secrets)
+- Security problems: privately, as described in [SECURITY.md](SECURITY.md) — not as a public issue
+- More in [SUPPORT.md](SUPPORT.md). If Dari SSH helps you, a ⭐ on GitHub or a review on the [Marketplace](https://marketplace.visualstudio.com/items?itemName=kopensource.dari-ssh) helps others find it.
+
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

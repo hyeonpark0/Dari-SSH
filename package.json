@@ -24,9 +24,25 @@
   "keywords": [
     "ssh",
     "sftp",
+    "ftp",
+    "ftps",
     "terminal",
-    "remote"
+    "remote",
+    "port forwarding",
+    "jump host",
+    "proxyjump",
+    "tabby",
+    "mcp",
+    "ai agent",
+    "devops",
+    "server"
   ],
+  "pricing": "Free",
+  "qna": "https://github.com/hyeonpark0/Dari-SSH/issues",
+  "galleryBanner": {
+    "color": "#0F172A",
+    "theme": "dark"
+  },
   "main": "./dist/extension.js",
   "l10n": "./l10n",
   "activationEvents": [

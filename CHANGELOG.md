@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **저장소·마켓플레이스 정리** (다른 오픈소스 구성 참고: Tabby, GitLens): README 첫 화면에 한 줄 소개, 마켓플레이스 버전·설치 수·평점·라이선스 배지, 바로가기 링크, **설치** 와 **지원** 절. `SUPPORT.md` (질문·버그 보고 방법, 진단 정보 복사), `.github/CODEOWNERS`. package.json 에 키워드 보강, `pricing: Free`, 마켓플레이스 Q&A 를 GitHub Issues 로, 마켓플레이스 페이지 머리 배너 색
+
 ## 0.50.0
 
 - **publisher 를 `kopensource` (K-OpenSource) 로 변경** — VS Code Marketplace 에 올리기 위해. 확장 id 가 `hyeonpark0.dari-ssh` 에서 **`kopensource.dari-ssh`** 로 바뀜 (설정 화면 `@ext:kopensource.dari-ssh`). 호스트 목록·설정 (`dari.*`) 과 `~/.ssh` 는 그대로지만, 확장마다 따로인 저장소 — OS 키체인에 저장한 비밀번호·키 암호, 에이전트 접근 토큰, 최근 호스트, 신뢰한 FTPS 인증서 — 는 새 id 에서 다시 입력해야 함. 이전 `hyeonpark0.dari-ssh` 가 설치돼 있으면 지우라고 안내 (같은 sftp:// 와 명령을 등록하므로)
