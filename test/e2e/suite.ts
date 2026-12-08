@@ -49,9 +49,19 @@ const JUMP_TARGET_ID = 'e2e-behind-bastion'
 
 async function waitFor (what: string, check: () => boolean, timeoutMs = 10000): Promise<void> {
     const start = Date.now()
-    while (!check()) {
+    let last: unknown
+    // A check that throws (a file not there yet) counts as "not yet"; its error explains a timeout
+    const ok = (): boolean => {
+        try {
+            return check()
+        } catch (e) {
+            last = e
+            return false
+        }
+    }
+    while (!ok()) {
         if (Date.now() - start > timeoutMs) {
-            throw new Error(`timed out waiting for ${what}`)
+            throw new Error(`timed out waiting for ${what}${last ? ` (last error: ${last instanceof Error ? last.message : String(last)})` : ''}`)
         }
         await new Promise(r => setTimeout(r, 50))
     }

@@ -14,7 +14,8 @@ function login (srv: TestFtpServer, over: Partial<FtpLogin> = {}): FtpLogin {
         protocol: 'ftp',
         user: 'ftpuser',
         password: 'ftppass',
-        timeoutMs: 10000,
+        // CI runners (Windows above all) can take seconds for a TLS data connection
+        timeoutMs: 30000,
         trustCertificate: async () => false,
         ...over,
     }
