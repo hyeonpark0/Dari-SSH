@@ -2617,12 +2617,16 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 await waitFor('the terminal is active', () => vscode.window.activeTerminal === ssh)
                 ssh.sendText('plain-echo', true)
                 await waitFor('plain echo', () => srv.events.includes('shell:data:plain-echo\r'))
+                // The server's answer to it must be on screen before typing, or it would pass for an echo
+                await waitFor('the answer to plain-echo', () => shown.join('').includes('echo:plain-echo'))
+                await new Promise(r => setTimeout(r, 200))
                 // Letter by letter, each echoed before the next, like a person typing
                 const type = async (keys: string): Promise<void> => {
                     for (const k of keys) {
                         const before = shown.join('').length
                         ssh.sendText(k, false)
-                        await waitFor(`echo of ${JSON.stringify(k)}`, () => shown.join('').length > before)
+                        const echo = k === '\r' ? '\n' : k
+                        await waitFor(`echo of ${JSON.stringify(k)}`, () => shown.join('').slice(before).includes(echo))
                         await new Promise(r => setTimeout(r, 20))
                     }
                 }
