@@ -2057,9 +2057,12 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 }
                 const before = srv.events.filter(e => e === 'fleet:key').length
                 const rows = await vscode.commands.executeCommand<Row[]>('dari.fleetOverview', { hosts: ['E2E', 'Down host'], profileIds: [JUMP_TARGET_ID] })
-                assert.deepEqual(rows.map(r => [r.host, r.state]), [['Down host', 'unreachable'], ['Behind bastion', 'critical'], ['E2E', 'critical']])
+                // Worst first; the two critical hosts are the same test server, so values measured at
+                // the moment (clock skew) decide their order: either is fine
+                assert.deepEqual([rows[0].host, rows[0].state], ['Down host', 'unreachable'])
+                assert.deepEqual(rows.slice(1).map(r => [r.host, r.state]).sort(), [['Behind bastion', 'critical'], ['E2E', 'critical']])
                 assert.match(rows[0].error ?? '', /ECONNREFUSED/)
-                const e2e = rows[2]
+                const e2e = rows.find(r => r.host === 'E2E')!
                 assert.deepEqual([e2e.os, e2e.load, e2e.cpus, e2e.memoryPercent, e2e.swapPercent, e2e.disk, e2e.failedUnits, e2e.rebootRequired, e2e.rebootReasons],
                     ['Test Linux 12', 5.2, 4, 75, 10, { mount: '/var', percent: 93, available: 70000 * 1024 }, ['backup.service'], true, ['linux-image-6.1.0-20-amd64']])
                 assert.ok(Math.abs((e2e.clockSkewSeconds ?? 0) + 300) <= 2, String(e2e.clockSkewSeconds))
