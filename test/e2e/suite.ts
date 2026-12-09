@@ -417,6 +417,17 @@ export async function run (): Promise<void> {
             srv.events.length = 0
             const terminal = api!.openTerminal(HOST_ID)!
             await waitFor('shell', () => srv.events.some(e => e.startsWith('shell:start:')))
+            // The server knows the terminal's real size (also when VS Code sized it while the shell opened),
+            // or long lines wrap at the wrong width and pasted commands are drawn over each other
+            const serverSize = (): string | undefined => {
+                const start = srv.events.map(e => e.startsWith('shell:start:')).lastIndexOf(true)
+                const resized = srv.events.slice(start).filter(e => e.startsWith('window:')).pop()
+                return resized ? resized.slice('window:'.length) : srv.events[start]?.split(':').pop()
+            }
+            // Terminal.dimensions is newer than the @types/vscode this extension targets (1.90)
+            const dims = () => (terminal as { dimensions?: { columns: number, rows: number } }).dimensions
+            await waitFor('the terminal size', () => !!dims())
+            await waitFor('the server has the terminal size', () => serverSize() === `${dims()!.columns}x${dims()!.rows}`)
             await vscode.commands.executeCommand('dari.runSnippet', { name: 'hello' })
             await waitFor('snippet typed', () => srv.events.join('').includes('echo snippet-ok'))
             terminal.dispose()

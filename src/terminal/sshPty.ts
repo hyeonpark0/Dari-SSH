@@ -385,8 +385,15 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             if (this.isClosed()) {
                 return
             }
-            const channel = await conn.openShell({ term: this.profile.term, cols: this.dims.columns, rows: this.dims.rows })
+            const asked = this.dims
+            const channel = await conn.openShell({ term: this.profile.term, cols: asked.columns, rows: asked.rows })
             this.channel = channel
+            // VS Code may have resized the terminal while the shell was being opened (setDimensions had
+            // no channel to tell): send the size it has now, or the shell wraps long lines at the old
+            // width and redraws pasted commands over each other
+            if (this.dims.columns !== asked.columns || this.dims.rows !== asked.rows) {
+                channel.setWindow(this.dims.rows, this.dims.columns, 0, 0)
+            }
             this.phase = 'open'
             this.wasOpen = true
             this.reconnectAttempts = 0

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **긴 명령을 붙여 넣으면 화면이 겹쳐 보이던 문제**: 셸이 열리는 동안 VS Code 가 터미널 크기를 바꾸면 그 크기가 서버에 전달되지 않아, 서버의 셸이 예전 너비 (예: 80칸) 로 줄을 넘겼음. 입력은 정상이지만 긴 줄을 다시 그릴 때 다른 줄 위에 겹쳐 썼음 (특히 bash 4.x). 셸이 열리면 지금 크기를 한 번 더 보냄. 바로 고치려면 터미널 패널 크기를 살짝 바꾸면 됨
 - **후원 (GitHub Sponsors)**: 저장소의 ♥ Sponsor 버튼 (`.github/FUNDING.yml`), VS Code 확장 화면·마켓플레이스의 Sponsor 버튼 (package.json `sponsor`), README 의 후원 배지와 **후원** 절, SUPPORT.md 안내
 - **저장소·마켓플레이스 정리** (다른 오픈소스 구성 참고: Tabby, GitLens): README 첫 화면에 한 줄 소개, 마켓플레이스 버전·설치 수·평점·라이선스 배지, 바로가기 링크, **설치** 와 **지원** 절. `SUPPORT.md` (질문·버그 보고 방법, 진단 정보 복사), `.github/CODEOWNERS`. package.json 에 키워드 보강, `pricing: Free`, 마켓플레이스 Q&A 를 GitHub Issues 로, 마켓플레이스 페이지 머리 배너 색
 
