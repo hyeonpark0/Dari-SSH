@@ -2929,7 +2929,7 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 assert.ok(!wrote.isError, text(wrote))
                 assert.equal(fs.readFileSync(local('/home/agent/app.conf'), 'utf8'), 'port=8080\n')
                 const questions = hooks.asked()
-                assert.equal(questions.length, asked + 4, 'deny, run, the noted run and write each asked')
+                assert.equal(questions.length, asked + 6, 'deny, run, the noted, single and off runs and write each asked')
                 const write = questions[questions.length - 1].request
                 assert.equal(write.client, 'e2e-agent')
                 assert.ok(write.detail?.includes('-port=80') && write.detail.includes('+port=8080'), write.detail)
