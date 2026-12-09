@@ -417,7 +417,7 @@ export async function run (): Promise<void> {
             const config = vscode.workspace.getConfiguration('dari')
             const saved = config.inspect('hosts')?.globalValue
             const hosts = config.get<object[]>('hosts') ?? []
-            await config.update('hosts', [...hosts, { id: 'e2e-quiet', name: 'Quiet host', host: '127.0.0.1', port: srv.port, user: 'quietuser', auth: 'password' }], vscode.ConfigurationTarget.Global)
+            await config.update('hosts', [...hosts, { id: 'e2e-quiet', name: 'Quiet host', host: '127.0.0.1', port: srv.port, user: 'pw', auth: 'password' }], vscode.ConfigurationTarget.Global)
             await waitFor('the quiet host is listed', () => !!api!.hostTreeItem('e2e-quiet'))
             api!.fsQuietFor!(30000)
             try {
@@ -426,7 +426,7 @@ export async function run (): Promise<void> {
                 const started = Date.now()
                 await assert.rejects(Promise.resolve(vscode.workspace.fs.stat(vscode.Uri.parse('sftp://e2e-quiet/home'))), /not connected yet/)
                 assert.ok(Date.now() - started < 8000, 'nothing waited for an answer')
-                assert.ok(!srv.events.some(e => e.startsWith('auth:quietuser:password')), srv.events.join(' '))
+                assert.ok(!srv.events.some(e => e.startsWith('auth:pw:password')), srv.events.join(' '))
 
                 // A host that logs in with a key opens as before, without a question
                 await vscode.commands.executeCommand('dari.disconnect', { profileId: HOST_ID })
