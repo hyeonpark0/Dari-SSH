@@ -73,6 +73,8 @@ export interface DariApi {
     ftpSavedCertificates?(value?: Record<string, string>): Promise<Record<string, string>>
     /** TERM-32: drops a `text/uri-list` on a host of the host list, as VS Code would (only in extension tests) */
     hostDrop?(hostId: string, uriList: string): Promise<void>
+    /** SFTP-37: reads are quiet for `ms`, as right after the window opened (only in extension tests) */
+    fsQuietFor?(ms: number): void
 }
 
 export async function activate (context: vscode.ExtensionContext): Promise<DariApi> {
@@ -146,6 +148,10 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     const ftpConnections = new FtpConnections(secrets, ui, context.globalState, path.join(context.globalStorageUri.fsPath, PIN_FILE_NAME), logger)
     context.subscriptions.push(ftpConnections)
     const fsProvider = new SftpFileSystemProvider(id => store.get(id), connections, logger, ftpConnections)
+    if (context.extensionMode === vscode.ExtensionMode.Test) {
+        // SFTP-37: the E2E suite opens remote files from the start; its own step turns the quiet start on
+        fsProvider.quietFor(0)
+    }
     fileSystem = fsProvider
     context.subscriptions.push(fsProvider)
     // Another extension (usually the pre-rename build) may own sftp:// already: keep going without files
@@ -253,6 +259,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
                     ftpConnections.testDialogs = hook
                 },
                 ftpSavedCertificates: (value?: Record<string, string>) => ftpConnections.savedCertificates(value),
+                fsQuietFor: (ms: number) => fsProvider.quietFor(ms),
                 hostDrop: async (hostId: string, uriList: string) => {
                     const profile = store.get(hostId)
                     if (profile) {

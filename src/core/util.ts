@@ -63,6 +63,17 @@ export function isCancelled (e: unknown): boolean {
     return e instanceof CancelledError
 }
 
+/**
+ * A quiet connection attempt (VS Code reopening remote files by itself) needed the user — a
+ * password, a passphrase, a host key, a choice — so it stopped instead of asking.
+ */
+export class NeedsUserError extends Error {
+    constructor (readonly host: string) {
+        super(`${host}: connecting needs you (a password or a confirmation)`)
+        this.name = 'NeedsUserError'
+    }
+}
+
 export class TimeoutError extends Error {
     constructor (message = 'Timed out') {
         super(message)

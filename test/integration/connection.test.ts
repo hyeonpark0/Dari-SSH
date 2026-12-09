@@ -5,7 +5,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { utils } from 'ssh2'
 import { nullLogger } from '../../src/core/log'
-import { CancelledError } from '../../src/core/util'
+import { CancelledError, NeedsUserError } from '../../src/core/util'
 import { HostProfile, PROFILE_DEFAULTS } from '../../src/config/profile'
 import { authProfilePasswordKey, MemorySecretStore, passphraseKey, passwordKey } from '../../src/config/secrets'
 import { loadHostEntry, normalizeAuthProfiles } from '../../src/config/authProfiles'
@@ -521,5 +521,50 @@ describe('authentication profiles (DATA-28)', () => {
         await assert.rejects(connect(merged({ authProfile: 'gone', user: 'pw' }, []), deps(ui)), /gone/)
         assert.deepEqual(ui.calls, [])
         assert.equal(server.events.filter(e => e.startsWith('auth:')).length, 0)
+    })
+})
+
+describe('quiet connections: VS Code reopening remote files (SFTP-37)', () => {
+    const noHostKeyCheck = (ui: FakeUi, secrets = new MemorySecretStore()): ConnectionDeps => ({ ...deps(ui, secrets), verifyHostKeys: () => false })
+
+    it('a password that is not saved: no prompt, no password sent, NeedsUserError', async () => {
+        const ui = new FakeUi()
+        server.events.length = 0
+        const c = new SshConnection(profile({ user: 'pw', auth: 'password' }), noHostKeyCheck(ui))
+        await assert.rejects(c.connect(undefined, { quiet: true }), NeedsUserError)
+        assert.deepEqual(ui.calls, [])
+        assert.ok(!server.events.includes('auth:pw:password'), server.events.join(' '))
+        assert.equal(c.state, 'disconnected')
+    })
+
+    it('a host key that is not known yet: no question, nothing trusted, NeedsUserError', async () => {
+        const ui = new FakeUi()
+        const c = new SshConnection(profile({ user: 'key', privateKeys: [path.join(tmp, 'none')] }), deps(ui))
+        await assert.rejects(c.connect(undefined, { quiet: true }), NeedsUserError)
+        assert.deepEqual(ui.calls, [])
+    })
+
+    it('a saved password still connects quietly', async () => {
+        const ui = new FakeUi()
+        const secrets = new MemorySecretStore()
+        await secrets.set(passwordKey('pw', '127.0.0.1', server.port), 'secret')
+        const c = new SshConnection(profile({ user: 'pw', auth: 'password' }), noHostKeyCheck(ui, secrets))
+        await c.connect(undefined, { quiet: true })
+        assert.equal(c.state, 'connected')
+        assert.deepEqual(ui.calls, [])
+        c.disconnect()
+    })
+
+    it('someone connecting for real while a quiet attempt runs is asked as usual', async () => {
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: false })
+        const c = new SshConnection(profile({ user: 'pw', auth: 'password' }), noHostKeyCheck(ui))
+        const quiet = c.connect(undefined, { quiet: true })
+        const real = c.connect()
+        await real
+        assert.equal(c.state, 'connected')
+        assert.deepEqual(ui.calls, ['password:pw:undefined'])
+        await quiet.catch(() => undefined)
+        c.disconnect()
     })
 })

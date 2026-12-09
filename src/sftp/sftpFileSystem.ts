@@ -8,7 +8,7 @@ import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { Logger } from '../core/log'
 import { t } from '../core/l10n'
-import { errorMessage, isCancelled, Semaphore, withTimeout } from '../core/util'
+import { errorMessage, isCancelled, NeedsUserError, Semaphore, withTimeout } from '../core/util'
 import { HostProfile, isFtpHost } from '../config/profile'
 import type { FtpConnections } from '../ftp/ftpConnections'
 import { ConnectionManager } from '../ssh/connectionManager'
@@ -72,6 +72,9 @@ interface Watcher {
     excludes?: WatchExcludes
 }
 
+/** SFTP-37: how long after the window opens connections for reopened files stay quiet */
+const QUIET_AFTER_START_MS = 30_000
+
 export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode.Disposable {
     private readonly changeEmitter = new vscode.EventEmitter<vscode.FileChangeEvent[]>()
     readonly onDidChangeFile = this.changeEmitter.event
@@ -82,6 +85,15 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
 
     /** One long-lived reference per host while the file system uses it (released on disconnect). */
     private readonly holds = new Map<string, SshConnection>()
+
+    /**
+     * SFTP-37: right after the window opens, VS Code reopens remote files and folders by itself.
+     * Until then connections are quiet (no password or host key prompt: saved passwords, keys and
+     * the agent still work); a host that needs the user gets one "Connect" notification instead.
+     */
+    private quietUntil = Date.now() + QUIET_AFTER_START_MS
+    /** Hosts already offered to connect (once per window, until they connect) */
+    private readonly offered = new Set<string>()
 
     constructor (
         private readonly resolveHost: (id: string) => HostProfile | undefined,
@@ -138,7 +150,78 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
     }
 
     /** Connects on first use, e.g. a remote file still open after a window reload (SFTP-15). */
-    private async remote (uri: vscode.Uri): Promise<RemoteFs> {
+    private async remote (uri: vscode.Uri, options: { interactive?: boolean } = {}): Promise<RemoteFs> {
+        const quiet = !options.interactive && Date.now() < this.quietUntil
+        try {
+            return await this.remoteNow(uri, quiet)
+        } catch (e) {
+            if (e instanceof NeedsUserError) {
+                const profile = this.resolveHost(uri.authority)
+                if (profile) {
+                    this.offerToConnect(profile)
+                }
+                throw vscode.FileSystemError.Unavailable(t('{0} is not connected yet: connect to open its files', profile?.name ?? uri.authority))
+            }
+            throw e
+        }
+    }
+
+    /** Test hook (E2E): reads after this are quiet for `ms`, as right after the window opened */
+    quietFor (ms: number): void {
+        this.quietUntil = Date.now() + ms
+        this.offered.clear()
+    }
+
+    /**
+     * SFTP-37: one notification for a host whose files VS Code tried to reopen; "Connect" connects
+     * asking as usual and has VS Code read that host's open files and folders again.
+     */
+    private offerToConnect (profile: HostProfile): void {
+        if (this.offered.has(profile.id)) {
+            return
+        }
+        this.offered.add(profile.id)
+        const connect = t('Connect')
+        void vscode.window.showInformationMessage(
+            t('{0}: remote files of this host were open. Connect to reopen them (a password may be needed).', profile.name),
+            connect,
+        ).then(async pick => {
+            if (pick === connect) {
+                await this.connectAndReopen(profile.id)
+            }
+        })
+    }
+
+    /** Connects to `hostId` (asking as usual), then has VS Code read its open files and folders again */
+    async connectAndReopen (hostId: string): Promise<boolean> {
+        try {
+            await this.remote(sftpUri(hostId, '/'), { interactive: true })
+        } catch (e) {
+            this.logger.warn(`${hostId}: connect to reopen files failed: ${errorMessage(e)}`)
+            this.offered.delete(hostId)
+            return false
+        }
+        this.offered.delete(hostId)
+        const open = new Map<string, vscode.Uri>()
+        for (const folder of vscode.workspace.workspaceFolders ?? []) {
+            if (folder.uri.scheme === 'sftp' && folder.uri.authority === hostId) {
+                open.set(folder.uri.toString(), folder.uri)
+            }
+        }
+        for (const tab of vscode.window.tabGroups.all.flatMap(g => g.tabs)) {
+            const input = tab.input
+            const uri = input instanceof vscode.TabInputText ? input.uri : input instanceof vscode.TabInputTextDiff ? input.modified : undefined
+            if (uri?.scheme === 'sftp' && uri.authority === hostId) {
+                open.set(uri.toString(), uri)
+            }
+        }
+        if (open.size) {
+            this.changeEmitter.fire([...open.values()].map(uri => ({ type: vscode.FileChangeType.Changed, uri })))
+        }
+        return true
+    }
+
+    private async remoteNow (uri: vscode.Uri, quiet: boolean): Promise<RemoteFs> {
         const profile = this.resolveHost(uri.authority)
         if (!profile) {
             throw vscode.FileSystemError.Unavailable(t('Unknown SSH host: {0} (it was removed from the host list or is a quick connect host)', uri.authority))
@@ -148,8 +231,11 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
                 throw vscode.FileSystemError.Unavailable(profile.name)
             }
             try {
-                return await this.ftp.remoteFs(profile)
+                return await this.ftp.remoteFs(profile, { quiet })
             } catch (e) {
+                if (e instanceof NeedsUserError) {
+                    throw e
+                }
                 if (isCancelled(e)) {
                     throw vscode.FileSystemError.Unavailable(t('{0}: connection cancelled', profile.name))
                 }
@@ -169,10 +255,13 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
                     (_progress, token) => {
                         const abort = new AbortController()
                         token.onCancellationRequested(() => abort.abort())
-                        return conn.connect(abort.signal)
+                        return conn.connect(abort.signal, { quiet })
                     },
                 )
             } catch (e) {
+                if (e instanceof NeedsUserError) {
+                    throw e
+                }
                 if (isCancelled(e)) {
                     throw vscode.FileSystemError.Unavailable(t('{0}: connection cancelled', profile.name))
                 }
@@ -241,7 +330,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
 
     /** Connects if needed and checks whether sudo works for files (passwordless, else with `password`) */
     async probeSudo (hostId: string, password?: string): Promise<{ ok: true, auth: SudoAuth } | { ok: false, problem: SudoProblem }> {
-        await this.remote(sftpUri(hostId, '/'))
+        await this.remote(sftpUri(hostId, '/'), { interactive: true })
         const conn = this.holds.get(hostId)
         if (!conn || conn.state !== 'connected') {
             throw vscode.FileSystemError.Unavailable(hostId)
@@ -756,7 +845,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
      * (explorer folders, open editors).
      */
     async reconnect (hostId: string, roots: vscode.Uri[]): Promise<void> {
-        await this.remote(sftpUri(hostId, '/'))
+        await this.remote(sftpUri(hostId, '/'), { interactive: true })
         this.changeEmitter.fire(roots.map(uri => ({ type: vscode.FileChangeType.Changed, uri })))
     }
 

@@ -12,7 +12,7 @@
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { Logger } from '../core/log'
-import { CancelledError, errorMessage } from '../core/util'
+import { CancelledError, errorMessage, NeedsUserError } from '../core/util'
 import { describeProfile, HostProfile, isFtpHost, resolveUsername } from '../config/profile'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { hostPasswordKey, SecretStore } from '../config/secrets'
@@ -97,11 +97,18 @@ export class FtpConnections implements vscode.Disposable {
     }
 
     /** File access for an FTP host; connects (and asks for the password) on first use */
-    async remoteFs (profile: HostProfile): Promise<RemoteFs> {
-        return new FtpRemoteFs(await this.session(profile))
+    /**
+     * `quiet`: show no question (VS Code reopening remote files by itself): only a saved password
+     * and an already trusted certificate are used; anything else ends with NeedsUserError.
+     */
+    async remoteFs (profile: HostProfile, options: { quiet?: boolean } = {}): Promise<RemoteFs> {
+        return new FtpRemoteFs(await this.session(profile, options.quiet === true))
     }
 
-    private session (profile: HostProfile): Promise<FtpSession> {
+    /** Hosts whose running connect attempt is quiet */
+    private readonly quietAttempts = new Set<string>()
+
+    private session (profile: HostProfile, quiet = false): Promise<FtpSession> {
         if (!isFtpHost(profile)) {
             return Promise.reject(new Error(`${profile.name} is not an FTP host`))
         }
@@ -111,11 +118,18 @@ export class FtpConnections implements vscode.Disposable {
         }
         const pending = this.connecting.get(profile.id)
         if (pending) {
+            if (!quiet && this.quietAttempts.has(profile.id)) {
+                // Someone asks for real while a quiet attempt runs: if it gives up, connect asking
+                return pending.catch((e: unknown) => e instanceof NeedsUserError ? this.session(profile) : Promise.reject(e))
+            }
             return pending
+        }
+        if (quiet) {
+            this.quietAttempts.add(profile.id)
         }
         const started = Promise.resolve(vscode.window.withProgress(
             { location: vscode.ProgressLocation.Notification, title: t('SSH: Connecting to {0}…', profile.name) },
-            () => this.connect(profile),
+            () => this.connect(profile, quiet),
         )).then(s => {
             this.sessions.set(profile.id, s)
             this.changeEmitter.fire(profile.id)
@@ -123,15 +137,20 @@ export class FtpConnections implements vscode.Disposable {
         })
         const done = (): void => {
             this.connecting.delete(profile.id)
+            this.quietAttempts.delete(profile.id)
         }
         started.then(done, done)
         this.connecting.set(profile.id, started)
         return started
     }
 
-    private async connect (profile: HostProfile): Promise<FtpSession> {
+    private async connect (profile: HostProfile, quiet = false): Promise<FtpSession> {
         const protocol = profile.protocol as 'ftp' | 'ftps' | 'ftps-implicit'
+        const needsUser = () => new NeedsUserError(profile.name)
         if (protocol === 'ftp' && !this.plainAccepted.has(profile.id)) {
+            if (quiet) {
+                throw needsUser()
+            }
             const go = t('Connect anyway')
             const pick = await vscode.window.showWarningMessage(
                 t('{0} uses FTP without encryption: the password and the files can be read on the network.', profile.name),
@@ -143,13 +162,21 @@ export class FtpConnections implements vscode.Disposable {
             }
             this.plainAccepted.add(profile.id)
         }
-        const user = resolveUsername(profile.user, process.env) ?? await this.ui.askUsername(profile)
+        const user = resolveUsername(profile.user, process.env) ?? (quiet ? undefined : await this.ui.askUsername(profile))
+        if (!user && quiet) {
+            throw needsUser()
+        }
         if (!user) {
             throw new CancelledError()
         }
         const key = hostPasswordKey(profile, user)
         let saved = await this.secrets.get(key)
+        if (saved === undefined && quiet) {
+            throw needsUser()
+        }
         let retry: PasswordRetry
+        /** A quiet attempt met a certificate it may not trust without the user */
+        let heldCertificate = false
         const session = new FtpSession()
         for (let attempt = 0; attempt < MAX_LOGIN_ATTEMPTS; attempt++) {
             let password: string
@@ -174,9 +201,22 @@ export class FtpConnections implements vscode.Disposable {
                     user,
                     password,
                     timeoutMs: profile.readyTimeout,
-                    trustCertificate: cert => this.trustCertificate(profile, cert),
+                    trustCertificate: async cert => {
+                        if (quiet && checkCertificate(cert.fingerprint, await this.pinOf(profile)) !== 'pinned') {
+                            heldCertificate = true
+                            return false
+                        }
+                        return this.trustCertificate(profile, cert)
+                    },
                 })
             } catch (e) {
+                if (heldCertificate) {
+                    throw needsUser()
+                }
+                if (e instanceof FtpLoginError && quiet) {
+                    // The saved password did not log in: kept, the user decides when they connect
+                    throw needsUser()
+                }
                 if (e instanceof FtpLoginError) {
                     this.logger.warn(`${profile.name}: FTP login refused for ${user}: ${e.message}`)
                     if (fromSaved) {

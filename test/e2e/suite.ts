@@ -42,6 +42,8 @@ interface DariApi {
     agentPolicy?(): { policy: AgentPolicy, hooks?: AgentPolicyTestHooks }
     /** TERM-32: a `text/uri-list` dropped on a host of the host list (only in extension tests) */
     hostDrop?(hostId: string, uriList: string): Promise<void>
+    /** SFTP-37: reads are quiet for `ms`, as right after the window opened (only in extension tests) */
+    fsQuietFor?(ms: number): void
 }
 
 const HOST_ID = 'e2e-host'
@@ -409,6 +411,31 @@ export async function run (): Promise<void> {
             await waitFor('tunnel through bastion', () => srv.events.includes(`tcpip:127.0.0.1:${srv.port}`))
             await waitFor('shell behind bastion', () => srv.events.some(e => e.startsWith('shell:start:')))
             terminal.dispose()
+        })
+
+        await step('right after the window opens, reopened remote files never ask for a password: a key still opens them, a password host gets a Connect notice (SFTP-37)', async () => {
+            const config = vscode.workspace.getConfiguration('dari')
+            const saved = config.inspect('hosts')?.globalValue
+            const hosts = config.get<object[]>('hosts') ?? []
+            await config.update('hosts', [...hosts, { id: 'e2e-quiet', name: 'Quiet host', host: '127.0.0.1', port: srv.port, user: 'quietuser', auth: 'password' }], vscode.ConfigurationTarget.Global)
+            await waitFor('the quiet host is listed', () => !!api!.hostTreeItem('e2e-quiet'))
+            api!.fsQuietFor!(30000)
+            try {
+                // A password that is not saved: no prompt waited for, no password sent
+                srv.events.length = 0
+                const started = Date.now()
+                await assert.rejects(Promise.resolve(vscode.workspace.fs.stat(vscode.Uri.parse('sftp://e2e-quiet/home'))), /not connected yet/)
+                assert.ok(Date.now() - started < 8000, 'nothing waited for an answer')
+                assert.ok(!srv.events.some(e => e.startsWith('auth:quietuser:password')), srv.events.join(' '))
+
+                // A host that logs in with a key opens as before, without a question
+                await vscode.commands.executeCommand('dari.disconnect', { profileId: HOST_ID })
+                const st = await vscode.workspace.fs.stat(vscode.Uri.parse(`sftp://${HOST_ID}/home`))
+                assert.equal(st.type, vscode.FileType.Directory)
+            } finally {
+                api!.fsQuietFor!(0)
+                await config.update('hosts', saved, vscode.ConfigurationTarget.Global)
+            }
         })
 
         await step('a snippet runs in the active SSH terminal, and the Snippets view exists', async () => {

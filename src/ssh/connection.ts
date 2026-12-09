@@ -14,7 +14,7 @@ import { BaseAgent, Client, ClientChannel, createAgent, ParsedKey, SFTPWrapper, 
 import { Emitter, Event } from '../core/event'
 import { Logger, stripAnsi } from '../core/log'
 import { t } from '../core/l10n'
-import { CancelledError, errorMessage, isCancelled, TimeoutError, withTimeout } from '../core/util'
+import { CancelledError, errorMessage, isCancelled, NeedsUserError, TimeoutError, withTimeout } from '../core/util'
 import { redactSecrets } from '../core/redact'
 import { describeProfile, expandPath, HostProfile, resolveUsername } from '../config/profile'
 import { hostPasswordKey, passphraseKey, SecretStore } from '../config/secrets'
@@ -325,20 +325,36 @@ export class SshConnection {
      * Connects (once) — concurrent callers share the same attempt.
      * Aborting `signal` stops waiting; the attempt itself is only cancelled when no other
      * user (terminal / file system) holds a reference to this connection.
+     *
+     * `quiet`: show no prompt (VS Code reopening remote files by itself, not the user asking):
+     * saved passwords, keys without a passphrase and the SSH agent still work; anything that would
+     * ask the user ends the attempt with NeedsUserError instead. Someone asking for real while a
+     * quiet attempt runs lifts that, and tries again if it already gave up.
      */
-    connect (signal?: AbortSignal): Promise<void> {
+    connect (signal?: AbortSignal, options: { quiet?: boolean } = {}): Promise<void> {
         if (this._state === 'connected' && this.client) {
             return Promise.resolve()
         }
+        let shared: Promise<void>
         if (!this.connectPromise) {
             const attempt = new AbortController()
             this.attemptAbort = attempt
-            this.connectPromise = this.doConnect(attempt.signal).finally(() => {
+            this.quiet = options.quiet === true
+            this.neededUser = false
+            this.connectPromise = this.doConnect(attempt.signal).catch((e: unknown) => {
+                throw this.neededUser || e instanceof NeedsUserError ? new NeedsUserError(this.profile.name) : e
+            }).finally(() => {
                 this.connectPromise = undefined
                 this.attemptAbort = undefined
+                this.quiet = false
             })
+            shared = this.connectPromise
+        } else if (!options.quiet && this.quiet) {
+            this.quiet = false
+            shared = this.connectPromise.catch((e: unknown) => e instanceof NeedsUserError ? this.connect() : Promise.reject(e))
+        } else {
+            shared = this.connectPromise
         }
-        const shared = this.connectPromise
         if (!signal) {
             return shared
         }
@@ -359,6 +375,19 @@ export class SshConnection {
     }
 
     private attemptAbort?: AbortController
+    /** The running attempt shows no prompt (see connect) */
+    private quiet = false
+    /** A quiet attempt skipped a prompt it would have shown */
+    private neededUser = false
+
+    /** Before a prompt: true (and noted) when the attempt is quiet and must not show it */
+    private holdPrompt (): boolean {
+        if (!this.quiet) {
+            return false
+        }
+        this.neededUser = true
+        return true
+    }
     /** SEC-11: private key file contents read for this attempt; wiped once authentication is over */
     private keyMaterial: Buffer[] = []
 
@@ -383,6 +412,9 @@ export class SshConnection {
 
             let username = resolveUsername(p.user, this.deps.env)
             if (!username) {
+                if (this.holdPrompt()) {
+                    throw new NeedsUserError(p.name)
+                }
                 username = await this.deps.ui.askUsername(p)
                 if (!username) {
                     throw new CancelledError(t('Username entry cancelled'))
@@ -418,7 +450,7 @@ export class SshConnection {
             // The hop logs its own lines; only show them in our terminals
             const sub = via.onMessage(m => this.message(`[${via.profile.name}] ${m}`, false))
             try {
-                await via.connect(signal)
+                await via.connect(signal, { quiet: this.quiet })
             } finally {
                 sub.dispose()
             }
@@ -439,6 +471,9 @@ export class SshConnection {
             // SEC-36: split first, then replace %h %p %r inside each argument
             const argv = proxyCommandArgv(p.proxyCommand, { host: p.host, port: p.port, user: username })
             const command = formatArgv(argv)
+            if (this.holdPrompt()) {
+                throw new NeedsUserError(p.name)
+            }
             if (!await this.deps.ui.confirmProxyCommand(p, command)) {
                 throw new CancelledError(t('ProxyCommand cancelled'))
             }
@@ -622,6 +657,10 @@ export class SshConnection {
 
     /** SEC-34: asks before deleting a saved password that did not log in */
     private async offerToForgetPassword (p: HostProfile, username: string): Promise<void> {
+        if (this.quiet) {
+            // Nobody to ask: keep it, the user decides when they connect
+            return
+        }
         try {
             const sharedBy = p.authProfilePassword && p.authProfileName ? p.authProfileName : undefined
             const label = describeProfile({ ...p, user: username })
@@ -648,6 +687,10 @@ export class SshConnection {
         const status = await this.deps.knownHosts.check(p.host, p.port, info.type, info.base64)
         if (status === 'known') {
             return true
+        }
+        if (this.holdPrompt()) {
+            // Not trusted without the user (and never sent anything to the server)
+            return false
         }
         const decision = await this.deps.ui.confirmHostKey(p, {
             status,
@@ -891,6 +934,10 @@ export class SshConnection {
 
             case 'prompt-password': {
                 const retry: PasswordRetry = method.retry ?? (this.triedSavedPassword ? 'saved-failed' : undefined)
+                if (this.holdPrompt()) {
+                    // No password is sent: the method is skipped, the attempt ends as NeedsUserError
+                    return null
+                }
                 this.passwordPrompts++
                 const answer = await this.deps.ui.askPassword(p, username, retry)
                 if (!answer) {
@@ -925,6 +972,12 @@ export class SshConnection {
                         }
                         if (instructions) {
                             this.message(instructions)
+                        }
+                        if (this.holdPrompt()) {
+                            // Stop before answering: blank answers would count as a failed login on the server
+                            this.attemptAbort?.abort()
+                            finish(prompts.map(() => ''))
+                            return
                         }
                         this.deps.ui.askKeyboardInteractive(p, name, instructions, prompts).then(
                             answers => finish(answers ?? prompts.map(() => '')),
@@ -975,6 +1028,10 @@ export class SshConnection {
 
         let retry = false
         while (true) {
+            if (this.holdPrompt()) {
+                // Skip this key; other methods (agent, keys without a passphrase) may still log in
+                return null
+            }
             const answer = await this.deps.ui.askPassphrase(this.profile, keyPath, retry)
             if (!answer) {
                 this.message(`${WARN} ${t('Passphrase entry cancelled; skipping {0}', keyPath)}`)
