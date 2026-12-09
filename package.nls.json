@@ -288,8 +288,9 @@
   "config.agent.autoStart.description": "Turn the local agent (MCP) server on when VS Code starts, so agents you set up once can reach Dari SSH without **Connect an Agent…**. Hosts still need **Choose Hosts for Agents…**, and commands still ask as set there.",
   "config.statusBar.agent": "Show whether the agent (MCP) server is on in the status bar. Click it to turn the server on or off, copy the agent setup, or choose hosts.",
   "command.agentActivity.title": "Show Agent Activity",
-  "config.agent.showActivity.description": "How agent activity shows on screen as it happens (never saved to a file; the audit log is separate). `terminal`: a one-line note in your SSH terminal of that host, and the commands, output and outcome in the **Dari Agent Activity** terminal (which comes up by itself when no SSH terminal of the host is open). `activity`: only the activity terminal. `off`: nothing on screen.",
-  "config.agent.showActivity.enumDescriptions.terminal": "A one-line note in your SSH terminal, the full record in the activity terminal",
-  "config.agent.showActivity.enumDescriptions.activity": "Only the activity terminal",
-  "config.agent.showActivity.enumDescriptions.off": "Nothing on screen"
+  "config.agent.showActivity.description": "How agent activity shows on screen as it happens (never saved to a file; the audit log is separate). `terminal`: a one-line note in your SSH terminal of that host, and the commands, output and outcome in an activity terminal of that host (**Agent Activity: web-1**, which comes up by itself when no SSH terminal of the host is open). `single`: the same notes, and one **Dari Agent Activity** terminal for all hosts. `activity`: only the activity terminals of each host. `off`: nothing on screen.",
+  "config.agent.showActivity.enumDescriptions.terminal": "A one-line note in your SSH terminal, the full record in an activity terminal per host",
+  "config.agent.showActivity.enumDescriptions.activity": "Only the activity terminals, one per host",
+  "config.agent.showActivity.enumDescriptions.off": "Nothing on screen",
+  "config.agent.showActivity.enumDescriptions.single": "A one-line note in your SSH terminal, the full record of all hosts in one activity terminal"
 }

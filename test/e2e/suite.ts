@@ -2888,10 +2888,36 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 const record = await history()
                 assert.ok(record.includes('run "test:echo agent-noted"') && record.includes('agent-ran'), record)
                 assert.ok(record.includes('sent to the agent') && !record.includes('port=80') && !record.includes('e2e-secret-value'), 'reads show their size only')
+                // Each host has its own activity terminal; calls about no host have none
+                const hostRecord = await vscode.commands.executeCommand<string>('dari.agentActivity', { history: true, host: HOST_ID })
+                assert.ok(hostRecord.includes('run "test:echo agent-noted"'), hostRecord)
+                const terminals = () => vscode.commands.executeCommand<string[]>('dari.agentActivity', { terminals: true })
+                assert.ok((await terminals()).some(n => n.startsWith('Agent Activity: ')), (await terminals()).join(', '))
+                const beforeHostless = (await history()).length
+                await client.callTool({ name: 'list_hosts', arguments: {} })
+                assert.equal((await history()).length, beforeHostless, 'list_hosts has no activity terminal')
+                await config.update('agent.showActivity', 'single', vscode.ConfigurationTarget.Global)
+                try {
+                    hooks.answerNext('once')
+                    const single = await client.callTool({ name: 'run_command', arguments: { host: HOST_ID, command: 'test:echo agent-single' } }) as Result
+                    assert.ok(!single.isError, text(single))
+                    let open: string[] = []
+                    for (let i = 0; i < 50 && !open.includes('Dari Agent Activity'); i++) {
+                        open = await terminals()
+                        await new Promise(r => setTimeout(r, 100))
+                    }
+                    assert.ok(open.includes('Dari Agent Activity'), `the one activity terminal: ${open.join(', ')}`)
+                    assert.ok(!(await vscode.commands.executeCommand<string>('dari.agentActivity', { history: true, host: HOST_ID })).includes('agent-single'), 'single: not in the host terminal')
+                    assert.ok((await history()).includes('agent-single'))
+                } finally {
+                    await config.update('agent.showActivity', undefined, vscode.ConfigurationTarget.Global)
+                }
                 await config.update('agent.showActivity', 'off', vscode.ConfigurationTarget.Global)
                 try {
                     const before = (await history()).length
-                    await client.callTool({ name: 'list_hosts', arguments: {} })
+                    hooks.answerNext('once')
+                    const quiet = await client.callTool({ name: 'run_command', arguments: { host: HOST_ID, command: 'test:echo agent-off' } }) as Result
+                    assert.ok(!quiet.isError, text(quiet))
                     assert.equal((await history()).length, before, 'off: nothing on screen')
                 } finally {
                     await config.update('agent.showActivity', undefined, vscode.ConfigurationTarget.Global)

@@ -288,8 +288,9 @@
   "config.agent.autoStart.description": "VS Code 를 켤 때 로컬 에이전트 (MCP) 서버도 켭니다. 한 번 등록한 에이전트가 **에이전트 연결…** 없이 Dari SSH 에 접속할 수 있습니다. 호스트는 여전히 **에이전트가 쓸 호스트 선택…** 에서 골라야 하고, 명령은 거기 정한 대로 묻습니다.",
   "config.statusBar.agent": "에이전트 (MCP) 서버가 켜져 있는지 상태 표시줄에 보여 줍니다. 누르면 서버를 켜고 끄거나, 에이전트 설정을 복사하거나, 호스트를 고를 수 있습니다.",
   "command.agentActivity.title": "에이전트 활동 보기",
-  "config.agent.showActivity.description": "에이전트가 하는 일을 화면에 실시간으로 보여 주는 방식 (파일로 저장하지 않음, 감사 로그는 따로). `terminal`: 그 호스트의 SSH 터미널에 한 줄 알림, 명령·출력·결과 전체는 **Dari 에이전트 활동** 터미널에 (그 호스트의 SSH 터미널이 없으면 활동 터미널이 저절로 열림). `activity`: 활동 터미널만. `off`: 화면에 보이지 않음.",
-  "config.agent.showActivity.enumDescriptions.terminal": "SSH 터미널에 한 줄 알림, 전체 기록은 활동 터미널에",
-  "config.agent.showActivity.enumDescriptions.activity": "활동 터미널만",
-  "config.agent.showActivity.enumDescriptions.off": "화면에 보이지 않음"
+  "config.agent.showActivity.description": "에이전트가 하는 일을 화면에 실시간으로 보여 주는 방식 (파일로 저장하지 않음, 감사 로그는 따로). `terminal`: 그 호스트의 SSH 터미널에 한 줄 알림, 명령·출력·결과 전체는 그 호스트의 활동 터미널에 (**에이전트 활동: web-1**, 그 호스트의 SSH 터미널이 없으면 저절로 열림). `single`: 같은 알림, 그리고 모든 호스트를 하나의 **Dari 에이전트 활동** 터미널에. `activity`: 호스트별 활동 터미널만. `off`: 화면에 보이지 않음.",
+  "config.agent.showActivity.enumDescriptions.terminal": "SSH 터미널에 한 줄 알림, 전체 기록은 호스트별 활동 터미널에",
+  "config.agent.showActivity.enumDescriptions.activity": "호스트별 활동 터미널만",
+  "config.agent.showActivity.enumDescriptions.off": "화면에 보이지 않음",
+  "config.agent.showActivity.enumDescriptions.single": "SSH 터미널에 한 줄 알림, 모든 호스트의 기록은 하나의 활동 터미널에"
 }

@@ -2967,11 +2967,13 @@
           "type": "string",
           "enum": [
             "terminal",
+            "single",
             "activity",
             "off"
           ],
           "enumDescriptions": [
             "%config.agent.showActivity.enumDescriptions.terminal%",
+            "%config.agent.showActivity.enumDescriptions.single%",
             "%config.agent.showActivity.enumDescriptions.activity%",
             "%config.agent.showActivity.enumDescriptions.off%"
           ],
