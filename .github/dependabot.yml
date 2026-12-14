@@ -21,6 +21,10 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # js-yaml 5 replaced DEFAULT_SCHEMA / Type (custom tags of the Ansible inventory import)
+      # with Schema.withTags / defineScalarTag: move by hand, with the import tests
+      - dependency-name: "js-yaml"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
