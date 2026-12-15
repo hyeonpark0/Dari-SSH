@@ -19,7 +19,7 @@
 | fast-deep-equal | 3.1.3 | MIT |
 | fast-uri | 3.1.9 | BSD-3-Clause |
 | hono | 4.13.22 | MIT |
-| js-yaml | 4.3.2 | MIT |
+| js-yaml | 4.3.3 | MIT |
 | json-schema-traverse | 1.0.0 | MIT |
 | safer-buffer | 2.1.2 | MIT |
 | shell-quote | 1.12.0 | MIT |
@@ -366,7 +366,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### js-yaml 4.3.2 (MIT)
+### js-yaml 4.3.3 (MIT)
 
 ```
 (The MIT License)
