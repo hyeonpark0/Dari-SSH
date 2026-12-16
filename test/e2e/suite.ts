@@ -23,6 +23,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { startAgentServer } from '../../src/agent/mcpServer'
 import type { AgentPolicy, AgentRequest } from '../../src/agent/contract'
 import type { AgentPolicyTestHooks } from '../../src/ui/agentPolicy'
+import { ACCOUNT_ID, ASSET_ID, GMT_USER, startFakeGmt } from '../integration/gmtFake'
 
 interface DariApi {
     openTerminal(hostId: string): vscode.Terminal | undefined
@@ -44,6 +45,12 @@ interface DariApi {
     hostDrop?(hostId: string, uriList: string): Promise<void>
     /** SFTP-37: reads are quiet for `ms`, as right after the window opened (only in extension tests) */
     fsQuietFor?(ms: number): void
+    /** DARI-01: the GMTerminal tree, depth first (only in extension tests) */
+    gmtTree?(): Promise<{ depth: number, label: string, description?: string, contextValue?: string }[]>
+    /** DARI-04: answers the GMTerminal dialogs (only in extension tests) */
+    gmtDialogs?(hook: ((dialog: { message: string, detail?: string, buttons: string[] }) => string | undefined) | undefined): void
+    /** DARI-04: handles a vscode://kopensource.dari-ssh link (only in extension tests) */
+    gmtHandleUri?(uri: string): Promise<string>
 }
 
 const HOST_ID = 'e2e-host'
@@ -2942,6 +2949,95 @@ other.example ssh-ed25519 ${current.toString('base64')}
                 await vscode.commands.executeCommand('dari.agentDisconnect')
                 await config.update('agent.hosts', undefined, vscode.ConfigurationTarget.Global)
                 fs.rmSync(local('/home/agent'), { recursive: true, force: true })
+            }
+        })
+
+        await step('GMTerminal: a registered server lists group → asset → account, a click opens a terminal through the bastion with a one-time token, an expired token shows a row that fixes it (DARI-01/02)', async () => {
+            const gmt = await startFakeGmt()
+            let serverId: string | undefined
+            try {
+                const added = await vscode.commands.executeCommand<{ id: string } | undefined>('dari.gmtAddServer', { url: gmt.url, token: gmt.apiToken, label: 'Fake GMT' })
+                assert.ok(added, 'server registered')
+                serverId = added.id
+                const tree = async () => (await api!.gmtTree!()).map(r => `${'  '.repeat(r.depth)}${r.label}`)
+                assert.deepEqual(await tree(), [
+                    'Fake GMT', '  Prod', '    Web', '      web01', '        ops', '    db01', '      dba', '      root',
+                    '  Team A', '    web01', '      ops', '  lab', '    me',
+                ])
+                const rows = await api!.gmtTree!()
+                assert.equal(rows.find(r => r.label === 'ops')?.contextValue, 'gmt.account.files.forward')
+                assert.equal(rows.find(r => r.label === 'dba')?.contextValue, 'gmt.account')
+                assert.ok(gmt.requests.every(r => r.auth === `Bearer ${gmt.apiToken}`))
+
+                const terminal = await vscode.commands.executeCommand<vscode.Terminal | undefined>('dari.gmtConnect', { serverId, assetId: ASSET_ID, accountId: ACCOUNT_ID })
+                assert.ok(terminal, 'terminal opened')
+                let screen = ''
+                const sub = api!.terminalOutput!(terminal, d => { screen += d })!
+                await waitFor('the bastion shell', () => screen.includes(`GMT ${GMT_USER}#ops#${ASSET_ID}`), 15000)
+                sub.dispose()
+                assert.equal(gmt.issued.length, 1, 'one connection token')
+                assert.deepEqual(gmt.logins, [`${GMT_USER}#ops#${ASSET_ID}:password:ok`])
+                terminal.dispose()
+
+                // The token stops working: the server row explains it and offers a new token
+                const good = gmt.apiToken
+                gmt.apiToken = 'rotated-token'
+                await vscode.commands.executeCommand('dari.gmtRefresh', { serverId })
+                const broken = await api!.gmtTree!()
+                assert.deepEqual(broken.map(r => [r.depth, r.contextValue]), [[0, 'gmt.server'], [1, 'gmt.message']])
+                await vscode.commands.executeCommand('dari.gmtSetToken', { serverId, token: 'rotated-token' })
+                assert.equal((await api!.gmtTree!()).length, 13)
+                gmt.apiToken = good
+                await vscode.commands.executeCommand('dari.gmtSetToken', { serverId, token: good })
+            } finally {
+                if (serverId) {
+                    await vscode.commands.executeCommand('dari.gmtRemoveServer', { serverId, confirm: false })
+                }
+                await gmt.close()
+            }
+            assert.deepEqual(await api!.gmtTree!(), [], 'removed')
+        })
+
+        await step('GMTerminal links: a token in a link is refused, an unknown server is only registered when the user says so, a known one connects only after the user confirms (DARI-04)', async () => {
+            const gmt = await startFakeGmt()
+            const dialogs: { message: string, buttons: string[] }[] = []
+            let answer: (buttons: string[]) => string | undefined = () => undefined
+            api!.gmtDialogs!(d => {
+                dialogs.push({ message: d.message, buttons: d.buttons })
+                return answer(d.buttons)
+            })
+            const link = (q: string) => `vscode://kopensource.dari-ssh/connect?${q}`
+            const server = encodeURIComponent(gmt.url)
+            try {
+                assert.equal(await api!.gmtHandleUri!(link(`server=${server}&asset=web01&token=GMT-abc`)), 'refused')
+                assert.equal(await api!.gmtHandleUri!(link(`server=${server}&asset=web01&password=x`)), 'refused')
+                assert.equal(dialogs.length, 0, 'refused before any question')
+
+                assert.equal(await api!.gmtHandleUri!(link(`server=${server}&asset=web01&account=ops`)), 'cancelled')
+                assert.equal(dialogs.length, 1)
+                assert.ok(dialogs[0].message.includes(gmt.url), 'the address is shown')
+                assert.deepEqual(await api!.gmtTree!(), [], 'nothing registered')
+                assert.deepEqual(gmt.requests, [], 'the unknown server was not contacted')
+
+                const added = await vscode.commands.executeCommand<{ id: string }>('dari.gmtAddServer', { url: gmt.url, token: gmt.apiToken })
+                // Declining the confirmation connects nothing
+                assert.equal(await api!.gmtHandleUri!(link(`server=${server}&asset=web01&account=ops`)), 'cancelled')
+                assert.equal(gmt.issued.length, 0)
+                const ask = dialogs[dialogs.length - 1]
+                assert.ok(ask.message.includes('ops@web01'), ask.message)
+                assert.equal(ask.buttons.length, 2, 'terminal and remote folder')
+
+                answer = buttons => buttons[0]
+                const before = vscode.window.terminals.length
+                assert.equal(await api!.gmtHandleUri!(link(`server=${server}&asset=${ASSET_ID}&account=${ACCOUNT_ID}`)), 'opened')
+                await waitFor('a terminal', () => vscode.window.terminals.length > before)
+                await waitFor('a bastion login', () => gmt.logins.length === 1, 15000)
+                assert.deepEqual(gmt.logins, [`${GMT_USER}#ops#${ASSET_ID}:password:ok`])
+                vscode.window.terminals[vscode.window.terminals.length - 1].dispose()
+                await vscode.commands.executeCommand('dari.gmtRemoveServer', { serverId: added.id, confirm: false })
+            } finally {
+                api!.gmtDialogs!(undefined)
+                await gmt.close()
             }
         })
 
