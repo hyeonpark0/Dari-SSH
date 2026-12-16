@@ -51,7 +51,8 @@
   "activationEvents": [
     "onFileSystem:sftp",
     "onFileSystem:dari-crontab",
-    "onLanguage:crontab"
+    "onLanguage:crontab",
+    "onUri"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -112,6 +113,13 @@
           "contextualTitle": "SSH"
         },
         {
+          "id": "dari.gmt",
+          "name": "%views.dari.gmt.name%",
+          "icon": "media/ssh.svg",
+          "contextualTitle": "SSH",
+          "visibility": "collapsed"
+        },
+        {
           "id": "dari.snippetView",
           "name": "%views.dari.snippetView.name%",
           "icon": "media/ssh.svg",
@@ -145,6 +153,10 @@
       {
         "view": "dari.snippetView",
         "contents": "%viewsWelcome.snippets%"
+      },
+      {
+        "view": "dari.gmt",
+        "contents": "%viewsWelcome.gmt%"
       }
     ],
     "commands": [
@@ -877,6 +889,60 @@
         "title": "%command.agentActivity.title%",
         "category": "SSH",
         "icon": "$(terminal)"
+      },
+      {
+        "command": "dari.gmtAddServer",
+        "title": "%command.gmtAddServer.title%",
+        "category": "GMTerminal",
+        "icon": "$(add)"
+      },
+      {
+        "command": "dari.gmtRefresh",
+        "title": "%command.gmtRefresh.title%",
+        "category": "GMTerminal",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dari.gmtSetToken",
+        "title": "%command.gmtSetToken.title%",
+        "category": "GMTerminal",
+        "icon": "$(key)"
+      },
+      {
+        "command": "dari.gmtRemoveServer",
+        "title": "%command.gmtRemoveServer.title%",
+        "category": "GMTerminal",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "dari.gmtOpenConsole",
+        "title": "%command.gmtOpenConsole.title%",
+        "category": "GMTerminal",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "dari.gmtConnect",
+        "title": "%command.gmtConnect.title%",
+        "category": "GMTerminal",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "dari.gmtOpenFolder",
+        "title": "%command.gmtOpenFolder.title%",
+        "category": "GMTerminal",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "dari.gmtAddForward",
+        "title": "%command.gmtAddForward.title%",
+        "category": "GMTerminal",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "dari.gmtCopySelector",
+        "title": "%command.gmtCopySelector.title%",
+        "category": "GMTerminal",
+        "icon": "$(copy)"
       }
     ],
     "keybindings": [
@@ -978,6 +1044,16 @@
           "command": "dari.manageAuthProfiles",
           "when": "view == dari.hosts",
           "group": "2_misc@1"
+        },
+        {
+          "command": "dari.gmtAddServer",
+          "when": "view == dari.gmt",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dari.gmtRefresh",
+          "when": "view == dari.gmt",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -1185,6 +1261,66 @@
           "command": "dari.runOnHosts",
           "when": "view == dari.snippetView && viewItem == snippet",
           "group": "1_run@2"
+        },
+        {
+          "command": "dari.gmtRefresh",
+          "when": "view == dari.gmt && viewItem == gmt.server",
+          "group": "inline@1"
+        },
+        {
+          "command": "dari.gmtRefresh",
+          "when": "view == dari.gmt && viewItem == gmt.server",
+          "group": "1_server@1"
+        },
+        {
+          "command": "dari.gmtSetToken",
+          "when": "view == dari.gmt && viewItem == gmt.server",
+          "group": "1_server@2"
+        },
+        {
+          "command": "dari.gmtOpenConsole",
+          "when": "view == dari.gmt && viewItem == gmt.server",
+          "group": "1_server@3"
+        },
+        {
+          "command": "dari.gmtRemoveServer",
+          "when": "view == dari.gmt && viewItem == gmt.server",
+          "group": "9_remove@1"
+        },
+        {
+          "command": "dari.gmtConnect",
+          "when": "view == dari.gmt && viewItem =~ /^gmt\\.account/",
+          "group": "inline@1"
+        },
+        {
+          "command": "dari.gmtOpenFolder",
+          "when": "view == dari.gmt && viewItem =~ /^gmt\\.account.*\\.files/",
+          "group": "inline@2"
+        },
+        {
+          "command": "dari.gmtConnect",
+          "when": "view == dari.gmt && viewItem =~ /^gmt\\.account/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "dari.gmtOpenFolder",
+          "when": "view == dari.gmt && viewItem =~ /^gmt\\.account.*\\.files/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "dari.gmtAddForward",
+          "when": "view == dari.gmt && viewItem =~ /^gmt\\.account.*\\.forward/",
+          "group": "1_open@3"
+        },
+        {
+          "command": "dari.gmtCopySelector",
+          "when": "view == dari.gmt && viewItem =~ /^gmt\\.account/",
+          "group": "2_copy@1"
+        },
+        {
+          "command": "dari.gmtConnect",
+          "when": "view == dari.gmt && viewItem == gmt.asset",
+          "group": "1_open@1"
         }
       ],
       "explorer/context": [
@@ -1621,6 +1757,22 @@
         {
           "command": "dari.terminalSuggest",
           "when": "dari.isSshTerminal"
+        },
+        {
+          "command": "dari.gmtConnect",
+          "when": "false"
+        },
+        {
+          "command": "dari.gmtOpenFolder",
+          "when": "false"
+        },
+        {
+          "command": "dari.gmtAddForward",
+          "when": "false"
+        },
+        {
+          "command": "dari.gmtCopySelector",
+          "when": "false"
         }
       ],
       "dari.serverTools": [

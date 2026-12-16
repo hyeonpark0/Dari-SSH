@@ -292,5 +292,16 @@
   "config.agent.showActivity.enumDescriptions.terminal": "SSH 터미널에 한 줄 알림, 전체 기록은 호스트별 활동 터미널에",
   "config.agent.showActivity.enumDescriptions.activity": "호스트별 활동 터미널만",
   "config.agent.showActivity.enumDescriptions.off": "화면에 보이지 않음",
-  "config.agent.showActivity.enumDescriptions.single": "SSH 터미널에 한 줄 알림, 모든 호스트의 기록은 하나의 활동 터미널에"
+  "config.agent.showActivity.enumDescriptions.single": "SSH 터미널에 한 줄 알림, 모든 호스트의 기록은 하나의 활동 터미널에",
+  "views.dari.gmt.name": "GMTerminal 자산",
+  "viewsWelcome.gmt": "GMTerminal (SSH 배스천) 이 허용한 서버와 계정을 셀렉터나 비밀번호를 입력하지 않고 엽니다.\n[$(add) GMTerminal 서버 추가](command:dari.gmtAddServer)\n서버 주소와 개인 API 토큰이 필요합니다 (self.read, 비밀번호 없이 로그인하려면 self.connect 도). 토큰은 OS 키체인에 보관합니다.",
+  "command.gmtAddServer.title": "GMTerminal 서버 추가…",
+  "command.gmtRefresh.title": "새로 고침",
+  "command.gmtSetToken.title": "API 토큰 설정…",
+  "command.gmtRemoveServer.title": "서버 제거…",
+  "command.gmtOpenConsole.title": "웹 콘솔 열기",
+  "command.gmtConnect.title": "터미널 열기",
+  "command.gmtOpenFolder.title": "원격 폴더 열기…",
+  "command.gmtAddForward.title": "포트 포워딩 추가…",
+  "command.gmtCopySelector.title": "SSH 사용자 이름 복사"
 }

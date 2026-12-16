@@ -292,5 +292,16 @@
   "config.agent.showActivity.enumDescriptions.terminal": "A one-line note in your SSH terminal, the full record in an activity terminal per host",
   "config.agent.showActivity.enumDescriptions.activity": "Only the activity terminals, one per host",
   "config.agent.showActivity.enumDescriptions.off": "Nothing on screen",
-  "config.agent.showActivity.enumDescriptions.single": "A one-line note in your SSH terminal, the full record of all hosts in one activity terminal"
+  "config.agent.showActivity.enumDescriptions.single": "A one-line note in your SSH terminal, the full record of all hosts in one activity terminal",
+  "views.dari.gmt.name": "GMTerminal Assets",
+  "viewsWelcome.gmt": "Open the servers and accounts your GMTerminal (SSH bastion) lets you use, without typing selectors or passwords.\n[$(add) Add GMTerminal Server](command:dari.gmtAddServer)\nYou need the server address and a personal API token (self.read; add self.connect to log in without a password). The token is kept in the OS keychain.",
+  "command.gmtAddServer.title": "Add GMTerminal Server…",
+  "command.gmtRefresh.title": "Refresh",
+  "command.gmtSetToken.title": "Set API Token…",
+  "command.gmtRemoveServer.title": "Remove Server…",
+  "command.gmtOpenConsole.title": "Open Web Console",
+  "command.gmtConnect.title": "Open Terminal",
+  "command.gmtOpenFolder.title": "Open Remote Folder…",
+  "command.gmtAddForward.title": "Add Port Forward…",
+  "command.gmtCopySelector.title": "Copy SSH User Name"
 }

@@ -36,6 +36,12 @@ import { messageHostDetails, registerHostDetails } from './ui/hostDetails'
 import { registerAgent, stopAgentServer } from './ui/agent'
 import { createAgentTools } from './ui/agentTools'
 import { agentPolicyTestHooks, createAgentPolicy } from './ui/agentPolicy'
+import { GmtClient } from './gmt/api'
+import { GmtServer } from './gmt/model'
+import { GmtServerStore } from './gmt/servers'
+import { GmtConnector } from './gmt/connector'
+import { GmtController, GmtDialogHook, GmtItem, registerGmtCommands } from './ui/gmtView'
+import { GmtUriOutcome, handleGmtUri, registerGmtUriHandler } from './ui/gmtUri'
 
 const KNOWN_HOSTS_FALLBACK_KEY = 'knownHostsFallback'
 
@@ -75,6 +81,12 @@ export interface DariApi {
     hostDrop?(hostId: string, uriList: string): Promise<void>
     /** SFTP-37: reads are quiet for `ms`, as right after the window opened (only in extension tests) */
     fsQuietFor?(ms: number): void
+    /** DARI-01: the GMTerminal tree, depth first, as the sidebar shows it (only in extension tests) */
+    gmtTree?(): Promise<{ depth: number, label: string, description?: string, contextValue?: string }[]>
+    /** DARI-04: answers the GMTerminal dialogs instead of showing them (only in extension tests) */
+    gmtDialogs?(hook: GmtDialogHook | undefined): void
+    /** DARI-04: handles a `vscode://kopensource.dari-ssh/...` link as VS Code would (only in extension tests) */
+    gmtHandleUri?(uri: string): Promise<GmtUriOutcome>
 }
 
 export async function activate (context: vscode.ExtensionContext): Promise<DariApi> {
@@ -122,10 +134,25 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         void vscode.commands.executeCommand('dari.manageHostKeys', { profileId: profile.id, host: profile.host, port: profile.port })
     })
 
+    // DARI-01/02: GMTerminal servers (tokens in the keychain) and connections through its bastion
+    const version = String((context.extension.packageJSON as { version?: string }).version)
+    const gmtServers = new GmtServerStore(context.globalState, secrets)
+    context.subscriptions.push(gmtServers)
+    const newGmtClient = (server: GmtServer, token: string) => new GmtClient(server.url, token, { userAgent: `dari-ssh/${version}`, language: vscode.env.language })
+    const gmtConnector = new GmtConnector({
+        server: id => gmtServers.get(id),
+        token: id => gmtServers.token(id),
+        client: newGmtClient,
+        state: context.globalState,
+        logger,
+    })
+    context.subscriptions.push(gmtConnector)
+
     const config = () => vscode.workspace.getConfiguration(CONFIG_SECTION)
     manager = new ConnectionManager({
-        ui,
-        secrets,
+        // A GMTerminal host logs in with a one-time token, and its bastion key is the one the server lists
+        ui: gmtConnector.wrapUi(ui),
+        secrets: gmtConnector.wrapSecrets(secrets),
         knownHosts,
         // Security-relevant settings are read from user settings only (SEC-01)
         verifyHostKeys: () => config().inspect<boolean>('verifyHostKeys')?.globalValue ?? true,
@@ -142,6 +169,10 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
 
     const store = new ProfileStore(secrets, logger)
     context.subscriptions.push(store)
+    // DARI-02: GMTerminal hosts used before come back, so their remote folders reopen after a reload
+    for (const profile of gmtConnector.restoredProfiles()) {
+        store.addTransient(profile)
+    }
 
     // Register the file system before the first reload so sftp:// editors restored on startup resolve
     // CONN-35: FTP / FTPS hosts (files only)
@@ -205,6 +236,10 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         dragAndDropController: hostDnd,
     })
     context.subscriptions.push(tree, hostsView)
+    // DARI-01/02/04: GMTerminal assets, their commands and vscode://kopensource.dari-ssh/connect links
+    const gmt = new GmtController(commandContext, gmtServers, gmtConnector, newGmtClient)
+    context.subscriptions.push(gmt, vscode.window.createTreeView('dari.gmt', { treeDataProvider: gmt, showCollapseAll: true }))
+    context.subscriptions.push(...registerGmtCommands(gmt, registrar(commandContext)), registerGmtUriHandler(gmt))
     const snippetTree = new SnippetTreeProvider()
     context.subscriptions.push(snippetTree, vscode.window.createTreeView('dari.snippetView', { treeDataProvider: snippetTree, dragAndDropController: snippetTree }))
     context.subscriptions.push(
@@ -260,6 +295,27 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
                 },
                 ftpSavedCertificates: (value?: Record<string, string>) => ftpConnections.savedCertificates(value),
                 fsQuietFor: (ms: number) => fsProvider.quietFor(ms),
+                gmtTree: async () => {
+                    const rows: { depth: number, label: string, description?: string, contextValue?: string }[] = []
+                    const walk = async (items: GmtItem[], depth: number): Promise<void> => {
+                        for (const item of items) {
+                            const ti = gmt.getTreeItem(item)
+                            const label = typeof ti.label === 'string' ? ti.label : ti.label?.label ?? ''
+                            rows.push({ depth, label, ...(typeof ti.description === 'string' ? { description: ti.description } : {}), ...(ti.contextValue ? { contextValue: ti.contextValue } : {}) })
+                            if (ti.collapsibleState !== vscode.TreeItemCollapsibleState.None) {
+                                await walk(gmt.getChildren(item), depth + 1)
+                            }
+                        }
+                    }
+                    // Wait for every server's assets (or error) before reading the rows
+                    await Promise.all(gmtServers.list().map(s => gmt.assetsOf(s).catch(() => undefined)))
+                    await walk(gmt.getChildren(), 0)
+                    return rows
+                },
+                gmtDialogs: (hook: GmtDialogHook | undefined) => {
+                    gmt.testDialogs = hook
+                },
+                gmtHandleUri: (uri: string) => handleGmtUri(gmt, vscode.Uri.parse(uri)),
                 hostDrop: async (hostId: string, uriList: string) => {
                     const profile = store.get(hostId)
                     if (profile) {
