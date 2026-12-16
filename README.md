@@ -260,6 +260,36 @@ For servers that only offer FTP (web hosting, NAS, devices), add a host with `"p
 - A certificate that differs from the trusted one is **refused**, like a changed SSH host key: the password is not sent and the dialog has no button to trust it. If you know why it changed (for example, it was renewed), run **Replace Trusted FTPS Certificate…** (host list right-click on an FTPS host, the Command Palette, or the button in that dialog): it fetches the certificate again without logging in, shows the trusted and the new SHA-256 fingerprint, and trusts the new one only after you confirm. A fingerprint pinned in `dari.ftp.trustedCertificates` is not changed from there; edit the setting. `executeCommand('dari.replaceFtpCertificate', { profileId, action: 'check' })` only reports what the server shows.
 - Passive mode only (works through NAT and most firewalls). Files are saved in place, keeping their permissions on the server. Changes on the server are picked up by the same polling as SFTP. If the server closes an idle connection, the next file operation connects again.
 
+## GMTerminal (SSH bastion)
+
+If your servers sit behind a GMTerminal bastion, the **GMTerminal Assets** view lists what you may open there, and opens it without typing selectors or passwords. Nothing is installed on the servers or the bastion; Dari SSH uses GMTerminal's self API and its SSH listener.
+
+1. **Add GMTerminal Server…** (the view's **+**): the server address (`https://gmt.example.com`) and a personal API token from the web console (My account → API tokens). The token needs `self.read` to list your assets; add `self.connect` to log in without a password. It is checked against the server, then kept in the OS keychain (never in settings).
+2. The view shows each server's assets as **group → asset → account**, as the rules allow them right now. An asset in several groups shows under each. **Refresh** reloads them.
+3. Click an account to open an SSH terminal through the bastion. Its menu also has **Open Remote Folder…** (`sftp://`, when the rules allow upload or download), **Add Port Forward…** (when they allow forwarding) and **Copy SSH User Name** (`alice#ops#<asset id>`, for OpenSSH).
+
+How the login works:
+
+- The host is made on the fly from `GET /api/v1/self/connect` (bastion host and port) and the selector `user#account#assetId`; it is not added to your host list. Remote folders opened from it reopen after a reload.
+- With `self.connect`, Dari SSH asks the server for a **one-time connection token** (one use, one minute) at every login, reconnects included, and gives it as the password. It is never stored or logged. Without the scope, or if no token can be had, GMTerminal's own prompts appear (password, OTP, approval).
+- The bastion's host key is checked against the keys the server lists (over its TLS connection), so there is no "trust this key?" question; a key it does not list is refused.
+- Errors show as a row under the server: an expired or revoked token (click to set a new one), an unreachable server, or an untrusted TLS certificate (install the CA in the operating system, or set `NODE_EXTRA_CA_CERTS`). Plain `http://` is accepted only after a warning, except on this computer.
+- **Remove Server…** deletes the token from the keychain; **Remove and revoke the token** also revokes it on the server.
+
+### Links from the web console
+
+GMTerminal can open an asset in VS Code with a link:
+
+```
+vscode://kopensource.dari-ssh/connect?server=https%3A%2F%2Fgmt.example.com&asset=web01&account=ops
+```
+
+`asset` and `account` take a name or an id; without `account`, the only account (or a pick). Any web page can open such a link, so:
+
+- a link never carries a secret: one with a token or password parameter is refused. Dari SSH mints the connection token itself with the API token in your keychain.
+- a server you have not registered is shown with its address and registered only if you say so (and type its API token)
+- nothing connects before you confirm the account and asset, every time
+
 ## AI agents (Claude Code, Codex, Copilot)
 
 Dari SSH can let AI agents work on your servers through a **local MCP server** inside VS Code. The agent never gets a password or key: it names a host, and Dari SSH connects with what is saved in the keychain, through your jump hosts and host key checks as usual.

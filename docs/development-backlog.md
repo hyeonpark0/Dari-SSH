@@ -29,7 +29,8 @@
 | 9. 테스트 | TEST | 18 | 8 |
 | 10. 빌드·패키징·배포 | PKG | 12 | 3 |
 | 10-1. AI 에이전트 연동 | AI | 10 | 0 |
-| **합계** | | **258** | **111** |
+| 10-2. GMTerminal 연동 | DARI | 3 | 0 |
+| **합계** | | **261** | **111** |
 
 마지막에 **11. 제외 목록**(옮기지 않는 Tabby 기능과 이유)과 **12. 검증 필요 항목**이 있습니다.
 
@@ -453,6 +454,16 @@ GitHub 마일스톤 "Agent integration (MCP) — phase 1 / phase 2", 라벨 `age
 | AI-08 | 열린 터미널 읽기 (공유한 터미널만) | P3 | #15, 2단계 |
 | AI-09 | 에이전트 활동 화면 (작업 중인 SSH 터미널에 한 줄 알림 + 활동 터미널) | P2 | #16, 사용자 요청 |
 | AI-10 | 상태 표시줄에서 에이전트 서버 켜기·끄기, 토큰·포트 유지, 새 토큰, VS Code 와 함께 켜기 | P2 | 사용자 요청 |
+
+## 10-2. GMTerminal 연동 (DARI)
+
+GMTerminal (사용자의 SSH 배스천·PAM 서버, 별도 저장소) 과 함께 쓰는 편의 기능. 연동 없이도 GMTerminal 은 일반 SSH 서버로 쓸 수 있음 (호스트 user = `alice#root#<자산ID>`). 서버에는 아무것도 설치하지 않음.
+
+| ID | 항목 | 우선순위 | 비고 |
+|---|---|---|---|
+| DARI-01 | GMTerminal 공급자: 서버 등록 (주소, API 토큰은 SecretStorage), self API (`GET /api/v1/self/assets`) 로 자산 트리 (그룹 → 자산 → 계정), 401·만료 토큰·연결 불가·TLS 오류를 트리에 표시 | P2 | GMTerminal M2-24, 사용자 요청 |
+| DARI-02 | 자산 접속: `GET /api/v1/self/connect` 의 배스천과 셀렉터 user (`user#account#assetId`) 로 터미널·`sftp://`·포트 포워딩 (규칙이 허용할 때). `self.connect` 토큰이면 로그인마다 일회용 연결 토큰을 비밀번호로, 아니면 keyboard-interactive. 배스천 호스트 키는 API 가 알려 준 키로 확인. 호스트 목록에는 넣지 않는 임시 호스트 | P2 | GMTerminal M1-15, M3-13, M3-18 |
+| DARI-04 | URI 핸들러 `vscode://kopensource.dari-ssh/connect?server=&asset=&account=`: 비밀 값이 든 링크 거부, 모르는 서버는 주소를 보여 주고 사용자가 원할 때만 등록, 접속 전 매번 확인 | P2 | GMTerminal M3-21 과 짝 |
 
 ---
 
