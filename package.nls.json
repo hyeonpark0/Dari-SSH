@@ -303,5 +303,6 @@
   "command.gmtConnect.title": "Open Terminal",
   "command.gmtOpenFolder.title": "Open Remote Folder…",
   "command.gmtAddForward.title": "Add Port Forward…",
-  "command.gmtCopySelector.title": "Copy SSH User Name"
+  "command.gmtCopySelector.title": "Copy SSH User Name",
+  "config.sendClientName.description": "Tell servers that the client is Dari SSH and its version: in the SSH version string (`SSH-2.0-Dari_<version>`) and as the environment variable `GMT_CLIENT=dari/<version>` on terminal and command channels. Bastion servers such as GMTerminal show it in their audit log. Servers that do not accept the variable ignore it; a channel never fails because of it. Off: the version string of the SSH library (ssh2) and no variable."
 }

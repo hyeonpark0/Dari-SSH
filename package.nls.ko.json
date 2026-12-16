@@ -303,5 +303,6 @@
   "command.gmtConnect.title": "터미널 열기",
   "command.gmtOpenFolder.title": "원격 폴더 열기…",
   "command.gmtAddForward.title": "포트 포워딩 추가…",
-  "command.gmtCopySelector.title": "SSH 사용자 이름 복사"
+  "command.gmtCopySelector.title": "SSH 사용자 이름 복사",
+  "config.sendClientName.description": "서버에 접속 프로그램이 Dari SSH 와 그 버전임을 알립니다: SSH 버전 문자열(`SSH-2.0-Dari_<버전>`)과, 터미널·명령 채널의 환경 변수 `GMT_CLIENT=dari/<버전>`. GMTerminal 같은 접근 제어(배스천) 서버는 이를 감사 로그에 보여 줍니다. 변수를 받지 않는 서버는 무시하며, 이 때문에 채널이 실패하지는 않습니다. 끄면 SSH 라이브러리(ssh2)의 버전 문자열을 쓰고 변수를 보내지 않습니다."
 }

@@ -129,6 +129,7 @@ Right-click a host → **Set Up Key Login…**: pick a key from `~/.ssh` or crea
   "dari.hosts": [{ "id": "web-1-9c1d", "host": "10.0.0.11", "authProfile": "ops-3f2a" }]
   ```
 - If the connection drops while remote folders or files are open, a notification offers **Reconnect**.
+- Dari tells servers which client connects: the SSH version string is `SSH-2.0-Dari_<version>`, and terminal and command channels carry `GMT_CLIENT=dari/<version>`, which bastion servers such as GMTerminal show in their audit log. The variable is sent without waiting for an answer, so a server that does not accept it (OpenSSH without `AcceptEnv`) ignores it. Turn both off with `"dari.sendClientName": false`.
 
 ## Jump hosts / ProxyCommand
 

@@ -2554,6 +2554,12 @@
           "scope": "application",
           "markdownDescription": "%config.x11Display.description%"
         },
+        "dari.sendClientName": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%config.sendClientName.description%"
+        },
         "dari.sftp.watchInterval": {
           "type": "integer",
           "default": 5,

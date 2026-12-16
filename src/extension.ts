@@ -8,6 +8,7 @@ import { SecretStore } from './config/secrets'
 import { migrateLegacySettings } from './config/legacyMigration'
 import { ConnectionManager } from './ssh/connectionManager'
 import { KnownHostsStore } from './ssh/knownHosts'
+import { clientId } from './ssh/clientId'
 import { SFTP_SCHEME, SftpFileSystemProvider } from './sftp/sftpFileSystem'
 import { FtpConnections, FtpDialogHook } from './ftp/ftpConnections'
 import { PIN_FILE_NAME } from './ftp/ftpPinFile'
@@ -158,6 +159,10 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         verifyHostKeys: () => config().inspect<boolean>('verifyHostKeys')?.globalValue ?? true,
         agentPath: () => config().inspect<string>('agentPath')?.globalValue || undefined,
         x11Display: () => config().inspect<string>('x11Display')?.globalValue || undefined,
+        // DARI-03: Dari and its version in the SSH version string and GMT_CLIENT (dari.sendClientName)
+        clientId: () => (config().get<boolean>('sendClientName', true)
+            ? clientId(String((context.extension.packageJSON as { version?: string }).version))
+            : undefined),
         homedir: os.homedir(),
         env: process.env,
         platform: process.platform,

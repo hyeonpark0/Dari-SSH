@@ -54,6 +54,10 @@ export interface TestServer {
     authKeys: { files: Record<string, Record<string, string>>, sshd: string[], changeBeforeWrite?: string }
     /** The fake web servers (see webServerFake.ts): a broken config, sudo wanting a password */
     web: FakeWeb
+    /** DARI-03: the software part of each client's SSH version string, in connection order */
+    idents: string[]
+    /** DARI-03: `NAME=value` of each env request on a session channel (all refused, like sshd without AcceptEnv) */
+    envs: string[]
     close(): Promise<void>
 }
 
@@ -371,8 +375,11 @@ export async function startTestServer (): Promise<TestServer> {
     const authKeys: TestServer['authKeys'] = { files: { tester: {} }, sshd: ['PasswordAuthentication no', 'KbdInteractiveAuthentication no'] }
     const web: FakeWeb = { broken: false, password: false }
     const connections = new Set<Connection>()
+    const idents: string[] = []
+    const envs: string[] = []
 
-    const server = new Server({ hostKeys: [hostKey.private] }, client => {
+    const server = new Server({ hostKeys: [hostKey.private] }, (client, info) => {
+        idents.push(info.header.versions.software)
         connections.add(client)
         client.on('close', () => connections.delete(client))
         const twofaStage = { key: false }
@@ -473,6 +480,10 @@ export async function startTestServer (): Promise<TestServer> {
                 const session = accept()
                 let term = 'none'
                 let size = '0x0'
+                session.on('env', (_acceptEnv, rejectEnv, info) => {
+                    envs.push(`${info.key}=${info.val}`)
+                    rejectEnv?.()
+                })
                 session.on('pty', (acceptPty, _reject, info) => {
                     term = info.term
                     size = `${info.cols}x${info.rows}`
@@ -1193,6 +1204,8 @@ ${TEST_GID} 27
         tar,
         authKeys,
         web,
+        idents,
+        envs,
         close: async () => {
             for (const c of connections) {
                 c.end()

@@ -28,6 +28,7 @@ import { preferredHostKeyAlgorithms } from './hostKeyCatalog'
 import { ForwardManager } from '../forward/forwarder'
 import { connect as netConnect } from 'net'
 import { defaultDisplay, fakeCookie, MIT_COOKIE, parseDisplay, readXauthCookie, X11Display, X11SetupRewriter } from './x11'
+import { ClientId } from './clientId'
 
 export const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 const DEFAULT_KEY_FILES = ['id_ed25519', 'id_ecdsa', 'id_rsa']
@@ -111,6 +112,11 @@ export interface ConnectionDeps {
     x11Display?: () => string | undefined
     /** Real cookie of the local X server; defaults to running `xauth list` */
     x11Cookie?: (display: string) => Promise<Buffer | undefined>
+    /**
+     * DARI-03: how the client names itself (SSH version string, GMT_CLIENT on shell and exec
+     * channels); undefined (or no function): ssh2's own version string and no variable
+     */
+    clientId?: () => ClientId | undefined
 }
 
 /** X11 forwarding state of one connection (the fake cookie the server knows) */
@@ -613,6 +619,7 @@ export class SshConnection {
                 readyTimeout: p.readyTimeout,
                 keepaliveInterval: p.keepaliveInterval,
                 keepaliveCountMax: p.keepaliveCountMax,
+                ...this.identConfig(),
                 // CONN-34: only when the host asks for it; ssh2 rejects agent channels we did not request (SEC-10)
                 ...this.agentForwardConfig(),
                 hostVerifier: (key: Buffer, verify: (valid: boolean) => void) => {
@@ -765,6 +772,7 @@ export class SshConnection {
                     sock,
                     username,
                     readyTimeout: p.readyTimeout,
+                    ...this.identConfig(),
                     hostVerifier: (blob: Buffer, verify: (valid: boolean) => void) => {
                         key = describeHostKey(blob)
                         // Not trusted here: the connection stops before authentication
@@ -1061,11 +1069,27 @@ export class SshConnection {
         return this.client
     }
 
+    /** DARI-03: the SSH version string of this client (ssh2 `ident`), when it names itself */
+    private identConfig (): { ident?: string } {
+        const id = this.deps.clientId?.()
+        return id ? { ident: id.ident } : {}
+    }
+
+    /**
+     * DARI-03: variables for a shell or exec channel. ssh2 sends them without asking for a reply,
+     * so a server that refuses one (OpenSSH without AcceptEnv) cannot make the channel fail.
+     */
+    private channelEnv (): { env?: Record<string, string> } {
+        const id = this.deps.clientId?.()
+        return id ? { env: { ...id.env } } : {}
+    }
+
     async openShell (opts: { term: string, cols: number, rows: number }): Promise<ClientChannel> {
         const client = this.requireClient()
         const window = { term: opts.term, cols: opts.cols, rows: opts.rows, width: 0, height: 0 }
+        const env = this.channelEnv()
         const shell = (options: Record<string, unknown>): Promise<ClientChannel> => new Promise((resolve, reject) => {
-            client.shell(window, options, (err, channel) => (err ? reject(err) : resolve(channel)))
+            client.shell(window, { ...env, ...options }, (err, channel) => (err ? reject(err) : resolve(channel)))
         })
         const x11 = this.profile.x11 ? await this.prepareX11() : undefined
         if (x11) {
@@ -1165,7 +1189,7 @@ export class SshConnection {
                 reject(new CancelledError())
                 return
             }
-            client.exec(command, (err, channel) => {
+            client.exec(command, this.channelEnv(), (err, channel) => {
                 if (err) {
                     reject(new Error(t('Cannot run the command: {0}', err.message)))
                     return
@@ -1233,10 +1257,11 @@ export class SshConnection {
                     resolve(channel)
                 }
             }
+            const env = this.channelEnv()
             if (opts.pty) {
-                client.exec(command, { pty: { term: 'dumb', cols: opts.pty.cols, rows: opts.pty.rows } }, done)
+                client.exec(command, { ...env, pty: { term: 'dumb', cols: opts.pty.cols, rows: opts.pty.rows } }, done)
             } else {
-                client.exec(command, done)
+                client.exec(command, env, done)
             }
         })
     }

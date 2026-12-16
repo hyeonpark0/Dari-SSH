@@ -128,6 +128,7 @@ VS Code 1.90 이상이 필요합니다. 서버에는 SSH (또는 FTP/FTPS) 만 �
   "dari.hosts": [{ "id": "web-1-9c1d", "host": "10.0.0.11", "authProfile": "ops-3f2a" }]
   ```
 - 원격 폴더·파일이 열린 상태에서 연결이 끊기면 **다시 연결** 버튼이 있는 알림이 뜹니다.
+- Dari 는 서버에 접속 프로그램을 알립니다: SSH 버전 문자열이 `SSH-2.0-Dari_<버전>` 이고, 터미널·명령 채널에 `GMT_CLIENT=dari/<버전>` 을 보냅니다. GMTerminal 같은 배스천 서버는 이를 감사 로그에 보여 줍니다. 변수는 답을 기다리지 않고 보내므로, 받지 않는 서버 (`AcceptEnv` 에 없는 OpenSSH) 는 무시합니다. 둘 다 끄려면 `"dari.sendClientName": false`.
 
 ## 점프 호스트 / ProxyCommand
 

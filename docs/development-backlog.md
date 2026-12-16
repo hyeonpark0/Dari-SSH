@@ -463,6 +463,7 @@ GMTerminal (사용자의 SSH 배스천·PAM 서버, 별도 저장소) 과 함께
 |---|---|---|---|
 | DARI-01 | GMTerminal 공급자: 서버 등록 (주소, API 토큰은 SecretStorage), self API (`GET /api/v1/self/assets`) 로 자산 트리 (그룹 → 자산 → 계정), 401·만료 토큰·연결 불가·TLS 오류를 트리에 표시 | P2 | GMTerminal M2-24, 사용자 요청 |
 | DARI-02 | 자산 접속: `GET /api/v1/self/connect` 의 배스천과 셀렉터 user (`user#account#assetId`) 로 터미널·`sftp://`·포트 포워딩 (규칙이 허용할 때). `self.connect` 토큰이면 로그인마다 일회용 연결 토큰을 비밀번호로, 아니면 keyboard-interactive. 배스천 호스트 키는 API 가 알려 준 키로 확인. 호스트 목록에는 넣지 않는 임시 호스트 | P2 | GMTerminal M1-15, M3-13, M3-18 |
+| DARI-03 | 접속 프로그램 알리기: SSH 버전 문자열 `SSH-2.0-Dari_<버전>` (SFTP 를 포함한 모든 채널), 터미널·명령 채널에 `GMT_CLIENT=dari/<버전>` (답을 기다리지 않는 env 요청이라 받지 않는 서버에서도 채널은 열림). 버전은 package.json 하나에서. 설정 `dari.sendClientName` (기본 켜짐) | P2 | GMTerminal M2-23 (감사 로그의 클라이언트 이름) |
 | DARI-04 | URI 핸들러 `vscode://kopensource.dari-ssh/connect?server=&asset=&account=`: 비밀 값이 든 링크 거부, 모르는 서버는 주소를 보여 주고 사용자가 원할 때만 등록, 접속 전 매번 확인 | P2 | GMTerminal M3-21 과 짝 |
 
 ---
