@@ -84,9 +84,9 @@ export class GmtConnector {
         }
     }
 
-    /** The profile of a target, when its server is still registered */
-    profileOf (target: GmtTarget): HostProfile | undefined {
-        const server = this.deps.server(target.serverId)
+    /** The profile of a target, when its server is still registered (or is the one given) */
+    profileOf (target: GmtTarget, known?: GmtServer): HostProfile | undefined {
+        const server = known?.id === target.serverId ? known : this.deps.server(target.serverId)
         return server
             ? buildGmtProfile({ server, asset: { id: target.assetId, name: target.assetName }, account: target.account, user: target.user, host: target.host, port: target.port, useToken: target.useToken })
             : undefined
@@ -131,7 +131,7 @@ export class GmtConnector {
         await this.persist()
         this.deps.logger.info(`GMTerminal: ${account.name}@${asset.name} through ${target.host}:${target.port}${useToken ? ' with one-time connection tokens' : ' (the token has no self.connect scope: GMTerminal asks for the login)'}`)
         this.changeEmitter.fire()
-        return this.profileOf(target)!
+        return this.profileOf(target, server)!
     }
 
     /** Forgets the targets of a server (it was removed); returns their profile ids */

@@ -30,10 +30,25 @@ export class GmtServerStore {
     private readonly changeEmitter = new Emitter<void>()
     readonly onDidChange: Event<void> = this.changeEmitter.event
 
-    constructor (private readonly state: StateStore, private readonly secrets: SecretStore) { }
+    /**
+     * The list as this window last wrote it, read from the global state once. Not read back on
+     * every call: VS Code echoes each global state write to the extension host and replaces the
+     * whole state with that snapshot, so right after two quick writes it can briefly hand back
+     * the older one, and a server registered a moment ago would be missing.
+     */
+    private servers: GmtServer[]
+
+    constructor (private readonly state: StateStore, private readonly secrets: SecretStore) {
+        this.servers = state.get<unknown[]>(LIST_KEY, []).filter(isServer)
+    }
 
     list (): GmtServer[] {
-        return this.state.get<unknown[]>(LIST_KEY, []).filter(isServer)
+        return [...this.servers]
+    }
+
+    private async write (servers: GmtServer[]): Promise<void> {
+        this.servers = servers
+        await this.state.update(LIST_KEY, servers)
     }
 
     get (id: string): GmtServer | undefined {
@@ -63,7 +78,7 @@ export class GmtServerStore {
             : { id: randomBytes(6).toString('hex'), label: label?.trim() || serverLabel(canonical), url: canonical }
         // Token first: a listed server without a token would show "no token" for a moment
         await this.secrets.set(gmtTokenKey(server.id), token)
-        await this.state.update(LIST_KEY, [...this.list().filter(s => s.id !== server.id), server])
+        await this.write([...this.list().filter(s => s.id !== server.id), server])
         this.changeEmitter.fire()
         return server
     }
@@ -74,13 +89,13 @@ export class GmtServerStore {
     }
 
     async rename (id: string, label: string): Promise<void> {
-        await this.state.update(LIST_KEY, this.list().map(s => (s.id === id ? { ...s, label } : s)))
+        await this.write(this.list().map(s => (s.id === id ? { ...s, label } : s)))
         this.changeEmitter.fire()
     }
 
     /** Forgets the server and deletes its token from the keychain */
     async remove (id: string): Promise<void> {
-        await this.state.update(LIST_KEY, this.list().filter(s => s.id !== id))
+        await this.write(this.list().filter(s => s.id !== id))
         await this.secrets.delete(gmtTokenKey(id))
         this.changeEmitter.fire()
     }

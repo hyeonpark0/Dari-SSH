@@ -198,4 +198,17 @@ describe('GMTerminal server registry (DARI-01)', () => {
         assert.ok(changes >= 3)
         await assert.rejects(store.add('ftp://x', 't'))
     })
+
+    it('keeps a server it just registered when the state hands back an older copy', async () => {
+        const state = new MemoryState()
+        const store = new GmtServerStore(state, new MemorySecretStore())
+        const s = await store.add('https://gmt.example.com', 'tok')
+        // VS Code replaces the global state with the echo of an earlier write
+        state.values.set('dari.gmt.servers', [])
+        assert.equal(store.get(s.id)?.url, 'https://gmt.example.com')
+        assert.equal(store.byUrl('https://gmt.example.com')?.id, s.id)
+        // A store made later (the next window) reads what was written
+        state.values.set('dari.gmt.servers', [s])
+        assert.deepEqual(new GmtServerStore(state, new MemorySecretStore()).list(), [s])
+    })
 })

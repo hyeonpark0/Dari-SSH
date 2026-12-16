@@ -84,10 +84,10 @@ const server = (): GmtServer => ({ id: 'srv1', label: 'fake', url: gmt.url })
 const asset = { id: ASSET_ID, name: 'web01' }
 const account = { id: ACCOUNT_ID, name: 'ops', username: 'ubuntu' }
 
-function setup (state = new MemoryState()) {
+function setup (state = new MemoryState(), lookup: (id: string) => GmtServer | undefined = id => (id === 'srv1' ? server() : undefined)) {
     const ui = new Ui()
     const connector = new GmtConnector({
-        server: id => (id === 'srv1' ? server() : undefined),
+        server: lookup,
         token: async () => gmt.apiToken,
         client: (s, token) => new GmtClient(s.url, token, { userAgent: 'dari-ssh/test', language: 'ko' }),
         state,
@@ -288,6 +288,14 @@ describe('GMTerminal connections through the bastion (DARI-02)', () => {
         conn.disconnect()
         conn.unref()
         manager.dispose()
+        await gmt.close()
+    })
+
+    it('makes the host from the server it was given, even when a lookup misses it for a moment', async () => {
+        const { connector } = setup(new MemoryState(), () => undefined)
+        const profile = await connector.prepare(server(), asset, account)
+        assert.equal(profile.user, `${GMT_USER}#ops#${ASSET_ID}`)
+        assert.equal(profile.port, gmt.bastionPort)
         await gmt.close()
     })
 
