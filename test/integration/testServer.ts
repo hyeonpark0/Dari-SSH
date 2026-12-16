@@ -6,6 +6,9 @@
  *   key    — public key auth with `clientKey`
  *   ki     — keyboard-interactive, answer "123456" to "Verification code:"
  *   twofa  — publickey first, then keyboard-interactive (partial success)
+ *   web    — keyboard-interactive like GMTerminal's browser approval (DARI-05): the instructions
+ *            carry WEB_APPROVAL_URL; Enter before approving gets the "not approved yet" round (in
+ *            Korean, the link followed directly by Hangul), a second Enter is approved, "123456" too
  *
  * Shell: echoes input back as "echo:<data>", prints "TERM=<term> SIZE=<cols>x<rows>" on start,
  * reports window changes, closes on "exit\r", and sends OSC 7 / a title for "report-cwd <dir>" /
@@ -24,6 +27,9 @@ import { FakeWeb, fakeWebServer } from './webServerFake'
 import { FakeZmodem, startFakeZmodem, zmodemCommand } from './zmodemFake'
 
 const { OPEN_MODE, STATUS_CODE } = utils.sftp
+
+/** The browser approval page user "web" is sent to (DARI-05) */
+export const WEB_APPROVAL_URL = 'https://gmt.example.test/approve/req-7f3a?c=1'
 
 /** direct-tcpip requests to this host get no answer at all (simulates a dropped connection) */
 export const BLACKHOLE_HOST = 'blackhole.invalid'
@@ -411,8 +417,25 @@ export async function startTestServer (): Promise<TestServer> {
                     return answers[0] === '123456' ? ctx.accept() : ctx.reject()
                 })
             }
+            if (ctx.method === 'keyboard-interactive' && ctx.username === 'web') {
+                // GMTerminal's texts (crates/gmt-i18n/locales/*/ssh.ftl, AUTH-016)
+                const prompt = [{ prompt: 'Code (or press Enter after approving): ', echo: true }]
+                const ask = (round: number): void => {
+                    const instructions = round === 1
+                        ? `Enter the 6-digit code from your authenticator app, or approve this sign-in in your browser:\n    ${WEB_APPROVAL_URL}\nCheck that the page shows the code K7Q2, approve it there, then press Enter here. The link works for 5 minutes.`
+                        : `\uC544\uC9C1 \uC2B9\uC778\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4. ${WEB_APPROVAL_URL}\uC5D0\uC11C \uC2B9\uC778\uD55C \uB4A4(\uD655\uC778 \uCF54\uB4DC K7Q2) Enter\uB97C \uB204\uB974\uC138\uC694.`
+                    events.push(`web:round:${round}`)
+                    ctx.prompt(prompt, '', instructions, answers => {
+                        if (answers[0] === '123456' || (answers[0] === '' && round >= 2)) {
+                            return ctx.accept()
+                        }
+                        return answers[0] === '' ? ask(round + 1) : ctx.reject()
+                    })
+                }
+                return ask(1)
+            }
             const methods = ctx.username === 'pw' || ctx.username === 'nox11' ? ['password', 'keyboard-interactive']
-                : ctx.username === 'ki' ? ['keyboard-interactive']
+                : ctx.username === 'ki' || ctx.username === 'web' ? ['keyboard-interactive']
                     : ['publickey']
             ctx.reject(methods as never)
         })

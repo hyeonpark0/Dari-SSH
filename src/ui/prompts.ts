@@ -7,6 +7,7 @@ import { t } from '../core/l10n'
 import { SerialQueue } from '../core/util'
 import { describeProfile, HostProfile } from '../config/profile'
 import { ConnectionUi, HostKeyDecision, HostKeyQuestion, KeyboardInteractivePrompt, PasswordRetry, SaveOffer, SecretAnswer } from '../ssh/connection'
+import { findWebLinks, linkHost } from '../ssh/webLinks'
 
 const DECLINED_PREFIX = 'dari.declinedSave:'
 const APPROVED_PROXY_KEY = 'dari.approvedProxyCommands'
@@ -46,6 +47,67 @@ function askSecret (opts: { title: string, placeholder: string, saveLabel: strin
         box.onDidAccept(() => {
             done = true
             resolve({ value: box.value, remember })
+            box.hide()
+        })
+        box.onDidHide(() => {
+            if (!done) {
+                resolve(undefined)
+            }
+            box.dispose()
+        })
+        box.show()
+    })
+}
+
+/**
+ * DARI-05: a link the server sent during login (e.g. "approve this sign-in in your browser").
+ * The full address and its host are shown first; nothing opens without the user's click.
+ */
+async function openServerLink (url: string): Promise<void> {
+    const open = t('Open in Browser')
+    const copy = t('Copy Link')
+    const pick = await vscode.window.showInformationMessage(
+        t('Open this link from the server in your browser?'),
+        { modal: true, detail: t('{0}\n\nHost: {1}\nOpen it only if you expect this sign-in. After approving there, come back and press Enter.', url, linkHost(url)) },
+        open,
+        copy,
+    )
+    if (pick === open) {
+        await vscode.env.openExternal(vscode.Uri.parse(url, true))
+    } else if (pick === copy) {
+        await vscode.env.clipboard.writeText(url)
+    }
+}
+
+/**
+ * One keyboard-interactive answer. Links in the server's text become buttons at the top right
+ * (DARI-05); the input stays open so the user presses Enter after approving in the browser.
+ */
+function askKeyboardInteractiveAnswer (opts: { title: string, prompt: string, password: boolean, links: string[] }): Promise<string | undefined> {
+    return new Promise(resolve => {
+        const box = vscode.window.createInputBox()
+        const buttons = new Map<vscode.QuickInputButton, string>(opts.links.map(url => [
+            { iconPath: new vscode.ThemeIcon('link-external'), tooltip: t('Open in Browser: {0}', url) },
+            url,
+        ]))
+        let done = false
+        box.title = opts.title
+        box.prompt = opts.prompt
+        box.password = opts.password
+        box.ignoreFocusOut = true
+        box.buttons = [...buttons.keys()]
+        if (opts.links.length) {
+            box.placeholder = t('Open the link with the button at the top right, or type the answer')
+        }
+        box.onDidTriggerButton(button => {
+            const url = buttons.get(button)
+            if (url) {
+                openServerLink(url).catch(() => undefined)
+            }
+        })
+        box.onDidAccept(() => {
+            done = true
+            resolve(box.value)
             box.hide()
         })
         box.onDidHide(() => {
@@ -181,13 +243,14 @@ export class VscodeConnectionUi implements ConnectionUi {
     askKeyboardInteractive (profile: HostProfile, name: string, instructions: string, prompts: KeyboardInteractivePrompt[]): Promise<string[] | undefined> {
         return this.queue.run(async () => {
             const answers: string[] = []
+            const links = findWebLinks([name, instructions, ...prompts.map(p => p.prompt)].join('\n'))
             for (let i = 0; i < prompts.length; i++) {
                 const p = prompts[i]
-                const v = await vscode.window.showInputBox({
+                const v = await askKeyboardInteractiveAnswer({
                     title: `SSH: ${hostLabel(profile)}${name ? ' — ' + name : ''}${prompts.length > 1 ? ` (${i + 1}/${prompts.length})` : ''}`,
                     prompt: [instructions, p.prompt].filter(Boolean).join(' — '),
                     password: !p.echo,
-                    ignoreFocusOut: true,
+                    links,
                 })
                 if (v === undefined) {
                     return undefined
