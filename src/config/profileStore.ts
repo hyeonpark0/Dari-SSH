@@ -441,6 +441,27 @@ export class ProfileStore implements vscode.Disposable {
         return profile
     }
 
+    /**
+     * DARI-02: puts a host that is not in the host list next to the quick-connect ones (GMTerminal
+     * assets), replacing one with the same id. Kept until the window reloads or it is removed.
+     */
+    addTransient (profile: HostProfile): HostProfile {
+        this.quickHosts.set(profile.id, profile)
+        this.changeEmitter.fire()
+        return profile
+    }
+
+    /** Removes transient hosts (those of a GMTerminal server that was removed) */
+    removeTransient (ids: readonly string[]): void {
+        let changed = false
+        for (const id of ids) {
+            changed = this.quickHosts.delete(id) || changed
+        }
+        if (changed) {
+            this.changeEmitter.fire()
+        }
+    }
+
     dispose (): void {
         for (const f of this.watchedSshConfig) {
             fs.unwatchFile(f)
