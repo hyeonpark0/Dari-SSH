@@ -130,7 +130,7 @@ Right-click a host → **Set Up Key Login…**: pick a key from `~/.ssh` or crea
   ```
 - If the connection drops while remote folders or files are open, a notification offers **Reconnect**.
 - Dari tells servers which client connects: the SSH version string is `SSH-2.0-Dari_<version>`, and terminal and command channels carry `GMT_CLIENT=dari/<version>`, which bastion servers such as GMTerminal show in their audit log. The variable is sent without waiting for an answer, so a server that does not accept it (OpenSSH without `AcceptEnv`) ignores it. Turn both off with `"dari.sendClientName": false`.
-- When a keyboard-interactive login shows a web link (for example a bastion asking you to approve the sign-in in your browser), the input box gets an **Open in Browser** button at the top right. It shows the full address and its host before opening. The input box stays open: approve in the browser, then press Enter.
+- When a keyboard-interactive login shows a web link (for example a bastion asking you to approve the sign-in in your browser), the input box gets an **Open in Browser** button at the top right. It shows the full address and its host before opening. The input box stays open: approve in the browser, then press Enter. Time spent answering a login prompt does not count toward the connection timeout (`readyTimeout`).
 
 ## Jump hosts / ProxyCommand
 

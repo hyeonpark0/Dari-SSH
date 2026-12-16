@@ -1,10 +1,12 @@
 /**
  * DARI-05 against the in-process SSH server: GMTerminal's browser approval over keyboard-interactive.
- * The links found are what the VS Code UI turns into "Open in Browser" buttons.
+ * The links found are what the VS Code UI turns into "Open in Browser" buttons;
+ * the time the user takes to approve does not count toward the connection timeout.
  */
 import { after, before, beforeEach, describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
 import * as fs from 'fs'
+import * as net from 'net'
 import * as os from 'os'
 import * as path from 'path'
 import { nullLogger } from '../../src/core/log'
@@ -21,7 +23,7 @@ let tmp: string
 /** What the keyboard-interactive UI was shown, and the answers it gives */
 interface KiRound { instructions: string, prompts: KeyboardInteractivePrompt[], links: string[] }
 
-function makeUi (answers: string[], rounds: KiRound[] = []): ConnectionUi {
+function makeUi (answers: string[], rounds: KiRound[] = [], thinkMs = 0): ConnectionUi {
     return {
         askUsername: async () => undefined,
         askPassword: async () => ({ value: 'secret', remember: false }),
@@ -29,6 +31,7 @@ function makeUi (answers: string[], rounds: KiRound[] = []): ConnectionUi {
         askKeyboardInteractive: async (_p, name, instructions, prompts) => {
             // What the VS Code UI turns into "Open in Browser" buttons
             rounds.push({ instructions, prompts, links: findWebLinks([name, instructions, ...prompts.map(p => p.prompt)].join('\n')) })
+            await new Promise(r => setTimeout(r, thinkMs))
             const answer = answers.shift()
             return answer === undefined ? undefined : prompts.map(() => answer)
         },
@@ -105,6 +108,38 @@ describe('browser approval links in keyboard-interactive (DARI-05)', () => {
             assert.deepEqual(rounds.map(r => r.links), [[]])
         } finally {
             conn.dispose()
+        }
+    })
+})
+
+describe('login timeout while the user approves', () => {
+    it('does not count the time the user takes to answer', async () => {
+        // Approving in the browser takes longer than the connection timeout
+        const conn = new SshConnection(profile({ user: 'web', auth: 'keyboardInteractive', readyTimeout: 1000 }), deps(makeUi(['', ''], [], 800)))
+        await conn.connect()
+        try {
+            assert.equal(conn.state, 'connected')
+        } finally {
+            conn.dispose()
+        }
+    })
+
+    it('still gives up on a server that does not answer', async () => {
+        const silent = net.createServer(() => undefined)
+        await new Promise<void>(resolve => silent.listen(0, '127.0.0.1', resolve))
+        const sockets: net.Socket[] = []
+        silent.on('connection', s => sockets.push(s))
+        try {
+            const port = (silent.address() as net.AddressInfo).port
+            const conn = new SshConnection(profile({ port, readyTimeout: 300 }), deps(makeUi([])))
+            const started = Date.now()
+            await assert.rejects(conn.connect(), (e: Error & { level?: string }) => e.level === 'client-timeout')
+            assert.ok(Date.now() - started < 3000)
+            assert.equal(conn.state, 'disconnected')
+            conn.dispose()
+        } finally {
+            sockets.forEach(s => s.destroy())
+            await new Promise<void>(resolve => silent.close(() => resolve()))
         }
     })
 })

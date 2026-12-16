@@ -199,6 +199,42 @@ function isPasswordPrompt (p: KeyboardInteractivePrompt): boolean {
     return !p.echo && p.prompt.toLowerCase().includes('password')
 }
 
+/**
+ * The login timeout (readyTimeout). Unlike ssh2's own timer it stops while the user is asked
+ * something (host key, password, a browser approval: DARI-05) and starts over once they answer.
+ */
+class LoginTimer {
+    private timer?: NodeJS.Timeout
+    private waits = 0
+    private stopped = false
+
+    constructor (private readonly ms: number, private readonly onTimeout: () => void) {
+        this.start()
+    }
+
+    private start (): void {
+        if (this.ms > 0 && !this.stopped) {
+            this.timer = setTimeout(this.onTimeout, this.ms)
+        }
+    }
+
+    pause (): void {
+        this.waits++
+        clearTimeout(this.timer)
+    }
+
+    resume (): void {
+        if (--this.waits === 0) {
+            this.start()
+        }
+    }
+
+    stop (): void {
+        this.stopped = true
+        clearTimeout(this.timer)
+    }
+}
+
 /** SSH_MSG_CHANNEL_OPEN_FAILURE reason codes (RFC 4254 5.1) */
 const OPEN_FAILURE = { ADMINISTRATIVELY_PROHIBITED: 1, CONNECT_FAILED: 2 } as const
 
@@ -397,6 +433,20 @@ export class SshConnection {
     /** SEC-11: private key file contents read for this attempt; wiped once authentication is over */
     private keyMaterial: Buffer[] = []
 
+    /** Login timeout of the attempt in progress; paused while the user is asked */
+    private loginTimer?: LoginTimer
+
+    /** Waits for the user without the login timing out meanwhile */
+    private async askUser<T> (ask: () => Promise<T>): Promise<T> {
+        const timer = this.loginTimer
+        timer?.pause()
+        try {
+            return await ask()
+        } finally {
+            timer?.resume()
+        }
+    }
+
     private wipeKeyMaterial (): void {
         for (const b of this.keyMaterial) {
             b.fill(0)
@@ -520,7 +570,20 @@ export class SshConnection {
 
         return new Promise<void>((resolve, reject) => {
             let settled = false
+            // Instead of ssh2's readyTimeout, which also counts the time the user takes to answer
+            const timer = new LoginTimer(p.readyTimeout, () => {
+                client.emit('error', Object.assign(new Error('Timed out while waiting for handshake'), { level: 'client-timeout' }))
+                client.destroy()
+            })
+            this.loginTimer = timer
+            const stopTimer = (): void => {
+                timer.stop()
+                if (this.loginTimer === timer) {
+                    this.loginTimer = undefined
+                }
+            }
             const fail = (e: Error) => {
+                stopTimer()
                 if (!settled) {
                     settled = true
                     reject(e)
@@ -545,6 +608,7 @@ export class SshConnection {
             })
 
             client.on('ready', () => {
+                stopTimer()
                 settled = true
                 const a = this.attemptAuth
                 this._authInfo = a?.method === 'agent' ? { ...a, publicKey: this.agentSigned } : a
@@ -616,7 +680,8 @@ export class SshConnection {
                 port: p.port,
                 sock,
                 username,
-                readyTimeout: p.readyTimeout,
+                // LoginTimer above
+                readyTimeout: 0,
                 keepaliveInterval: p.keepaliveInterval,
                 keepaliveCountMax: p.keepaliveCountMax,
                 ...this.identConfig(),
@@ -699,13 +764,13 @@ export class SshConnection {
             // Not trusted without the user (and never sent anything to the server)
             return false
         }
-        const decision = await this.deps.ui.confirmHostKey(p, {
+        const decision = await this.askUser(() => this.deps.ui.confirmHostKey(p, {
             status,
             keyType: info.type,
             fingerprint: info.fingerprint,
             knownHostsPath: this.deps.knownHosts.filePath,
             ...(status === 'unknown' && this.storedHostKeyTypes.length ? { otherKeyTypes: this.storedHostKeyTypes.filter(type => type !== info.type) } : {}),
-        })
+        }))
         if (status !== 'unknown') {
             // A changed or revoked key is never accepted from here, whatever the UI returned (CONN-13)
             this.hostKeyRejected = status === 'changed'
@@ -947,7 +1012,7 @@ export class SshConnection {
                     return null
                 }
                 this.passwordPrompts++
-                const answer = await this.deps.ui.askPassword(p, username, retry)
+                const answer = await this.askUser(() => this.deps.ui.askPassword(p, username, retry))
                 if (!answer) {
                     return null
                 }
@@ -987,7 +1052,7 @@ export class SshConnection {
                             finish(prompts.map(() => ''))
                             return
                         }
-                        this.deps.ui.askKeyboardInteractive(p, name, instructions, prompts).then(
+                        this.askUser(() => this.deps.ui.askKeyboardInteractive(p, name, instructions, prompts)).then(
                             answers => finish(answers ?? prompts.map(() => '')),
                             () => finish(prompts.map(() => '')),
                         )
@@ -1040,7 +1105,7 @@ export class SshConnection {
                 // Skip this key; other methods (agent, keys without a passphrase) may still log in
                 return null
             }
-            const answer = await this.deps.ui.askPassphrase(this.profile, keyPath, retry)
+            const answer = await this.askUser(() => this.deps.ui.askPassphrase(this.profile, keyPath, retry))
             if (!answer) {
                 this.message(`${WARN} ${t('Passphrase entry cancelled; skipping {0}', keyPath)}`)
                 return null
