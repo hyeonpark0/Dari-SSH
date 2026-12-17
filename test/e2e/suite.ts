@@ -167,7 +167,7 @@ export async function run (): Promise<void> {
                 'disconnect', 'disconnectAll', 'setPassword', 'forgetPassword', 'showLog', 'refresh', 'openSettings',
                 'editHost', 'copyToMyHosts', 'addForward', 'startForwards', 'stopForward', 'openForwardInBrowser', 'download', 'upload',
                 'uploadFolder', 'chmod', 'copyRemotePath', 'openTerminalHere', 'terminalReconnect', 'terminalCopyCwd', 'terminalOpenCwd',
-                'searchText', 'searchFiles', 'showConnections', 'editHostQuick', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'newGroup', 'deleteGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig', 'zmodemSend', 'zmodemReceive', 'zmodemCancel', 'terminalToggleHighlight', 'editHighlightRules', 'replaceFtpCertificate']) {
+                'searchText', 'searchFiles', 'showConnections', 'terminalSaveHost', 'importTabby', 'importInventory', 'moveToGroup', 'renameGroup', 'newGroup', 'deleteGroup', 'setupKeyAuth', 'runSnippet', 'addSnippet', 'copyDiagnostics', 'editSnippet', 'deleteSnippet', 'duplicateSnippet', 'runOnHosts', 'terminalToggleLog', 'openLogFolder', 'terminalStartLog', 'terminalStopLog', 'terminalLogStatus', 'terminalBroadcast', 'terminalBroadcastStop', 'terminalNotifyActivity', 'terminalNotifyQuiet', 'terminalNotifyStatus', 'linkFolder', 'uploadToServer', 'downloadFromServer', 'compareWithServer', 'manageLinks', 'exportSshConfig', 'zmodemSend', 'zmodemReceive', 'zmodemCancel', 'terminalToggleHighlight', 'editHighlightRules', 'replaceFtpCertificate']) {
                 assert.ok(commands.includes(`dari.${id}`), `dari.${id}`)
             }
         })
@@ -980,6 +980,17 @@ export async function run (): Promise<void> {
                 const init = reply(await message({ type: 'ready' }), 'init')
                 assert.deepEqual([init.password?.available, init.password?.saved], [true, false])
                 const form = init.form!
+
+                // Jump hosts are picked from my other hosts (by id), never the host itself
+                type Field = { key: string, kind: string, options?: { value: string, label: string, aliases?: string[] }[] }
+                const jump = (init as unknown as { layout: { fields: Field[] }[] }).layout.flatMap(tab => tab.fields).find(f => f.key === 'jumpHost')
+                assert.equal(jump?.kind, 'hops')
+                const values = jump?.options?.map(o => o.value) ?? []
+                assert.ok(values.includes(JUMP_TARGET_ID) && !values.includes(HOST_ID), values.join(', '))
+                assert.equal(jump?.options?.find(o => o.value === JUMP_TARGET_ID)?.label, 'Behind bastion')
+                // Rows left empty in the page are dropped when saving
+                assert.ok(reply(await message({ type: 'save', form: { ...form, jumpHost: ' , ' } }), 'saved'))
+                assert.equal(vscode.workspace.getConfiguration('dari').get<{ id: string, jumpHost?: unknown }[]>('hosts')?.find(h => h.id === HOST_ID)?.jumpHost, undefined)
 
                 // untouched field: nothing saved
                 assert.deepEqual(reply(await message({ type: 'save', form }), 'saved').password?.saved, false)

@@ -9,12 +9,20 @@ import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { errorMessage } from '../core/util'
 import { FieldError, formToPatch, HostForm, hostToForm } from '../config/hostForm'
-import { AUTH_MODES, BACKSPACE_MODES, HostProfile, PROFILE_DEFAULTS, resolveUsername, SESSION_END_MODES } from '../config/profile'
+import { AUTH_MODES, BACKSPACE_MODES, describeProfile, HostProfile, isFtpHost, PROFILE_DEFAULTS, resolveUsername, SESSION_END_MODES } from '../config/profile'
 import { hostPasswordTarget, HostPasswordTarget, passwordChange, staleSecretAction } from '../config/secrets'
 import { authLabels, CommandContext } from './common'
 import { AuthProfile } from '../config/authProfiles'
 
-type FieldKind = 'text' | 'number' | 'select' | 'checkbox' | 'lines' | 'forwards' | 'loginScripts' | 'password'
+type FieldKind = 'text' | 'number' | 'select' | 'checkbox' | 'lines' | 'forwards' | 'loginScripts' | 'password' | 'hops'
+
+/** One choice of a select; for `hops`, `detail` describes the host and `aliases` also match it */
+export interface FieldOption {
+    value: string
+    label: string
+    detail?: string
+    aliases?: string[]
+}
 
 interface FieldLayout {
     key: string
@@ -22,7 +30,7 @@ interface FieldLayout {
     label: string
     help?: string
     placeholder?: string
-    options?: { value: string, label: string }[]
+    options?: FieldOption[]
     /** Button next to the field: a message type the page sends back */
     action?: { type: string, label: string }
 }
@@ -33,7 +41,23 @@ interface TabLayout {
     fields: FieldLayout[]
 }
 
-export function layout (authProfiles: readonly AuthProfile[] = [], currentAuthProfile = ''): TabLayout[] {
+/**
+ * The hosts a host can go through: SSH hosts other than itself. A host from settings is referred to by
+ * its id (renaming it keeps the reference), one from ~/.ssh/config by its name; the name also matches
+ * a settings host referred to by name.
+ */
+export function jumpHostOptions (hosts: readonly HostProfile[], selfId: string): FieldOption[] {
+    return hosts
+        .filter(h => h.id !== selfId && h.source !== 'quick' && !isFtpHost(h))
+        .map(h => ({
+            value: h.source === 'settings' ? h.id : h.name,
+            label: h.name,
+            detail: describeProfile(h),
+            ...(h.source === 'settings' && h.name !== h.id ? { aliases: [h.name] } : {}),
+        }))
+}
+
+export function layout (authProfiles: readonly AuthProfile[] = [], currentAuthProfile = '', jumpHosts: readonly FieldOption[] = []): TabLayout[] {
     const auth = authLabels()
     const option = (value: string, label = value) => ({ value, label })
     // DATA-28: a profile id that no longer exists stays visible, so the user sees why the host can't connect
@@ -85,7 +109,10 @@ export function layout (authProfiles: readonly AuthProfile[] = [], currentAuthPr
             id: 'connection',
             label: t('Connection'),
             fields: [
-                { key: 'jumpHost', kind: 'text', label: t('Jump host'), placeholder: 'bastion, admin@edge:2222', help: t('Name or id of another host, or user@host:port. Several hops: separate with commas, first hop first') },
+                {
+                    key: 'jumpHost', kind: 'hops', label: t('Jump host'), placeholder: 'admin@edge:2222', options: [...jumpHosts],
+                    help: t('The hosts to go through, first hop first: pick one of your hosts, or enter user@host:port'),
+                },
                 { key: 'proxyCommand', kind: 'text', label: 'ProxyCommand', placeholder: 'ssh -W %h:%p bastion', help: t('Runs a program on this PC; asked before the first run. Shell operators are not allowed') },
                 { key: 'proxyType', kind: 'select', label: t('Proxy'), options: [option('', t('(none)')), option('socks5', 'SOCKS5'), option('http', 'HTTP CONNECT')] },
                 { key: 'proxyHost', kind: 'text', label: t('Proxy address'), placeholder: '127.0.0.1' },
@@ -160,6 +187,10 @@ export function pageStrings (): Record<string, string> {
         passwordNew: t('Type a new password'),
         passwordWillSet: t('The new password is saved together with the host'),
         passwordWillDelete: t('The saved password is deleted when you save'),
+        hop: t('Hop {0}'),
+        addHop: t('Add a hop'),
+        manualHop: t('Enter an address (user@host:port)'),
+        moveUp: t('Move up'),
     }
 }
 
@@ -279,7 +310,9 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
             return
         }
         reply({
-            type: 'init', fresh, form: hostToForm(raw), layout: layout(ctx.store.authProfiles(), hostToForm(raw).authProfile), strings: pageStrings(), title: ctx.store.get(hostId)?.name ?? hostId,
+            type: 'init', fresh, form: hostToForm(raw),
+            layout: layout(ctx.store.authProfiles(), hostToForm(raw).authProfile, jumpHostOptions(ctx.store.all(), hostId)),
+            strings: pageStrings(), title: ctx.store.get(hostId)?.name ?? hostId,
             password: await passwordStatus(),
             actions: [
                 { type: 'openJson', label: t('Edit in settings.json') },

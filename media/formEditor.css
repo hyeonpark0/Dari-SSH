@@ -244,13 +244,19 @@ button.tab:hover:not(:disabled) {
     opacity: 1;
 }
 
-fieldset.choices {
+fieldset.choices,
+fieldset.hops {
     border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
     padding: 8px 12px;
     max-width: 520px;
 }
 
-fieldset.choices legend {
+fieldset.hops {
+    max-width: 640px;
+}
+
+fieldset.choices legend,
+fieldset.hops legend {
     font-weight: 600;
     padding: 0 4px;
 }
@@ -265,4 +271,24 @@ label.choice {
     max-width: 520px;
     background: var(--vscode-textBlockQuote-background, transparent);
     border-left: 3px solid var(--vscode-textBlockQuote-border, var(--vscode-focusBorder));
+}
+
+/* Jump hosts: one row per hop */
+fieldset.hops .hop-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+fieldset.hops .hop-row select,
+fieldset.hops .hop-row input[type="text"] {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+fieldset.hops .hop-number {
+    min-width: 1.5em;
+    text-align: right;
+    opacity: 0.7;
 }

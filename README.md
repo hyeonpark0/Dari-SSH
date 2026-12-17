@@ -601,7 +601,7 @@ In the Explorer, right-click a remote folder → **Search Text on Server…** / 
 |---|---|
 | Connect… (Open Terminal) | Pick a host or type `user@host:port` |
 | Open Remote Folder / Open Remote File | Open in the Explorer or editor via `sftp://` |
-| Add Host / Edit Host… / Edit in settings.json / Delete Host | Host management. **Edit Host…** opens a tabbed editor (General, Connection, Terminal, Port forwarding, Login scripts; Ctrl+S saves); **Edit Host (Quick Pick)…** edits one field at a time |
+| Add Host / Edit Host… / Edit in settings.json / Delete Host | Host management. **Edit Host…** opens a tabbed editor (General, Connection, Terminal, Port forwarding, Login scripts; Ctrl+S saves). Jump hosts are a list of hops, each picked from your hosts or typed as `user@host:port` |
 | Show Connection Details | Address, user, authentication and keys of a host in the Connection Details view (also opens when a host is selected); the saved password behind the eye button |
 | Copy to My Hosts | Turn a `~/.ssh/config` host into an editable host of your own |
 | Manage Authentication Profiles… | Shared login details (user, method, keys, password) for many hosts |

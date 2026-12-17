@@ -128,6 +128,8 @@
             }
             case 'password':
                 return renderPassword(f)
+            case 'hops':
+                return renderHops(f)
             case 'forwards':
                 return renderForwards(f)
             case 'loginScripts':
@@ -216,6 +218,83 @@
 
     function rowInput (row, key, label, extra) {
         return h('input', { type: 'text', 'aria-label': label, value: row[key], ...extra, oninput: e => { row[key] = e.target.value; markDirty() } })
+    }
+
+    // Jump hosts: one row per hop, first hop first. Each row picks one of the user's hosts or is typed
+    // (user@host:port). The form keeps the comma-separated text the extension saves; '' is a typed
+    // row not filled in yet.
+    const MANUAL = '\u0000manual'
+
+    function hopsOf (f) {
+        const text = String(form[f.key] || '')
+        return text === '' ? [] : text.split(',').map(s => s.trim())
+    }
+
+    /** A lone empty row is kept as ' ' (the extension drops it when saving) */
+    function hopsText (hops) {
+        return hops.length === 1 && hops[0] === '' ? ' ' : hops.join(', ')
+    }
+
+    function optionFor (f, hop) {
+        return hop ? f.options.find(o => o.value === hop || (o.aliases || []).includes(hop)) : undefined
+    }
+
+    function renderHops (f) {
+        const id = fieldId(f.key)
+        const errs = errorFor(f.key)
+        const hops = hopsOf(f)
+        const write = (next, focus) => {
+            form[f.key] = hopsText(next)
+            markDirty()
+            render()
+            if (focus) document.getElementById(focus)?.focus()
+        }
+        const rows = hops.map((hop, i) => {
+            const known = optionFor(f, hop)
+            const rowId = id + '-' + i
+            const label = S.hop.replace('{0}', String(i + 1))
+            const select = h('select', {
+                id: rowId, 'aria-label': label,
+                onchange: e => {
+                    const next = [...hops]
+                    next[i] = e.target.value === MANUAL ? '' : e.target.value
+                    write(next, e.target.value === MANUAL ? rowId + '-text' : rowId)
+                },
+            },
+            f.options.map(o => h('option', { value: o.value, selected: known === o }, o.detail ? o.label + '  (' + o.detail + ')' : o.label)),
+            h('option', { value: MANUAL, selected: !known }, S.manualHop))
+            const typed = known ? null : h('input', {
+                id: rowId + '-text', type: 'text', 'aria-label': label + ': ' + S.manualHop, placeholder: f.placeholder, value: hop,
+                // A comma here only separates hops: the rows are rebuilt when the field is left
+                oninput: e => { const next = [...hops]; next[i] = e.target.value; form[f.key] = hopsText(next); markDirty() },
+                onchange: () => render(),
+            })
+            return h('div', { class: 'hop-row' },
+                h('span', { class: 'hop-number', 'aria-hidden': 'true' }, String(i + 1)),
+                select, typed,
+                h('button', {
+                    class: 'icon', type: 'button', title: S.moveUp, 'aria-label': S.moveUp + ': ' + label, disabled: i === 0,
+                    onclick: () => { const next = [...hops]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; write(next, id + '-' + (i - 1)) },
+                }, '↑'),
+                h('button', {
+                    class: 'icon', type: 'button', title: S.remove, 'aria-label': S.remove + ': ' + label,
+                    onclick: () => write(hops.filter((_h, j) => j !== i), hops.length > 1 ? id + '-' + Math.max(0, i - 1) : id + '-add'),
+                }, '✕'))
+        })
+        const add = h('button', {
+            id: id + '-add', class: 'secondary', type: 'button',
+            onclick: () => {
+                // The first host not in the chain yet; typed when there is none
+                const free = f.options.find(o => !hops.some(hop => optionFor(f, hop) === o))
+                write([...hops, free ? free.value : ''], free ? id + '-' + hops.length : id + '-' + hops.length + '-text')
+            },
+        }, '+ ' + S.addHop)
+        return h('fieldset', { class: 'field hops' + (errs.length ? ' invalid' : ''), 'aria-describedby': f.help ? id + '-help' : undefined },
+            h('legend', {}, f.label),
+            rows.length ? rows : h('div', { class: 'help' }, S.none),
+            add,
+            f.help && h('div', { id: id + '-help', class: 'help' }, f.help),
+            errs.length > 0 && h('div', { id: id + '-err', class: 'error-text', role: 'alert' }, errs.join(' ')))
     }
 
     function renderForwards (f) {

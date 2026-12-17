@@ -78,4 +78,19 @@ describe('host editor form (UI-20)', () => {
         assert.equal(patch.loginScripts, undefined)
         assert.deepEqual(patch.forwards, [{ type: 'Dynamic', port: 1080 }])
     })
+
+    it('drops jump host rows left empty and keeps the order of the rest', () => {
+        const f = hostToForm({ id: 'x', host: 'h' })
+        for (const [typed, saved] of [
+            ['edge-1a2b, , admin@b:2222,', 'edge-1a2b, admin@b:2222'],
+            [' ', undefined],
+            ['', undefined],
+            ['b ,a', 'b, a'],
+        ] as const) {
+            f.jumpHost = typed
+            const { patch, errors } = formToPatch(f, { id: 'x', host: 'h' })
+            assert.deepEqual(errors, [])
+            assert.equal(patch.jumpHost, saved, JSON.stringify(typed))
+        }
+    })
 })

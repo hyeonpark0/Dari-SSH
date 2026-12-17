@@ -41,7 +41,6 @@
   "command.editHost.title": "Edit Host…",
   "command.showHostDetails.title": "Show Connection Details",
   "command.editHostJson.title": "Edit in settings.json",
-  "command.editHostQuick.title": "Edit Host (Quick Pick)…",
   "command.editSnippet.title": "Edit Snippet…",
   "command.followFile.title": "Follow File (tail -f)",
   "command.forgetPassword.title": "Delete Saved Password",

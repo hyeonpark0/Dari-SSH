@@ -183,7 +183,8 @@ export function formToPatch (form: HostForm, raw: Record<string, unknown>, authP
     if (patch.remotePath && !(patch.remotePath as string).startsWith('/') && !(patch.remotePath as string).startsWith('~')) {
         errors.push({ field: 'remotePath', message: t('Enter an absolute path (/…) or a path in the home folder (~/…)') })
     }
-    patch.jumpHost = text('jumpHost')
+    // Hops left empty in the editor are dropped
+    patch.jumpHost = (text('jumpHost') ?? '').split(',').map(s => s.trim()).filter(Boolean).join(', ') || undefined
     patch.proxyCommand = text('proxyCommand')
 
     const proxyType = text('proxyType')
