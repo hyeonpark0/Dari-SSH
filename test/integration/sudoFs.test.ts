@@ -31,6 +31,13 @@ function runSh (command: string, stdin: Buffer): Promise<ExecResult> {
         child.stderr.on('data', (d: Buffer) => err.push(d))
         child.on('error', reject)
         child.on('close', code => resolve({ stdout: Buffer.concat(out), stderr: Buffer.concat(err).toString(), code, truncated: false }))
+        // A command that does not read its input (stat, cat of a file) may end before the input is
+        // written: an SSH server drops such input too, so only that case is ignored
+        child.stdin.on('error', (e: NodeJS.ErrnoException) => {
+            if (e.code !== 'EPIPE' && e.code !== 'EOF') {
+                reject(e)
+            }
+        })
         child.stdin.end(stdin)
     })
 }
