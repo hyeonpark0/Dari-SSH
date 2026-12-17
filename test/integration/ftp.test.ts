@@ -3,6 +3,7 @@ import * as assert from 'node:assert/strict'
 import * as fs from 'fs'
 import * as path from 'path'
 import * as crypto from 'crypto'
+import * as net from 'net'
 import { FtpCertificate, FtpCertificateRejected, FtpLogin, FtpLoginError, FtpOpError, FtpRemoteFs, FtpSession, probeCertificate } from '../../src/ftp/ftpSession'
 import { SFTP_STATUS } from '../../src/sftp/sftpOps'
 import { startFtpServer, TestFtpServer } from './ftpServer'
@@ -106,6 +107,37 @@ describe('FTP hosts: file operations over plain FTP (CONN-35)', () => {
         assert.ok(srv.events.includes('login-refused:ftpuser'))
         session.close()
         assert.equal(await code(rfs.stat('/www')), SFTP_STATUS.NO_CONNECTION)
+    })
+})
+
+describe('FTP test server', () => {
+    it('a data port taken after the server checked it costs one retry, not the timeout', async () => {
+        // Another program took the port between ftp-srv's check and its listen
+        const taken = net.createServer()
+        await new Promise<void>(resolve => taken.listen(0, '127.0.0.1', resolve))
+        let first = true
+        const srv = await startFtpServer({
+            pasvPorts: async pick => {
+                if (first) {
+                    first = false
+                    return (taken.address() as net.AddressInfo).port
+                }
+                return pick()
+            },
+        })
+        const s = new FtpSession()
+        try {
+            await s.connect(login(srv, { timeoutMs: 10000 }))
+            const started = Date.now()
+            assert.deepEqual((await new FtpRemoteFs(s).list('/')).map(e => e.name), [])
+            assert.ok(!first, 'the taken port was handed out')
+            assert.ok(Date.now() - started < 5000, `answered at once (${Date.now() - started} ms)`)
+        } finally {
+            s.close()
+            taken.close()
+            await srv.close()
+            fs.rmSync(srv.root, { recursive: true, force: true })
+        }
     })
 })
 

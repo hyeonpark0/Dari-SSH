@@ -12,11 +12,20 @@ import { makeCert, TestCert } from './testCert'
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const FtpSrv = require('ftp-srv') as new (options: Record<string, unknown>) => FtpSrvInstance
 
+interface FtpSrvConnection {
+    close (): Promise<unknown>
+    reply (status: number, message: string): Promise<unknown>
+    connector?: { dataServer?: net.Server }
+}
+
 interface FtpSrvInstance {
     on (event: 'login', handler: (data: { username: string, password: string }, resolve: (r: { root: string }) => void, reject: (e: Error) => void) => void): void
+    on (event: 'client-error', handler: (data: { connection: FtpSrvConnection, context: string, error: NodeJS.ErrnoException }) => void): void
     listen (): Promise<unknown>
     close (): Promise<unknown>
-    connections: Record<string, { close (): Promise<unknown> }>
+    connections: Record<string, FtpSrvConnection>
+    /** ftp-srv's pick of the next passive data port */
+    getNextPasvPort: () => Promise<number>
 }
 
 export interface TestFtpServer {
@@ -46,13 +55,19 @@ function freePort (): Promise<number> {
     })
 }
 
-/** `port`: listen there again (e.g. the same server with a new certificate); a free port by default */
-export async function startFtpServer (opts: { tls?: 'explicit' | 'implicit', users?: Record<string, string>, root?: string, port?: number } = {}): Promise<TestFtpServer> {
+/**
+ * `port`: listen there again (e.g. the same server with a new certificate); a free port by default.
+ * `pasvPorts`: replaces ftp-srv's pick of passive data ports (tests of a port taken meanwhile).
+ */
+export async function startFtpServer (opts: { tls?: 'explicit' | 'implicit', users?: Record<string, string>, root?: string, port?: number, pasvPorts?: (pick: () => Promise<number>) => Promise<number> } = {}): Promise<TestFtpServer> {
     const root = opts.root ?? fs.mkdtempSync(path.join(os.tmpdir(), 'dari-ftp-'))
     const users = opts.users ?? { ftpuser: 'ftppass' }
     const events: string[] = []
     const port = opts.port ?? await freePort()
-    const pasvBase = 40000 + Math.floor(Math.random() * 200) * 100
+    // Passive data ports below every OS's ephemeral range (Linux 32768-60999, Windows and macOS
+    // 49152-65535): ftp-srv checks a port is free, closes it and listens again, and an outgoing
+    // connection given that port in between used to leave the client waiting for its timeout
+    const pasvBase = 20000 + Math.floor(Math.random() * 120) * 100
     const cert = opts.tls ? makeCert({ cn: 'ftp.test', altNames: ['ftp.test'], notAfter: Date.now() + 86400000 }) : undefined
     const server = new FtpSrv({
         url: `${opts.tls === 'implicit' ? 'ftps' : 'ftp'}://127.0.0.1:${port}`,
@@ -73,6 +88,17 @@ export async function startFtpServer (opts: { tls?: 'explicit' | 'implicit', use
             reject(new Error('Login incorrect'))
         }
     })
+    // ftp-srv answers EPSV / PASV only once the data server listens, and a listen that fails is only
+    // reported here: answer it, so the client tries again (another port) instead of timing out
+    server.on('client-error', ({ connection, context, error }) => {
+        if (context === 'dataServer' && !connection.connector?.dataServer?.listening) {
+            void connection.reply(425, `Cannot open the data connection: ${error.code ?? error.message}`).catch(() => undefined)
+        }
+    })
+    if (opts.pasvPorts) {
+        const pick = server.getNextPasvPort
+        server.getNextPasvPort = () => opts.pasvPorts!(pick)
+    }
     await server.listen()
     return {
         port,
