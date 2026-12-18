@@ -11,7 +11,7 @@ import { t } from '../core/l10n'
 import { randomId } from '../core/util'
 import { describeProfile } from '../config/profile'
 import {
-    ExistingHost, formatImportSummary, InventoryFormat, InventoryHost, InventoryParseResult, joinGroup, parseInventory, planImport, sameTarget,
+    ExistingHost, formatImportSummary, ImportPlan, InventoryFormat, InventoryHost, InventoryParseResult, joinGroup, parseInventory, planImport, sameTarget,
 } from '../config/inventoryImport'
 import { CommandContext } from './common'
 import type { Register } from './commands'
@@ -136,32 +136,107 @@ async function previewHosts (parsed: InventoryParseResult, label: string, existi
     return picks?.flatMap(p => (p.host ? [p.host] : []))
 }
 
+interface InventorySource {
+    text: string
+    label: string
+    fileName?: string
+}
+
+/** The inventory text: the `text` or `file` argument, or else what the source picker returns */
+async function readSource (args: InventoryImportArgs): Promise<InventorySource | undefined> {
+    if (args.text !== undefined) {
+        return { text: args.text, label: t('text'), fileName: args.file }
+    }
+    if (args.file !== undefined) {
+        return { text: await fsp.readFile(args.file, 'utf8'), label: path.basename(args.file), fileName: args.file }
+    }
+    return pickSource()
+}
+
+function importSummary (ctx: CommandContext, source: InventorySource, parsed: InventoryParseResult, chosen: InventoryHost[], added: InventoryImportResult['added'], updated: string[], skipped: InventoryImportResult['skipped']): string {
+    return formatImportSummary({ source: source.label, parsed, chosen, added, updated: updated.map(id => ctx.store.get(id)?.name ?? id), skipped })
+}
+
+/**
+ * The hosts to import and the Dari group they go under; undefined when cancelled.
+ * Interactive: the preview, then the group question unless the group was given.
+ * Otherwise: the `hosts` argument (default: all) under `baseGroup`.
+ */
+async function chooseHosts (
+    ctx: CommandContext, args: InventoryImportArgs, parsed: InventoryParseResult, source: InventorySource, existing: ExistingHost[],
+    interactive: boolean, baseGroup: string | undefined, groupGiven: boolean,
+): Promise<{ chosen: InventoryHost[], baseGroup: string | undefined } | undefined> {
+    if (!interactive) {
+        const wanted = args.hosts ? new Set(args.hosts) : undefined
+        return { chosen: wanted ? parsed.hosts.filter(h => wanted.has(h.name)) : parsed.hosts, baseGroup }
+    }
+    if (!groupGiven) {
+        baseGroup = undefined
+    }
+    const chosen = await previewHosts(parsed, source.label, existing, baseGroup)
+    if (!chosen?.length) {
+        return undefined
+    }
+    if (!groupGiven) {
+        const picked = await pickGroup(ctx, t('Import {0} host(s) into which group? Inventory groups become sub-groups', chosen.length))
+        if (picked === null) {
+            return undefined
+        }
+        baseGroup = picked
+    }
+    return { chosen, baseGroup }
+}
+
+/**
+ * What to do with chosen hosts already in the host list: the `duplicates` argument (default: skip),
+ * or asked when interactive and there are such hosts; undefined when the question is dismissed.
+ */
+async function askDuplicatePolicy (args: InventoryImportArgs, chosen: InventoryHost[], existing: ExistingHost[], interactive: boolean): Promise<'skip' | 'update' | undefined> {
+    const editableDups = chosen.filter(h => existing.some(e => e.editable && sameTarget(e, h)))
+    if (!interactive || !editableDups.length) {
+        return args.duplicates ?? 'skip'
+    }
+    const update = t('Update them')
+    const skip = t('Skip them')
+    const answer = await vscode.window.showWarningMessage(
+        t('SSH: {0} of the chosen hosts are already in the host list (same address, port and user).', editableDups.length),
+        { modal: true, detail: t('Update replaces their key, jump host, proxy command and agent forwarding with the inventory values; their name and group stay.') },
+        skip, update,
+    )
+    if (!answer) {
+        return undefined
+    }
+    return answer === update ? 'update' : 'skip'
+}
+
+/** The command result of an applied plan, with its summary text */
+function buildResult (ctx: CommandContext, source: InventorySource, parsed: InventoryParseResult, chosen: InventoryHost[], plan: ImportPlan): InventoryImportResult {
+    const added = plan.add.map(e => ({
+        id: String(e.id), name: String(e.name), host: String(e.host), port: typeof e.port === 'number' ? e.port : 22,
+        user: typeof e.user === 'string' ? e.user : undefined, group: typeof e.group === 'string' ? e.group : undefined,
+    }))
+    const updated = [...plan.update.keys()]
+    const summary = importSummary(ctx, source, parsed, chosen, added, updated, plan.skipped)
+    return { format: parsed.format, added, updated, skipped: [...plan.skipped, ...parsed.excluded], problems: parsed.problems, summary }
+}
+
 async function importInventory (ctx: CommandContext, arg: unknown): Promise<InventoryImportResult | undefined> {
     const args = (arg && typeof arg === 'object' && !(arg instanceof GroupNode) && !(arg instanceof SectionNode) ? arg : {}) as InventoryImportArgs
     // SEC-26: no preview and no questions only in test mode
     const interactive = !ctx.testMode || (args.file === undefined && args.text === undefined)
-    let baseGroup: string | undefined | null = arg instanceof GroupNode && arg.source === 'settings' ? arg.path
+    const givenGroup = arg instanceof GroupNode && arg.source === 'settings' ? arg.path
         : arg instanceof SectionNode ? undefined : joinGroup(args.group, undefined)
     const groupGiven = arg instanceof GroupNode || arg instanceof SectionNode || args.group !== undefined
 
-    let source: { text: string, label: string, fileName?: string } | undefined
-    if (args.text !== undefined) {
-        source = { text: args.text, label: t('text'), fileName: args.file }
-    } else if (args.file !== undefined) {
-        source = { text: await fsp.readFile(args.file, 'utf8'), label: path.basename(args.file), fileName: args.file }
-    } else {
-        source = await pickSource()
-    }
+    const source = await readSource(args)
     if (!source) {
         return undefined
     }
     const parsed = parseInventory(source.text, args.format ?? 'auto', source.fileName)
     const existing = existingHosts(ctx)
-    const summarize = (chosen: InventoryHost[], added: InventoryImportResult['added'], updated: string[], skipped: InventoryImportResult['skipped']): string =>
-        formatImportSummary({ source: source.label, parsed, chosen, added, updated: updated.map(id => ctx.store.get(id)?.name ?? id), skipped })
 
     if (!parsed.hosts.length) {
-        const summary = summarize([], [], [], [])
+        const summary = importSummary(ctx, source, parsed, [], [], [], [])
         if (interactive || args.show) {
             await showOutput(t('Import summary'), summary, 'log')
             void vscode.window.showWarningMessage(t('SSH: no hosts found in {0}.', source.label))
@@ -169,67 +244,34 @@ async function importInventory (ctx: CommandContext, arg: unknown): Promise<Inve
         return { format: parsed.format, added: [], updated: [], skipped: [], problems: parsed.problems, summary }
     }
 
-    let chosen: InventoryHost[]
-    if (interactive) {
-        if (!groupGiven) {
-            baseGroup = undefined
-        }
-        const picked = await previewHosts(parsed, source.label, existing, baseGroup ?? undefined)
-        if (!picked?.length) {
-            return undefined
-        }
-        chosen = picked
-        if (!groupGiven) {
-            baseGroup = await pickGroup(ctx, t('Import {0} host(s) into which group? Inventory groups become sub-groups', chosen.length))
-            if (baseGroup === null) {
-                return undefined
-            }
-        }
-    } else {
-        const wanted = args.hosts ? new Set(args.hosts) : undefined
-        chosen = wanted ? parsed.hosts.filter(h => wanted.has(h.name)) : parsed.hosts
+    const choice = await chooseHosts(ctx, args, parsed, source, existing, interactive, givenGroup, groupGiven)
+    if (!choice) {
+        return undefined
+    }
+    const { chosen, baseGroup } = choice
+    const duplicates = await askDuplicatePolicy(args, chosen, existing, interactive)
+    if (!duplicates) {
+        return undefined
     }
 
-    let duplicates = args.duplicates ?? 'skip'
-    const editableDups = chosen.filter(h => existing.some(e => e.editable && sameTarget(e, h)))
-    if (interactive && editableDups.length) {
-        const update = t('Update them')
-        const skip = t('Skip them')
-        const answer = await vscode.window.showWarningMessage(
-            t('SSH: {0} of the chosen hosts are already in the host list (same address, port and user).', editableDups.length),
-            { modal: true, detail: t('Update replaces their key, jump host, proxy command and agent forwarding with the inventory values; their name and group stay.') },
-            skip, update,
-        )
-        if (!answer) {
-            return undefined
-        }
-        duplicates = answer === update ? 'update' : 'skip'
-    }
-
-    const plan = planImport(chosen, baseGroup ?? undefined, existing, duplicates, randomId)
+    const plan = planImport(chosen, baseGroup, existing, duplicates, randomId)
     await ctx.store.addHosts(plan.add)
     if (plan.update.size) {
         await ctx.store.updateHosts(plan.update)
     }
-    const added = plan.add.map(e => ({
-        id: String(e.id), name: String(e.name), host: String(e.host), port: typeof e.port === 'number' ? e.port : 22,
-        user: typeof e.user === 'string' ? e.user : undefined, group: typeof e.group === 'string' ? e.group : undefined,
-    }))
-    const updated = [...plan.update.keys()]
-    const summary = summarize(chosen, added, updated, plan.skipped)
-    const result: InventoryImportResult = { format: parsed.format, added, updated, skipped: [...plan.skipped, ...parsed.excluded], problems: parsed.problems, summary }
+    const result = buildResult(ctx, source, parsed, chosen, plan)
     for (const s of result.skipped) {
         ctx.logger.info(`inventory import: skipped ${s.name} (${s.reason})`)
     }
 
     const leftOut = chosen.some(h => h.skipped.length) || result.skipped.length > 0 || parsed.problems.length > 0
     if (args.show || (interactive && leftOut)) {
-        await showOutput(t('Import summary'), summary, 'log')
+        await showOutput(t('Import summary'), result.summary, 'log')
     }
     if (interactive) {
-        void vscode.window.showInformationMessage(updated.length
-            ? t('SSH: imported {0} host(s) and updated {1}. Passwords are not imported; you are asked on the first connection.', added.length, updated.length)
-            : t('SSH: imported {0} host(s). Passwords are not imported; you are asked on the first connection.', added.length))
+        void vscode.window.showInformationMessage(result.updated.length
+            ? t('SSH: imported {0} host(s) and updated {1}. Passwords are not imported; you are asked on the first connection.', result.added.length, result.updated.length)
+            : t('SSH: imported {0} host(s). Passwords are not imported; you are asked on the first connection.', result.added.length))
     }
     return result
 }
