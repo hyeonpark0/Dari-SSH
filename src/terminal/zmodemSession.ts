@@ -669,7 +669,7 @@ export class ZmodemSender extends ZmodemSession {
                 const entry: TransferFile = { name: src.name, size: src.size, bytes: 0, status: 'failed' }
                 this.files.push(entry)
                 try {
-                    entry.status = await this.sendFile(src, entry, i + 1, sources.length, sources.length - i, bytesLeft)
+                    entry.status = await this.sendFile(src, entry, i + 1, sources.length, bytesLeft)
                 } finally {
                     await src.close?.().catch(() => undefined)
                 }
@@ -711,39 +711,13 @@ export class ZmodemSender extends ZmodemSession {
         }
     }
 
-    private async sendFile (src: FileSource, entry: TransferFile, index: number, count: number, filesLeft: number, bytesLeft: number): Promise<FileStatus> {
-        const info = fileInfo(src.name, src.size, src.mtime, filesLeft, bytesLeft)
-        const offer = (): Promise<void> => this.send(Buffer.concat([
-            this.header(ZFILE, flagBytes(ZCBIN)),
-            dataSubpacket(info, ZCRCW, this.use32, this.escapeControl),
-        ]))
-        await offer()
-        let pos: number | undefined
-        for (let tries = 0; pos === undefined;) {
-            const h = await this.next(this.opts.replyMs ?? 30000)
-            if (!h || h.type === ZNAK || h.type === ZRINIT) {
-                // No answer, a garbled ZFILE (ZNAK) or rz still asking (ZRINIT): offer again
-                if (++tries > 5) {
-                    throw new TransferError(t('rz did not answer'))
-                }
-                await offer()
-                continue
-            }
-            switch (h.type) {
-                case ZRPOS:
-                    pos = headerPosition(h.bytes)
-                    break
-                case ZSKIP:
-                    return 'skipped'
-                case ZCRC:
-                    await this.send(hexHeader(ZCRC, positionBytes(await fileCrc(src))))
-                    break
-                case ZFIN: case ZABORT: case ZCAN: case ZFERR:
-                    throw new TransferError(t('cancelled by the server'))
-                default:
-                    break
-            }
+    /** `index` counts from 1 */
+    private async sendFile (src: FileSource, entry: TransferFile, index: number, count: number, bytesLeft: number): Promise<FileStatus> {
+        const start = await this.offerFile(src, fileInfo(src.name, src.size, src.mtime, count - index + 1, bytesLeft))
+        if (start === 'skipped') {
+            return 'skipped'
         }
+        let pos = start
         for (;;) {
             const stop = await this.sendData(src, entry, pos, index, count)
             if (stop) {
@@ -761,6 +735,39 @@ export class ZmodemSender extends ZmodemSession {
                 return 'skipped'
             }
             pos = headerPosition(answer.bytes)
+        }
+    }
+
+    /** Offers the file (ZFILE with `info`) until rz answers: the position to send from, or 'skipped' */
+    private async offerFile (src: FileSource, info: Buffer): Promise<number | 'skipped'> {
+        const offer = (): Promise<void> => this.send(Buffer.concat([
+            this.header(ZFILE, flagBytes(ZCBIN)),
+            dataSubpacket(info, ZCRCW, this.use32, this.escapeControl),
+        ]))
+        await offer()
+        for (let tries = 0; ;) {
+            const h = await this.next(this.opts.replyMs ?? 30000)
+            if (!h || h.type === ZNAK || h.type === ZRINIT) {
+                // No answer, a garbled ZFILE (ZNAK) or rz still asking (ZRINIT): offer again
+                if (++tries > 5) {
+                    throw new TransferError(t('rz did not answer'))
+                }
+                await offer()
+                continue
+            }
+            switch (h.type) {
+                case ZRPOS:
+                    return headerPosition(h.bytes)
+                case ZSKIP:
+                    return 'skipped'
+                case ZCRC:
+                    await this.send(hexHeader(ZCRC, positionBytes(await fileCrc(src))))
+                    break
+                case ZFIN: case ZABORT: case ZCAN: case ZFERR:
+                    throw new TransferError(t('cancelled by the server'))
+                default:
+                    break
+            }
         }
     }
 
