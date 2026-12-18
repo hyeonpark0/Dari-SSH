@@ -234,7 +234,8 @@ export class GmtController implements vscode.TreeDataProvider<GmtItem>, vscode.D
             ti.description = item.account.username !== item.account.name ? item.account.username : undefined
             ti.tooltip = t('Open an SSH terminal to {0}@{1} through GMTerminal', item.account.name, item.asset.name)
             ti.contextValue = `gmt.account${allow.files ? '.files' : ''}${allow.forward || allow.remoteForward ? '.forward' : ''}`
-            ti.iconPath = new vscode.ThemeIcon(this.connectedTo(item) ? 'vm-running' : 'account', this.connectedTo(item) ? new vscode.ThemeColor('charts.green') : undefined)
+            const connected = this.connectedTo(item)
+            ti.iconPath = new vscode.ThemeIcon(connected ? 'vm-running' : 'account', connected ? new vscode.ThemeColor('charts.green') : undefined)
             ti.command = { command: 'dari.gmtConnect', title: t('Open terminal'), arguments: [item] }
             return ti
         }
