@@ -325,31 +325,47 @@ function pickKey (title: string, items: KeyItem[], placeholder: string): Promise
     })
 }
 
+/** The list items: "Re-check now" for a focused host, then one entry per stored key */
+function hostKeyItems (ctx: CommandContext, focus: HostProfile | undefined, records: HostKeyRecord[], profiles: HostProfile[]): KeyItem[] {
+    const items: KeyItem[] = []
+    if (focus) {
+        items.push({
+            label: t('$(sync) Re-check {0} now', focus.name),
+            detail: t('Connects without logging in and compares the key the server shows with the stored one'),
+            recheck: focus,
+            alwaysShow: true,
+        })
+    }
+    for (const r of records) {
+        const users = profilesForRecord(r, profiles)
+        const icon = r.marker === 'revoked' ? 'error' : r.marker === 'cert-authority' ? 'workspace-trusted' : 'key'
+        items.push({
+            label: `$(${icon}) ${recordHostsLabel(r, users)}`,
+            description: `${r.marker ? `@${r.marker} ` : ''}${r.keyType}  ${r.fingerprint}`,
+            detail: [sourceLabel(ctx, r), users.length ? t('Used by: {0}', users.map(p => p.name).join(', ')) : t('Not used by a host in the list')].join(' · '),
+            record: r,
+            users,
+        })
+    }
+    return items
+}
+
+/** The action menu of one stored key (when it was accepted rather than a button pressed) */
+async function pickRecordCommand (ctx: CommandContext, record: HostKeyRecord, users: HostProfile[], target: HostProfile | undefined): Promise<KeyCommand | undefined> {
+    const actions: (vscode.QuickPickItem & { command: KeyCommand })[] = [
+        { label: t('$(copy) Copy fingerprint'), description: record.fingerprint, command: 'copy' },
+        ...(target ? [{ label: t('$(sync) Re-check now'), description: t('connects to {0} without logging in', addressOf(target)), command: 'recheck' as const }] : []),
+        { label: t('$(trash) Remove…'), description: sourceLabel(ctx, record), command: 'remove' },
+    ]
+    return (await vscode.window.showQuickPick(actions, { title: recordHostsLabel(record, users), placeHolder: `${record.keyType} ${record.fingerprint}` }))?.command
+}
+
 async function manageInteractive (ctx: CommandContext, catalog: HostKeyCatalog, focus: HostProfile | undefined): Promise<void> {
     for (;;) {
         const profiles = ctx.store.all()
         const all = await catalog.list()
         const records = focus ? recordsForHost(all, focus.host, focus.port) : all
-        const items: KeyItem[] = []
-        if (focus) {
-            items.push({
-                label: t('$(sync) Re-check {0} now', focus.name),
-                detail: t('Connects without logging in and compares the key the server shows with the stored one'),
-                recheck: focus,
-                alwaysShow: true,
-            })
-        }
-        for (const r of records) {
-            const users = profilesForRecord(r, profiles)
-            const icon = r.marker === 'revoked' ? 'error' : r.marker === 'cert-authority' ? 'workspace-trusted' : 'key'
-            items.push({
-                label: `$(${icon}) ${recordHostsLabel(r, users)}`,
-                description: `${r.marker ? `@${r.marker} ` : ''}${r.keyType}  ${r.fingerprint}`,
-                detail: [sourceLabel(ctx, r), users.length ? t('Used by: {0}', users.map(p => p.name).join(', ')) : t('Not used by a host in the list')].join(' · '),
-                record: r,
-                users,
-            })
-        }
+        const items = hostKeyItems(ctx, focus, records, profiles)
         if (!items.length) {
             void vscode.window.showInformationMessage(t('No host keys are stored yet ({0}).', tildify(ctx.knownHosts.filePath)))
             return
@@ -367,15 +383,7 @@ async function manageInteractive (ctx: CommandContext, catalog: HostKeyCatalog, 
         const record = item.record!
         const users = item.users ?? []
         const target = recheckTarget(record, users)
-        let command = picked.command
-        if (!command) {
-            const actions: (vscode.QuickPickItem & { command: KeyCommand })[] = [
-                { label: t('$(copy) Copy fingerprint'), description: record.fingerprint, command: 'copy' },
-                ...(target ? [{ label: t('$(sync) Re-check now'), description: t('connects to {0} without logging in', addressOf(target)), command: 'recheck' as const }] : []),
-                { label: t('$(trash) Remove…'), description: sourceLabel(ctx, record), command: 'remove' },
-            ]
-            command = (await vscode.window.showQuickPick(actions, { title: recordHostsLabel(record, users), placeHolder: `${record.keyType} ${record.fingerprint}` }))?.command
-        }
+        const command = picked.command ?? await pickRecordCommand(ctx, record, users, target)
         if (command === 'copy') {
             await copyFingerprint(record.fingerprint)
             return
