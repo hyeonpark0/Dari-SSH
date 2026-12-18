@@ -22,6 +22,7 @@ import { sshTerminalOptions } from '../terminal/sshPty'
 import { CommandContext, hostArg, resolveHost, withConnection } from './common'
 import type { Register } from './commands'
 import { showOutput } from './outputDocument'
+import { offerTerminal } from './sudoTerminal'
 
 export interface FirewallResult extends FirewallReport {
     findings: PortFinding[]
@@ -72,10 +73,8 @@ async function needsRoot (ctx: CommandContext, profile: HostProfile, r: Firewall
         void vscode.window.showWarningMessage(t('{0}: reading the firewall ({1}) needs root, and there is no sudo on the server.', profile.name, kindLabel(r)))
         return
     }
-    const run = t('Run in Terminal')
-    if (await vscode.window.showWarningMessage(t('{0}: reading the firewall ({1}) needs root, and sudo wants a password. Run "sudo {2}" in a terminal?', profile.name, kindLabel(r), command), run) === run) {
-        inTerminal(ctx, profile, `sudo ${command}`, true)
-    }
+    await offerTerminal(t('{0}: reading the firewall ({1}) needs root, and sudo wants a password. Run "sudo {2}" in a terminal?', profile.name, kindLabel(r), command),
+        () => inTerminal(ctx, profile, `sudo ${command}`, true))
 }
 
 async function allowPort (ctx: CommandContext, profile: HostProfile, r: FirewallReport, value?: string): Promise<void> {

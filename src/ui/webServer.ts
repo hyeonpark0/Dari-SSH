@@ -22,28 +22,18 @@ import { runsUnattended } from '../core/unattended'
 import { errorMessage, plainLabel } from '../core/util'
 import { HostProfile } from '../config/profile'
 import { sftpUri } from '../sftp/sftpFileSystem'
-import { classifySudoError } from '../ssh/systemd'
 import {
     ActionStep, actionScript, DebianSite, followLogScript, LogAccess, logAccessScript, parseActionOutput, parseLogAccess, parseWebServers, reloadStep,
     siteLabel, siteStep, StepResult, terminalCommand, testStep, WEB_SCRIPT, WebServer, WebServerReport, WebSite,
 } from '../ssh/webServer'
+import { classifyStepResults, WebActionResult } from '../ssh/webSteps'
 import { CommandContext, hostArg, resolveHost, withConnection } from './common'
 import type { Register } from './commands'
 import { openStreamTerminal } from './followFile'
 import { showOutput } from './outputDocument'
-import { runInTerminal } from './services'
+import { offerSudoInTerminal } from './sudoTerminal'
 
-export interface WebActionResult {
-    ok: boolean
-    /**
-     * password: sudo wants one (a terminal was offered); denied: this account may not use sudo for it;
-     * test: the config test failed (nothing was reloaded); failed: another step failed
-     */
-    problem?: 'password' | 'denied' | 'test' | 'failed'
-    message?: string
-    steps: StepResult[]
-    reloaded: boolean
-}
+export type { WebActionResult }
 
 function serverName (s: WebServer): string {
     return s.kind === 'nginx' ? 'nginx' : 'Apache'
@@ -70,31 +60,11 @@ async function runSteps (ctx: CommandContext, profile: HostProfile, uid: number,
     } catch {
         throw new Error(t('{0}: {1}', profile.name, r.stderr.trim() || t('exit code {0}', String(r.code))))
     }
-    const reloaded = results.some(x => x.name === 'reload' && x.code === 0)
-    const last = results[results.length - 1]
-    if (results.length === steps.length && last.code === 0) {
-        return { ok: true, steps: results, reloaded }
+    const result = classifyStepResults(results, steps.length, uid, r.stderr.trim() || t('exit code {0}', String(r.code)))
+    if (result.problem === 'password' && interactive) {
+        void offerSudoInTerminal(ctx, profile, terminalCommand(steps))
     }
-    if (!last) {
-        return { ok: false, problem: 'failed', message: r.stderr.trim() || t('exit code {0}', String(r.code)), steps: results, reloaded }
-    }
-    const sudo = uid !== 0 ? classifySudoError(last.code, last.output) : 'other'
-    if (sudo === 'password') {
-        if (interactive) {
-            const inTerminal = t('Run in Terminal')
-            const command = terminalCommand(steps)
-            void vscode.window.showWarningMessage(t('{0}: sudo needs a password for "{1}". Run it in a terminal, where sudo can ask?', profile.name, command), inTerminal).then(pick => {
-                if (pick === inTerminal) {
-                    runInTerminal(ctx, profile, command)
-                }
-            })
-        }
-        return { ok: false, problem: 'password', message: last.output, steps: results, reloaded }
-    }
-    if (sudo === 'denied' || sudo === 'missing') {
-        return { ok: false, problem: 'denied', message: last.output, steps: results, reloaded }
-    }
-    return { ok: false, problem: last.name === 'test' ? 'test' : 'failed', message: last.output, steps: results, reloaded }
+    return result
 }
 
 function testOutput (result: WebActionResult): string {
@@ -110,6 +80,24 @@ async function showTest (profile: HostProfile, s: WebServer, result: WebActionRe
 
 function deniedMessage (profile: HostProfile, s: WebServer): string {
     return t('{0}: this needs root, and this account may not use sudo for {1}', profile.name, serverName(s))
+}
+
+/**
+ * Says why the steps failed: a failed config test shows its output (then `onTest` when interactive);
+ * denied and failed are shown when interactive, `failed` making the message from the step's output.
+ */
+async function reportFailure (profile: HostProfile, s: WebServer, result: WebActionResult, interactive: boolean,
+    onTest: () => Promise<void>, failed: (message: string) => string): Promise<void> {
+    if (result.problem === 'test') {
+        await showTest(profile, s, result)
+        if (interactive) {
+            await onTest()
+        }
+    } else if (interactive && result.problem === 'denied') {
+        void vscode.window.showErrorMessage(deniedMessage(profile, s))
+    } else if (interactive && result.problem === 'failed') {
+        void vscode.window.showErrorMessage(failed(result.message || t('no error message')))
+    }
 }
 
 async function testConfig (ctx: CommandContext, profile: HostProfile, uid: number, s: WebServer, interactive: boolean): Promise<WebActionResult> {
@@ -141,16 +129,9 @@ async function reload (ctx: CommandContext, profile: HostProfile, uid: number, s
         void vscode.window.setStatusBarMessage(`$(check) ${t('{0}: {1} reloaded', profile.name, serverName(s))}`, 5000)
         return result
     }
-    if (result.problem === 'test') {
-        await showTest(profile, s, result)
-        if (interactive) {
-            void vscode.window.showErrorMessage(t('{0}: the {1} config test failed, so it was not reloaded', profile.name, serverName(s)))
-        }
-    } else if (interactive && result.problem === 'denied') {
-        void vscode.window.showErrorMessage(deniedMessage(profile, s))
-    } else if (interactive && result.problem === 'failed') {
-        void vscode.window.showErrorMessage(t('{0}: reloading {1} failed: {2}', profile.name, serverName(s), result.message || t('no error message')))
-    }
+    await reportFailure(profile, s, result, interactive, async () => {
+        void vscode.window.showErrorMessage(t('{0}: the {1} config test failed, so it was not reloaded', profile.name, serverName(s)))
+    }, message => t('{0}: reloading {1} failed: {2}', profile.name, serverName(s), message))
     return result
 }
 
@@ -171,44 +152,47 @@ async function confirmSite (profile: HostProfile, s: WebServer, site: DebianSite
     }, yes) === yes
 }
 
+type SiteOptions = { interactive: boolean, reload?: boolean }
+
+/**
+ * After a site change whose config test passed: the reload when asked for, or (interactive) offered;
+ * its result follows the change's steps. Without a reload, the change's own result.
+ */
+async function offerReload (ctx: CommandContext, profile: HostProfile, uid: number, s: WebServer, site: DebianSite, enable: boolean, opts: SiteOptions,
+    result: WebActionResult): Promise<WebActionResult> {
+    if (!opts.reload) {
+        if (!opts.interactive) {
+            return result
+        }
+        const now = t('Reload')
+        const pick = await vscode.window.showInformationMessage(enable
+            ? t('{0}: {1} enabled and the config test passed. Reload {2} now?', profile.name, site.name, serverName(s))
+            : t('{0}: {1} disabled and the config test passed. Reload {2} now?', profile.name, site.name, serverName(s)), now)
+        if (pick !== now) {
+            return result
+        }
+    }
+    const r = await reload(ctx, profile, uid, s, opts.interactive)
+    return { ...r, steps: [...result.steps, ...r.steps] }
+}
+
 /** Enables or disables a Debian site, tests the config, then (interactive) offers the reload or the undo */
-async function changeSite (ctx: CommandContext, profile: HostProfile, uid: number, s: WebServer, site: DebianSite, enable: boolean, opts: { interactive: boolean, reload?: boolean }): Promise<WebActionResult> {
+async function changeSite (ctx: CommandContext, profile: HostProfile, uid: number, s: WebServer, site: DebianSite, enable: boolean, opts: SiteOptions): Promise<WebActionResult> {
     const step = siteStep(s, site, enable)
     const progress = enable ? t('Enabling {0}…', site.name) : t('Disabling {0}…', site.name)
     const result = await runSteps(ctx, profile, uid, [step, testStep(s)], progress, opts.interactive)
     if (result.ok) {
-        if (opts.reload) {
-            const r = await reload(ctx, profile, uid, s, opts.interactive)
-            return { ...r, steps: [...result.steps, ...r.steps] }
-        }
-        if (opts.interactive) {
-            const now = t('Reload')
-            const pick = await vscode.window.showInformationMessage(enable
-                ? t('{0}: {1} enabled and the config test passed. Reload {2} now?', profile.name, site.name, serverName(s))
-                : t('{0}: {1} disabled and the config test passed. Reload {2} now?', profile.name, site.name, serverName(s)), now)
-            if (pick === now) {
-                const r = await reload(ctx, profile, uid, s, true)
-                return { ...r, steps: [...result.steps, ...r.steps] }
-            }
-        }
-        return result
+        return offerReload(ctx, profile, uid, s, site, enable, opts, result)
     }
-    if (result.problem === 'test') {
-        await showTest(profile, s, result)
-        if (opts.interactive) {
-            const undo = t('Undo')
-            const pick = await vscode.window.showErrorMessage(enable
-                ? t('{0}: with {1} enabled the {2} config test fails; nothing was reloaded.', profile.name, site.name, serverName(s))
-                : t('{0}: with {1} disabled the {2} config test fails; nothing was reloaded.', profile.name, site.name, serverName(s)), undo)
-            if (pick === undo) {
-                await changeSite(ctx, profile, uid, s, afterChange(s, site, enable), !enable, { interactive: true })
-            }
+    await reportFailure(profile, s, result, opts.interactive, async () => {
+        const undo = t('Undo')
+        const pick = await vscode.window.showErrorMessage(enable
+            ? t('{0}: with {1} enabled the {2} config test fails; nothing was reloaded.', profile.name, site.name, serverName(s))
+            : t('{0}: with {1} disabled the {2} config test fails; nothing was reloaded.', profile.name, site.name, serverName(s)), undo)
+        if (pick === undo) {
+            await changeSite(ctx, profile, uid, s, afterChange(s, site, enable), !enable, { interactive: true })
         }
-    } else if (opts.interactive && result.problem === 'denied') {
-        void vscode.window.showErrorMessage(deniedMessage(profile, s))
-    } else if (opts.interactive && result.problem === 'failed') {
-        void vscode.window.showErrorMessage(t('{0}: {1}', site.name, result.message || t('no error message')))
-    }
+    }, message => t('{0}: {1}', site.name, message))
     return result
 }
 
@@ -236,12 +220,7 @@ async function followLog (ctx: CommandContext, profile: HostProfile, path: strin
         }
     } else if (interactive) {
         if (/password is required|terminal is required/.test(access.message ?? '')) {
-            const inTerminal = t('Run in Terminal')
-            const command = terminalCommand([{ name: 'tail', argv: ['tail', '-n', '200', '-F', '--', path] }])
-            const pick = await vscode.window.showWarningMessage(t('{0}: sudo needs a password for "{1}". Run it in a terminal, where sudo can ask?', profile.name, command), inTerminal)
-            if (pick === inTerminal) {
-                runInTerminal(ctx, profile, command)
-            }
+            await offerSudoInTerminal(ctx, profile, terminalCommand([{ name: 'tail', argv: ['tail', '-n', '200', '-F', '--', path] }]))
         } else {
             void vscode.window.showErrorMessage(t('{0}: cannot read {1}{2}', profile.name, path, access.message ? ` (${access.message})` : ''))
         }

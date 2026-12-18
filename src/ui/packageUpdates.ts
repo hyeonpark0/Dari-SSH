@@ -19,6 +19,7 @@ import { classifySudoError } from '../ssh/systemd'
 import { sshTerminalOptions } from '../terminal/sshPty'
 import { CommandContext, hostArg, resolveHost, withConnection } from './common'
 import type { Register } from './commands'
+import { offerTerminal } from './sudoTerminal'
 
 /** Older package lists than this are called out */
 const STALE_SECONDS = 7 * 24 * 3600
@@ -68,10 +69,8 @@ async function refresh (ctx: CommandContext, profile: HostProfile, report: Updat
     }
     const stderr = r.stderr.trim()
     if (how.needsRoot && !root && classifySudoError(r.code, stderr) !== 'other') {
-        const run = t('Run in Terminal')
-        if (await vscode.window.showWarningMessage(t('{0}: refreshing the package lists needs root, and sudo wants a password. Run "sudo {1}" in a terminal?', profile.name, how.command), run) === run) {
-            inTerminal(ctx, profile, ` sudo ${how.command}`)
-        }
+        await offerTerminal(t('{0}: refreshing the package lists needs root, and sudo wants a password. Run "sudo {1}" in a terminal?', profile.name, how.command),
+            () => inTerminal(ctx, profile, ` sudo ${how.command}`))
         return false
     }
     throw new Error(t('{0}: {1} failed: {2}', profile.name, how.command, stderr.split('\n').slice(-3).join(' / ') || t('exit code {0}', String(r.code))))

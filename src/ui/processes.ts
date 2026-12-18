@@ -19,9 +19,9 @@ import {
 } from '../ssh/processes'
 import { formatBytes } from '../ssh/serverStatus'
 import { classifySudoError } from '../ssh/systemd'
-import { sshTerminalOptions } from '../terminal/sshPty'
 import { CommandContext, hostArg, resolveHost, withConnection } from './common'
 import type { Register } from './commands'
+import { offerTerminal, runInTerminal } from './sudoTerminal'
 
 async function listProcesses (ctx: CommandContext, profile: HostProfile): Promise<ProcessList> {
     return withConnection(ctx, profile, async conn => {
@@ -36,6 +36,12 @@ async function listProcesses (ctx: CommandContext, profile: HostProfile): Promis
 
 function label (p: Process): string {
     return `${p.name} (${p.pid})`
+}
+
+/** sudo needs a password to end another account's process: offers a terminal where sudo can ask */
+async function offerKillInTerminal (ctx: CommandContext, profile: HostProfile, p: Process, signal: Signal): Promise<void> {
+    await offerTerminal(t('{0}: {1} belongs to {2}, and sudo needs a password to end it. Run it in a terminal, where sudo can ask?', profile.name, label(p), p.user),
+        () => runInTerminal(ctx, profile, terminalKillCommand(p.pid, signal), 'close'))
 }
 
 /** Ends the process; follows up with SIGKILL, a terminal for sudo, or why it failed */
@@ -62,18 +68,12 @@ async function end (ctx: CommandContext, profile: HostProfile, myUid: number, p:
         }
     }
     const stderr = r.stderr.trim()
-    if (r.code === KILL_FAILED && sudo && classifySudoError(r.code, stderr) === 'password' && interactive) {
-        const inTerminal = t('Run in Terminal')
-        const pick = await vscode.window.showWarningMessage(
-            t('{0}: {1} belongs to {2}, and sudo needs a password to end it. Run it in a terminal, where sudo can ask?', profile.name, label(p), p.user), inTerminal)
-        if (pick === inTerminal) {
-            const terminal = vscode.window.createTerminal({ ...sshTerminalOptions(profile, ctx.manager, ctx.logger), iconPath: new vscode.ThemeIcon('close') })
-            terminal.show()
-            terminal.sendText(` ${terminalKillCommand(p.pid, signal)}`, true)
-        }
+    const problem = r.code === KILL_FAILED && sudo ? classifySudoError(r.code, stderr) : 'other'
+    if (problem === 'password' && interactive) {
+        await offerKillInTerminal(ctx, profile, p, signal)
         return
     }
-    if (r.code === KILL_FAILED && sudo && classifySudoError(r.code, stderr) !== 'other') {
+    if (problem !== 'other') {
         throw new Error(t('{0}: {1} belongs to {2}; ending it needs root, and this account may not use sudo for kill', profile.name, label(p), p.user))
     }
     throw new Error(t('Could not end {0}: {1}', label(p), stderr || t('exit code {0}', String(r.code))))

@@ -17,11 +17,11 @@ import {
     actionCommand, catCommand, classifySudoError, isAccessDenied, isNotable, journalScript, listScript, parseServiceList, Service,
     ServiceAction, ServiceList, shortName, statusCommand, SystemctlCommand, terminalActionCommand,
 } from '../ssh/systemd'
-import { sshTerminalOptions } from '../terminal/sshPty'
 import { CommandContext, hostArg, resolveHost, withConnection } from './common'
 import type { Register } from './commands'
 import { openStreamTerminal } from './followFile'
-import { showOutput } from './outputDocument'
+import { showRemoteText } from './remoteText'
+import { offerSudoInTerminal } from './sudoTerminal'
 
 type Action = ServiceAction | 'journal' | 'status' | 'cat' | 'copy'
 const ACTIONS: Action[] = ['journal', 'status', 'start', 'stop', 'restart', 'reload', 'enable', 'disable', 'cat', 'copy']
@@ -109,15 +109,6 @@ function available (s: Service, action: Action): boolean {
     }
 }
 
-/** Types a `sudo …` command into a new SSH terminal: sudo asks for the password there */
-export function runInTerminal (ctx: CommandContext, profile: HostProfile, command: string): void {
-    const options = sshTerminalOptions(profile, ctx.manager, ctx.logger)
-    const terminal = vscode.window.createTerminal({ ...options, iconPath: new vscode.ThemeIcon('server-process') })
-    terminal.show()
-    // Queued until the shell is open; the leading space keeps it out of the shell history
-    terminal.sendText(` ${command}`, true)
-}
-
 export type SystemctlChange =
     | { ok: true }
     /** sudo wants a password: a terminal was offered */
@@ -152,13 +143,7 @@ export async function systemctlChange (ctx: CommandContext, profile: HostProfile
     if (systemctl !== 'systemctl' && !isAccessDenied(stderr)) {
         const problem = classifySudoError(r.code, stderr)
         if (problem === 'password') {
-            const inTerminal = t('Run in Terminal')
-            void vscode.window.showWarningMessage(
-                t('{0}: sudo needs a password for "{1}". Run it in a terminal, where sudo can ask?', profile.name, opts.display), inTerminal).then(pick => {
-                if (pick === inTerminal) {
-                    runInTerminal(ctx, profile, opts.terminal)
-                }
-            })
+            void offerSudoInTerminal(ctx, profile, opts.terminal, opts.display)
             return { ok: false, problem: 'password' }
         }
         if (problem === 'denied' || problem === 'missing') {
@@ -233,12 +218,8 @@ async function runAction (ctx: CommandContext, profile: HostProfile, uid: number
             return
         case 'status':
         case 'cat': {
-            const r = await withConnection(ctx, profile, conn => conn.exec(sh(action === 'status' ? statusCommand(s.unit) : catCommand(s.unit)), { maxBytes: 4 * 1024 * 1024 }))
-            const text = r.stdout.toString('utf8')
-            if (!text.trim()) {
-                throw new Error(r.stderr.trim() || t('exit code {0}', String(r.code)))
-            }
-            await showOutput(action === 'status' ? t('{0} status ({1})', name, profile.name) : `${s.unit} (${profile.name})`, text, action === 'status' ? 'log' : 'ini')
+            await showRemoteText(ctx, profile, action === 'status' ? statusCommand(s.unit) : catCommand(s.unit),
+                action === 'status' ? t('{0} status ({1})', name, profile.name) : `${s.unit} (${profile.name})`, action === 'status' ? 'log' : 'ini')
             return
         }
         case 'copy':

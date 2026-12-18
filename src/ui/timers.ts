@@ -16,7 +16,6 @@ import { t } from '../core/l10n'
 import { runsUnattended } from '../core/unattended'
 import { errorMessage } from '../core/util'
 import { HostProfile } from '../config/profile'
-import { sh } from '../sftp/shellFs'
 import { actionCommand, journalScript, shortName, statusCommand, SystemctlCommand, terminalActionCommand } from '../ssh/systemd'
 import {
     activatedService, parseTimerList, serviceFailed, shortTimerName, terminalTimerActionCommand, Timer, TimerAction, timerActionCommand,
@@ -25,7 +24,7 @@ import {
 import { CommandContext, hostArg, resolveHost, withConnection } from './common'
 import type { Register } from './commands'
 import { openStreamTerminal } from './followFile'
-import { showOutput } from './outputDocument'
+import { showRemoteText } from './remoteText'
 import { SystemctlChange, systemctlChange } from './services'
 
 type Action = TimerAction | 'run' | 'journal' | 'status' | 'cat' | 'copy'
@@ -226,13 +225,8 @@ async function runAction (ctx: CommandContext, profile: HostProfile, uid: number
         case 'status':
         case 'cat': {
             const command = action === 'status' ? statusCommand(service) : timerCatCommand(tm)
-            const r = await withConnection(ctx, profile, conn => conn.exec(sh(command), { maxBytes: 4 * 1024 * 1024 }))
-            const text = r.stdout.toString('utf8')
-            if (!text.trim()) {
-                throw new Error(r.stderr.trim() || t('exit code {0}', String(r.code)))
-            }
-            await showOutput(action === 'status' ? t('{0} status ({1})', shortName(service), profile.name) : `${tm.unit} (${profile.name})`, text, action === 'status' ? 'log' : 'ini')
-            return text
+            return showRemoteText(ctx, profile, command,
+                action === 'status' ? t('{0} status ({1})', shortName(service), profile.name) : `${tm.unit} (${profile.name})`, action === 'status' ? 'log' : 'ini')
         }
         case 'copy':
             await vscode.env.clipboard.writeText(tm.unit)
