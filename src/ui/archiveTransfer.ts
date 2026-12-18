@@ -16,7 +16,7 @@ import { SshConnection } from '../ssh/connection'
 import { SFTP_SCHEME, sftpUri } from '../sftp/sftpFileSystem'
 import { countEntries } from '../sftp/tarLocal'
 import {
-    ARCHIVE_SUGGEST_ENTRIES, downloadArchive, parseTarProbe, Progress, splitRemoteFolder, TAR_PROBE, TarProbe,
+    ARCHIVE_SUGGEST_ENTRIES, downloadArchive, DownloadResult, parseTarProbe, Progress, splitRemoteFolder, TAR_PROBE, TarProbe,
     TarTransferError, uploadArchive,
 } from '../sftp/tarTransfer'
 import { DEFAULT_IGNORE } from '../sync/syncMap'
@@ -82,6 +82,25 @@ async function pickExclusions (title: string): Promise<string[] | undefined> {
 async function probe (conn: SshConnection): Promise<TarProbe> {
     const r = await conn.exec(TAR_PROBE, { maxBytes: 64 * 1024 })
     return parseTarProbe(r.stdout.toString('utf8'))
+}
+
+/**
+ * Probes the server's tar and logs what it found. Without tar, explains it and offers the
+ * file-by-file `sftpFallback`, then returns undefined.
+ */
+async function probeTar (ctx: CommandContext, profile: HostProfile, conn: SshConnection, title: string, sftpFallback: () => Promise<unknown>): Promise<TarProbe | undefined> {
+    const tar = await probe(conn)
+    ctx.logger.info(`${profile.name}: tar ${tar.tar ? tar.flavor : 'missing'}, gzip ${tar.gzip ? 'yes' : 'no'}`)
+    if (!tar.tar) {
+        await reportTransferError(ctx, title, new TarTransferError('missing', 'tar'), sftpFallback)
+        return undefined
+    }
+    return tar
+}
+
+/** Logs a finished transfer of `from` */
+function logTransfer (ctx: CommandContext, profile: HostProfile, from: string, s: ArchiveTransferSummary): void {
+    ctx.logger.info(`${profile.name}: archive ${s.direction} ${from} → ${s.target}: ${s.files} files, ${s.bytes} bytes, ${s.transferred} over SSH, ${s.seconds.toFixed(2)} s`)
 }
 
 function progressMessage (p: Progress, started: number, direction: 'download' | 'upload'): string {
@@ -182,7 +201,6 @@ export async function downloadFolderArchive (ctx: CommandContext, clicked: unkno
     }
     const profile = profileOf(ctx, uri)
     const title = t('Download {0} as an archive', splitRemoteFolder(uri.path).name)
-    let remotePath = uri.path
 
     let mode: 'extract' | 'save' | undefined = args.saveAs ? 'save' : args.to ? 'extract' : undefined
     if (!mode) {
@@ -200,75 +218,33 @@ export async function downloadFolderArchive (ctx: CommandContext, clicked: unkno
         return undefined
     }
 
+    const sftpDownload = (): Promise<unknown> => Promise.resolve(vscode.commands.executeCommand('dari.download', uri))
     return withConnection(ctx, profile, async conn => {
-        const tar = await probe(conn)
-        ctx.logger.info(`${profile.name}: tar ${tar.tar ? tar.flavor : 'missing'}, gzip ${tar.gzip ? 'yes' : 'no'}`)
-        const sftpDownload = (): Promise<unknown> => Promise.resolve(vscode.commands.executeCommand('dari.download', uri))
-        if (!tar.tar) {
-            await reportTransferError(ctx, title, new TarTransferError('missing', 'tar'), sftpDownload)
+        const tar = await probeTar(ctx, profile, conn, title, sftpDownload)
+        if (!tar) {
             return undefined
         }
-        if ((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.SymbolicLink) {
-            // tar would pack the link itself: pack the folder it points to
-            const real = await conn.exec(`cd -- ${shellQuote(uri.path)} && pwd -P`)
-            const resolved = real.stdout.toString('utf8').trim()
-            if (real.code === 0 && resolved.startsWith('/') && resolved !== '/') {
-                remotePath = resolved
-            }
-        }
+        const remotePath = await resolveRealPath(conn, uri)
         const { name } = splitRemoteFolder(remotePath)
-
-        let dest: string | undefined
-        if (mode === 'extract') {
-            dest = args.to ?? (await vscode.window.showOpenDialog({
-                title: t('Select a folder to download to'), canSelectFiles: false, canSelectFolders: true, openLabel: t('Save here'),
-            }))?.[0]?.fsPath
-            if (!dest) {
-                return undefined
-            }
-            const into = path.join(dest, name)
-            if (fs.existsSync(into) && !args.merge && !await confirmMerge(into)) {
-                return undefined
-            }
-        } else {
-            const fileName = `${name}${tar.gzip ? '.tar.gz' : '.tar'}`
-            dest = args.saveAs ?? (await vscode.window.showSaveDialog({
-                title,
-                defaultUri: vscode.Uri.file(path.join(vscode.workspace.workspaceFolders?.find(f => f.uri.scheme === 'file')?.uri.fsPath ?? os.homedir(), fileName)),
-                filters: { [t('Archive')]: [tar.gzip ? 'gz' : 'tar'] },
-            }))?.fsPath
-            if (!dest) {
-                return undefined
-            }
+        const dest = await pickDownloadDest(args, mode, name, tar.gzip, title)
+        if (!dest) {
+            return undefined
         }
 
         const started = Date.now()
         try {
             const r = await withTransferProgress(title, 'download', (signal, onProgress) => downloadArchive(
                 command => conn.openExec(command), remotePath, { gzip: tar.gzip, exclude, signal, onProgress },
-                mode === 'extract' ? { kind: 'extract', dest: dest!, exclude } : { kind: 'save', file: dest! },
+                mode === 'extract' ? { kind: 'extract', dest, exclude } : { kind: 'save', file: dest },
             ))
-            const x = r.extracted
-            const summary: ArchiveTransferSummary = {
-                direction: 'download',
-                files: x?.files ?? r.entries,
-                directories: x?.directories ?? 0,
-                symlinks: x?.symlinks ?? 0,
-                bytes: x?.bytes ?? r.transferred,
-                transferred: r.transferred,
-                seconds: (Date.now() - started) / 1000,
-                target: mode === 'extract' ? path.join(dest!, name) : dest!,
-                linksNotCreated: x?.linksNotCreated ?? [],
-                linksOutside: x?.linksOutside ?? [],
-                warnings: r.warnings,
-            }
-            ctx.logger.info(`${profile.name}: archive download ${uri.path} → ${summary.target}: ${summary.files} files, ${summary.bytes} bytes, ${summary.transferred} over SSH, ${summary.seconds.toFixed(2)} s`)
+            const summary = downloadSummary(r, started, mode === 'extract' ? path.join(dest, name) : dest)
+            logTransfer(ctx, profile, uri.path, summary)
             void showDownloadDone(ctx, summary, mode === 'save')
             return summary
         } catch (e) {
             if (e instanceof CancelledError) {
                 void vscode.window.showWarningMessage(mode === 'extract'
-                    ? t('Download cancelled. Files already written stay in {0}.', path.join(dest!, name))
+                    ? t('Download cancelled. Files already written stay in {0}.', path.join(dest, name))
                     : t('Download cancelled.'))
                 return undefined
             }
@@ -276,6 +252,59 @@ export async function downloadFolderArchive (ctx: CommandContext, clicked: unkno
             return undefined
         }
     })
+}
+
+/** The folder tar should pack: for a symlinked folder the one it points to (tar would pack the link itself) */
+async function resolveRealPath (conn: SshConnection, uri: vscode.Uri): Promise<string> {
+    if (!((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.SymbolicLink)) {
+        return uri.path
+    }
+    const real = await conn.exec(`cd -- ${shellQuote(uri.path)} && pwd -P`)
+    const resolved = real.stdout.toString('utf8').trim()
+    return real.code === 0 && resolved.startsWith('/') && resolved !== '/' ? resolved : uri.path
+}
+
+/**
+ * Where the download goes: the local folder to extract into (after the merge question when
+ * <folder>/<name> exists), or the archive file to save; undefined when cancelled.
+ */
+async function pickDownloadDest (args: DownloadArchiveArgs, mode: 'extract' | 'save', name: string, gzip: boolean, title: string): Promise<string | undefined> {
+    if (mode === 'extract') {
+        const dest = args.to ?? (await vscode.window.showOpenDialog({
+            title: t('Select a folder to download to'), canSelectFiles: false, canSelectFolders: true, openLabel: t('Save here'),
+        }))?.[0]?.fsPath
+        if (!dest) {
+            return undefined
+        }
+        const into = path.join(dest, name)
+        if (fs.existsSync(into) && !args.merge && !await confirmMerge(into)) {
+            return undefined
+        }
+        return dest
+    }
+    const fileName = `${name}${gzip ? '.tar.gz' : '.tar'}`
+    return args.saveAs ?? (await vscode.window.showSaveDialog({
+        title,
+        defaultUri: vscode.Uri.file(path.join(vscode.workspace.workspaceFolders?.find(f => f.uri.scheme === 'file')?.uri.fsPath ?? os.homedir(), fileName)),
+        filters: { [t('Archive')]: [gzip ? 'gz' : 'tar'] },
+    }))?.fsPath
+}
+
+function downloadSummary (r: DownloadResult, started: number, target: string): ArchiveTransferSummary {
+    const x = r.extracted
+    return {
+        direction: 'download',
+        files: x?.files ?? r.entries,
+        directories: x?.directories ?? 0,
+        symlinks: x?.symlinks ?? 0,
+        bytes: x?.bytes ?? r.transferred,
+        transferred: r.transferred,
+        seconds: (Date.now() - started) / 1000,
+        target,
+        linksNotCreated: x?.linksNotCreated ?? [],
+        linksOutside: x?.linksOutside ?? [],
+        warnings: r.warnings,
+    }
 }
 
 async function showDownloadDone (ctx: CommandContext, s: ArchiveTransferSummary, saved: boolean): Promise<void> {
@@ -351,10 +380,8 @@ async function uploadInto (ctx: CommandContext, profile: HostProfile, folder: st
         ctx.fs.notifyChanged(targetUri, true)
     }
     return withConnection(ctx, profile, async conn => {
-        const tar = await probe(conn)
-        ctx.logger.info(`${profile.name}: tar ${tar.tar ? tar.flavor : 'missing'}, gzip ${tar.gzip ? 'yes' : 'no'}`)
-        if (!tar.tar) {
-            await reportTransferError(ctx, title, new TarTransferError('missing', 'tar'), sftpUpload)
+        const tar = await probeTar(ctx, profile, conn, title, sftpUpload)
+        if (!tar) {
             return undefined
         }
         if (!merge && await exists(targetUri) && !await confirmMerge(targetUri.path)) {
@@ -377,7 +404,7 @@ async function uploadInto (ctx: CommandContext, profile: HostProfile, folder: st
                 linksOutside: [],
                 warnings: r.stats.skipped.length ? t('{0} item(s) were not readable or not regular files: {1}', r.stats.skipped.length, r.stats.skipped.slice(0, 5).join(', ')) : '',
             }
-            ctx.logger.info(`${profile.name}: archive upload ${folder} → ${summary.target}: ${summary.files} files, ${summary.bytes} bytes, ${summary.transferred} over SSH, ${summary.seconds.toFixed(2)} s`)
+            logTransfer(ctx, profile, folder, summary)
             if (summary.warnings) {
                 void vscode.window.showWarningMessage(summary.warnings)
             }
