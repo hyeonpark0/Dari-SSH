@@ -6,11 +6,12 @@ import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { testOnly } from '../core/unattended'
 import { describeProfile, HostProfile } from '../config/profile'
-import { fillPlaceholders, parseSnippets, placeholders, Snippet, snippetMatches, snippetsFor, snippetToSetting } from '../terminal/snippets'
+import { fillPlaceholders, parseSnippets, Snippet, snippetMatches, snippetsFor, snippetToSetting } from '../terminal/snippets'
 import { openSshTerminal, SshPseudoterminal, sshPtyFor } from '../terminal/sshPty'
 import { asTypedInput } from '../terminal/broadcast'
 import { snippetTargets } from './broadcast'
 import { CommandContext } from './common'
+import { askPlaceholderValues } from './placeholderPrompts'
 import type { Register } from './commands'
 import { deleteSnippet, openSnippetEditor } from './snippetEditor'
 import { rawSnippets, SnippetNode, writeSnippets } from './snippetView'
@@ -75,33 +76,47 @@ async function pickSnippet (): Promise<Snippet | undefined> {
     return pick?.snippet
 }
 
+/** The snippet of a Snippets view node or of `{ name }`; nothing given: asks. Throws for an unknown name. */
+async function snippetFromArg (arg: unknown): Promise<Snippet | undefined> {
+    if (arg instanceof SnippetNode) {
+        return arg.snippet
+    }
+    const name = (arg as { name?: unknown } | undefined)?.name
+    if (typeof name !== 'string') {
+        return pickSnippet()
+    }
+    const snippet = savedSnippets().find(s => s.name === name)
+    if (!snippet) {
+        throw new Error(t('No snippet named "{0}"', name))
+    }
+    return snippet
+}
+
+/** `broadcast` of the argument for snippetTargets: false stays false, true only in test mode, else ask */
+function broadcastChoice (arg: unknown, testMode: boolean): boolean | undefined {
+    const broadcast = (arg as { broadcast?: unknown } | undefined)?.broadcast
+    if (broadcast === false) {
+        return false
+    }
+    if (broadcast === true) {
+        return testOnly<boolean | undefined>(testMode, true, undefined)
+    }
+    return undefined
+}
+
 /**
  * arg: a node of the Snippets view, `{ name, broadcast? }` (keybindings), or nothing (pick one).
  * `broadcast`: true/false runs it in all broadcasting terminals / only the chosen one; unset asks.
  * SEC-26: `broadcast: true` asks too outside test mode; `false` (only the chosen terminal) always works.
  */
 async function runSnippet (ctx: CommandContext, arg: unknown): Promise<void> {
-    const byName = typeof (arg as { name?: unknown })?.name === 'string' && !(arg instanceof SnippetNode) ? (arg as { name: string }).name : undefined
-    const snippet = arg instanceof SnippetNode ? arg.snippet
-        : byName !== undefined ? savedSnippets().find(s => s.name === byName)
-            : await pickSnippet()
+    const snippet = await snippetFromArg(arg)
     if (!snippet) {
-        if (byName !== undefined) {
-            throw new Error(t('No snippet named "{0}"', byName))
-        }
         return
     }
-    const values: Record<string, string> = {}
-    const asked = placeholders(snippet.command)
-    for (const [i, p] of asked.entries()) {
-        const v = await vscode.window.showInputBox({
-            title: asked.length > 1 ? `${snippet.name} (${i + 1}/${asked.length})` : snippet.name,
-            prompt: p.label, value: p.default, ignoreFocusOut: true,
-        })
-        if (v === undefined) {
-            return
-        }
-        values[p.label] = v
+    const values = await askPlaceholderValues(snippet.command, snippet.name, true)
+    if (!values) {
+        return
     }
     const terminal = await chooseTerminal(ctx, snippet)
     if (!terminal) {
@@ -114,9 +129,7 @@ async function runSnippet (ctx: CommandContext, arg: unknown): Promise<void> {
         terminal.sendText(text, snippet.enter !== false)
         return
     }
-    const broadcast = (arg as { broadcast?: unknown } | undefined)?.broadcast
-    const choice = broadcast === false ? false : broadcast === true ? testOnly<boolean | undefined>(ctx.testMode, true, undefined) : undefined
-    const targets = await snippetTargets(pty, snippet.name, choice)
+    const targets = await snippetTargets(pty, snippet.name, broadcastChoice(arg, ctx.testMode))
     // Like terminal.sendText, but as the extension's own input: broadcast input does not mirror it.
     // Typed input waits in the terminal until the shell is open
     for (const p of targets ?? []) {

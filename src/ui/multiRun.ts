@@ -8,8 +8,9 @@ import { errorMessage, isCancelled, mapLimit } from '../core/util'
 import { describeProfile, HostProfile } from '../config/profile'
 import { normalizeGroup } from '../config/groupMove'
 import { formatRunReport, HostRunResult, succeeded } from '../ssh/multiRun'
-import { fillPlaceholders, placeholders } from '../terminal/snippets'
+import { fillPlaceholders } from '../terminal/snippets'
 import { CommandContext } from './common'
+import { askPlaceholderValues } from './placeholderPrompts'
 import type { Register } from './commands'
 import { GroupNode, HostNode } from './hostTree'
 import { SnippetNode } from './snippetView'
@@ -91,13 +92,9 @@ async function runOnHosts (ctx: CommandContext, clicked: unknown, selected: unkn
     if (!hosts?.length) {
         return
     }
-    const values: Record<string, string> = {}
-    for (const p of placeholders(command)) {
-        const v = await vscode.window.showInputBox({ title: snippet?.name ?? command, prompt: p.label, value: p.default, ignoreFocusOut: true })
-        if (v === undefined) {
-            return
-        }
-        values[p.label] = v
+    const values = await askPlaceholderValues(command, snippet?.name ?? command)
+    if (!values) {
+        return
     }
     const finalCommand = fillPlaceholders(command, values)
     // SEC-31: the command as written, not the values typed for its placeholders (they may be secrets)
