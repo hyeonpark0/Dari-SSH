@@ -120,6 +120,18 @@ function askKeyboardInteractiveAnswer (opts: { title: string, prompt: string, pa
     })
 }
 
+/** A host key that is not stored yet: "Trust and save", "Connect once", or (closed) reject */
+async function askTrust (
+    show: (message: string, options: vscode.MessageOptions, ...items: string[]) => Thenable<string | undefined>,
+    message: string,
+    detail: string,
+): Promise<HostKeyDecision> {
+    const trust = t('Trust and save')
+    const once = t('Connect once')
+    const pick = await show(message, { modal: true, detail }, trust, once)
+    return pick === trust ? 'trust' : pick === once ? 'once' : 'reject'
+}
+
 export class VscodeConnectionUi implements ConnectionUi {
     // One prompt at a time across all connections (UI-28)
     private readonly queue = new SerialQueue()
@@ -271,32 +283,18 @@ export class VscodeConnectionUi implements ConnectionUi {
             const where = `${profile.host}${profile.port !== 22 ? ':' + profile.port : ''}`
             if (q.status === 'unknown' && q.otherKeyTypes?.length) {
                 // SEC-20: OpenSSH warns here too; the server used to show a key of another type
-                const trust = t('Trust and save')
-                const once = t('Connect once')
-                const pick = await vscode.window.showErrorMessage(
+                return askTrust(
+                    vscode.window.showErrorMessage,
                     t('Warning: {0} ({1}) presents a key of a type that is not stored for it', profile.name, where),
-                    {
-                        modal: true,
-                        detail: t('known_hosts has a {0} key for this server, but the server now presents a {1} key:\n{2}\n\nThis can happen after a server update, or when someone intercepts the connection (man-in-the-middle attack). Connect only if your server administrator confirms this fingerprint.\n"Trust and save" stores it in {3}.', q.otherKeyTypes.join(', '), q.keyType, q.fingerprint, q.knownHostsPath),
-                    },
-                    trust,
-                    once,
+                    t('known_hosts has a {0} key for this server, but the server now presents a {1} key:\n{2}\n\nThis can happen after a server update, or when someone intercepts the connection (man-in-the-middle attack). Connect only if your server administrator confirms this fingerprint.\n"Trust and save" stores it in {3}.', q.otherKeyTypes.join(', '), q.keyType, q.fingerprint, q.knownHostsPath),
                 )
-                return pick === trust ? 'trust' : pick === once ? 'once' : 'reject'
             }
             if (q.status === 'unknown') {
-                const trust = t('Trust and save')
-                const once = t('Connect once')
-                const pick = await vscode.window.showWarningMessage(
+                return askTrust(
+                    vscode.window.showWarningMessage,
                     t('First connection to this server: {0} ({1})', profile.name, where),
-                    {
-                        modal: true,
-                        detail: t('{0}\n{1}\n\nCheck that this fingerprint matches the one your server administrator gave you before connecting.\n"Trust and save" stores it in {2}.', q.keyType, q.fingerprint, q.knownHostsPath),
-                    },
-                    trust,
-                    once,
+                    t('{0}\n{1}\n\nCheck that this fingerprint matches the one your server administrator gave you before connecting.\n"Trust and save" stores it in {2}.', q.keyType, q.fingerprint, q.knownHostsPath),
                 )
-                return pick === trust ? 'trust' : pick === once ? 'once' : 'reject'
             }
             const open = t('Open known_hosts')
             const title = q.status === 'changed'
