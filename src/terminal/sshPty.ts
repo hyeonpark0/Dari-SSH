@@ -95,6 +95,11 @@ const ERR = '\x1b[30;41m X \x1b[0m'
 /** AI-09: agent notes kept while the screen can't take them (the oldest go first) */
 const MAX_NOTE_LINES = 50
 
+/** Tab or Right arrow takes the gray suggestion text, when the settings allow it */
+function isAcceptKey (data: string, o: SuggestOptions): boolean {
+    return (data === '\t' && o.acceptTab) || ((data === '\x1b[C' || data === '\x1bOC') && o.acceptRight)
+}
+
 export class SshPseudoterminal implements vscode.Pseudoterminal {
     private readonly writeEmitter = new vscode.EventEmitter<string>()
     private readonly closeEmitter = new vscode.EventEmitter<number | void>()
@@ -173,10 +178,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             return
         }
         this.clearGhost()
-        const data = '\x7f'.repeat(erase) + text
-        this.trackInput(data, true)
-        this.typeIntoShell(data)
-        inputBroadcast.input(this, data)
+        this.typeAsUser('\x7f'.repeat(erase) + text)
     }
 
     private clearGhost (): void {
@@ -219,23 +221,26 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             return false
         }
         const o = s.options(this)
-        if ((data === '\t' && o.acceptTab) || ((data === '\x1b[C' || data === '\x1bOC') && o.acceptRight)) {
+        if (isAcceptKey(data, o)) {
             const rest = this.ghost
             this.clearGhost()
-            this.trackInput(rest, true)
-            this.typeIntoShell(rest)
-            inputBroadcast.input(this, rest)
+            this.typeAsUser(rest)
             return true
         }
         if (data === '\x1b[Z' && (o.acceptTab || o.acceptRight)) {
             // Shift+Tab: the shell's own completion while gray text shows
             this.clearGhost()
-            this.trackInput('\t', true)
-            this.typeIntoShell('\t')
-            inputBroadcast.input(this, '\t')
+            this.typeAsUser('\t')
             return true
         }
         return false
+    }
+
+    /** Input of the user here: followed for the suggestions, sent to the shell and to the broadcast group */
+    private typeAsUser (data: string): void {
+        this.trackInput(data, true)
+        this.typeIntoShell(data)
+        inputBroadcast.input(this, data)
     }
 
     /** Follows the command line; `byUser` false: typed by the extension or mirrored from another terminal */
@@ -658,7 +663,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             case 'open':
                 if (this.transfer) {
                     // The shell is busy with sz / rz: only Ctrl+C (cancel the transfer) does something
-                    if (data.includes('')) {
+                    if (data.includes('\x03')) {
                         this.transfer.cancel()
                     }
                     return
@@ -669,10 +674,11 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
                 if (mirror && hooks.drop?.(this, data)) {
                     return
                 }
-                this.trackInput(data, mirror)
-                this.typeIntoShell(data)
                 if (mirror) {
-                    inputBroadcast.input(this, data)
+                    this.typeAsUser(data)
+                } else {
+                    this.trackInput(data, false)
+                    this.typeIntoShell(data)
                 }
                 return
             case 'connecting':
