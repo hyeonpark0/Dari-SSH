@@ -82,6 +82,59 @@ function preview (lines: string[]): string {
 }
 
 /**
+ * The questions before sending: the text came from a command argument (SEC-26), or it is large;
+ * false when the user did not go on
+ */
+async function confirmSend (
+    terminal: vscode.Terminal, text: string, lines: string[], what: string, settings: PacedSendSettings, ask: boolean,
+): Promise<boolean> {
+    const kb = Math.ceil(Buffer.byteLength(text) / 1024)
+    if (ask) {
+        const go = t('Type It')
+        const answer = await vscode.window.showWarningMessage(
+            t('SSH: type {0} ({1} lines) into {2}?', what, lines.length, terminal.name),
+            { modal: true, detail: t('Another extension or a keybinding asked for this. Each line runs as a command in the shell.') + '\n\n' + preview(lines) }, go)
+        if (answer !== go) {
+            return false
+        }
+    }
+    if (kb > setting('warnSizeKb', 256, 1, 1024 * 1024)) {
+        const go = t('Send')
+        const answer = await vscode.window.showWarningMessage(
+            t('SSH: {0} is {1} KB ({2} lines) and takes {3} to send. Send it anyway?', what, kb, lines.length, duration(estimateMs(lines, settings))),
+            { modal: true }, go)
+        if (answer !== go) {
+            return false
+        }
+    }
+    return true
+}
+
+/** How the sending ended: a status bar message, or a warning when it stopped early */
+function reportResult (result: PacedSendResult, terminal: vscode.Terminal, settings: PacedSendSettings): void {
+    switch (result.status) {
+        case 'done':
+            vscode.window.setStatusBarMessage(t('SSH: sent {0} lines to {1}', result.sent, terminal.name), 5000)
+            break
+        case 'cancelled':
+            vscode.window.setStatusBarMessage(t('SSH: sending stopped after {0} of {1} lines', result.sent, result.total), 5000)
+            break
+        case 'closed':
+            void vscode.window.showWarningMessage(t('SSH: sending stopped after {0} of {1} lines: {2} closed or disconnected.', result.sent, result.total, terminal.name))
+            break
+        case 'timeout': {
+            const open = t('Open Settings')
+            void vscode.window.showWarningMessage(t('SSH: sending stopped after line {0} of {1}: the prompt did not appear within {2} ms.', result.sent, result.total, settings.promptTimeoutMs), open).then(pick => {
+                if (pick === open) {
+                    void vscode.commands.executeCommand('workbench.action.openSettings', 'dari.terminal.send')
+                }
+            })
+            break
+        }
+    }
+}
+
+/**
  * Sends `text` to `terminal` with the settings now; undefined when it did not start.
  * `ask`: the text came from a command argument, so show it and ask first (SEC-26).
  */
@@ -109,24 +162,8 @@ async function send (terminal: vscode.Terminal, text: string, what: string, ask 
         return undefined
     }
     const lines = splitLines(text)
-    const kb = Math.ceil(Buffer.byteLength(text) / 1024)
-    if (ask) {
-        const go = t('Type It')
-        const answer = await vscode.window.showWarningMessage(
-            t('SSH: type {0} ({1} lines) into {2}?', what, lines.length, terminal.name),
-            { modal: true, detail: t('Another extension or a keybinding asked for this. Each line runs as a command in the shell.') + '\n\n' + preview(lines) }, go)
-        if (answer !== go) {
-            return undefined
-        }
-    }
-    if (kb > setting('warnSizeKb', 256, 1, 1024 * 1024)) {
-        const go = t('Send')
-        const answer = await vscode.window.showWarningMessage(
-            t('SSH: {0} is {1} KB ({2} lines) and takes {3} to send. Send it anyway?', what, kb, lines.length, duration(estimateMs(lines, settings))),
-            { modal: true }, go)
-        if (answer !== go) {
-            return undefined
-        }
+    if (!await confirmSend(terminal, text, lines, what, settings, ask)) {
+        return undefined
     }
 
     const sender = new PacedSender(lines, settings, { write: data => pty.handleInput(data, false), isOpen: () => pty.isOpen })
@@ -159,26 +196,7 @@ async function send (terminal: vscode.Terminal, text: string, what: string, ask 
         running.delete(pty)
         updateContext()
     }
-    switch (result.status) {
-        case 'done':
-            vscode.window.setStatusBarMessage(t('SSH: sent {0} lines to {1}', result.sent, terminal.name), 5000)
-            break
-        case 'cancelled':
-            vscode.window.setStatusBarMessage(t('SSH: sending stopped after {0} of {1} lines', result.sent, result.total), 5000)
-            break
-        case 'closed':
-            void vscode.window.showWarningMessage(t('SSH: sending stopped after {0} of {1} lines: {2} closed or disconnected.', result.sent, result.total, terminal.name))
-            break
-        case 'timeout': {
-            const open = t('Open Settings')
-            void vscode.window.showWarningMessage(t('SSH: sending stopped after line {0} of {1}: the prompt did not appear within {2} ms.', result.sent, result.total, settings.promptTimeoutMs), open).then(pick => {
-                if (pick === open) {
-                    void vscode.commands.executeCommand('workbench.action.openSettings', 'dari.terminal.send')
-                }
-            })
-            break
-        }
-    }
+    reportResult(result, terminal, settings)
     return result
 }
 
@@ -225,36 +243,45 @@ function editorSelection (): string {
     return editor ? editor.selections.filter(s => !s.isEmpty).map(s => editor.document.getText(s)).join('\n') : ''
 }
 
+/**
+ * The text to paste: the editor selection or the clipboard (asks when both differ); undefined when
+ * the user picked nothing or there is no text
+ */
+async function resolvePasteText (): Promise<{ text: string, what: string } | undefined> {
+    const clipboard = await vscode.env.clipboard.readText()
+    const selection = editorSelection()
+    let text = selection || clipboard
+    let what = selection ? t('the selection') : t('the clipboard')
+    if (selection && clipboard && selection !== clipboard) {
+        const lines = (s: string): number => splitLines(s).length
+        const pick = await vscode.window.showQuickPick([
+            { label: `$(clippy) ${t('Clipboard')}`, description: t('{0} lines', lines(clipboard)), text: clipboard, what: t('the clipboard') },
+            { label: `$(selection) ${t('Editor selection')}`, description: t('{0} lines', lines(selection)), text: selection, what: t('the selection') },
+        ], { title: t('SSH: Paste slowly'), placeHolder: t('Text to send') })
+        if (!pick) {
+            return undefined
+        }
+        text = pick.text
+        what = pick.what
+    }
+    if (!text) {
+        void vscode.window.showInformationMessage(t('SSH: the clipboard is empty and no text is selected in the editor.'))
+        return undefined
+    }
+    return { text, what }
+}
+
 /** arg: `{ text, terminal? }` (keybindings, tests), or nothing (the clipboard or the editor selection) */
 async function pasteSlowly (ctx: CommandContext, arg: unknown): Promise<PacedSendResult | undefined> {
     const a = args(arg)
-    let text = typeof a.text === 'string' ? a.text : undefined
-    const ask = text !== undefined && mustConfirm(ctx.testMode, false)
-    let what = t('the text')
-    if (text === undefined) {
-        const clipboard = await vscode.env.clipboard.readText()
-        const selection = editorSelection()
-        text = selection || clipboard
-        what = selection ? t('the selection') : t('the clipboard')
-        if (selection && clipboard && selection !== clipboard) {
-            const lines = (s: string): number => splitLines(s).length
-            const pick = await vscode.window.showQuickPick([
-                { label: `$(clippy) ${t('Clipboard')}`, description: t('{0} lines', lines(clipboard)), text: clipboard, what: t('the clipboard') },
-                { label: `$(selection) ${t('Editor selection')}`, description: t('{0} lines', lines(selection)), text: selection, what: t('the selection') },
-            ], { title: t('SSH: Paste slowly'), placeHolder: t('Text to send') })
-            if (!pick) {
-                return undefined
-            }
-            text = pick.text
-            what = pick.what
-        }
-        if (!text) {
-            void vscode.window.showInformationMessage(t('SSH: the clipboard is empty and no text is selected in the editor.'))
-            return undefined
-        }
+    const given = typeof a.text === 'string' ? a.text : undefined
+    const ask = given !== undefined && mustConfirm(ctx.testMode, false)
+    const source = given !== undefined ? { text: given, what: t('the text') } : await resolvePasteText()
+    if (!source) {
+        return undefined
     }
     const terminal = await chooseTerminal(a.terminal ?? arg)
-    return terminal ? send(terminal, text, what, ask) : undefined
+    return terminal ? send(terminal, source.text, source.what, ask) : undefined
 }
 
 /** Stops sending to the active terminal, or everywhere when it is not sending; returns how many stopped */
