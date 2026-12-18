@@ -75,6 +75,20 @@ function validate (form: SnippetForm): { field: string, message: string }[] {
     return errors
 }
 
+/** The snippet the (valid) form describes */
+function formToSnippet (form: SnippetForm): Snippet {
+    return {
+        name: form.name.trim(), command: form.command.replace(/\s+$/, ''), enter: form.enter,
+        hosts: form.scope === 'some' ? form.hosts : undefined, description: form.description,
+    }
+}
+
+/** The setting with the snippet at `index` replaced, or added at the end when `index` < 0 */
+function upsertSnippet (raw: unknown[], index: number, snippet: Snippet): unknown[] {
+    const entry = snippetToSetting(snippet)
+    return index >= 0 ? raw.map((x, i) => i === index ? entry : x) : [...raw, entry]
+}
+
 let openPanel: vscode.WebviewPanel | undefined
 
 /** Opens the form for a new snippet (no node) or an existing one. */
@@ -112,13 +126,16 @@ export function openSnippetEditor (ctx: CommandContext, node?: SnippetNode, init
         ? [{ type: 'run', label: t('Run now') }, { type: 'duplicate', label: t('Duplicate') }, { type: 'delete', label: t('Delete') }, { type: 'openJson', label: t('Edit in settings.json') }]
         : [{ type: 'openJson', label: t('Edit in settings.json') }]
     let current = node
+    const sendInit = (form: SnippetForm, fresh: boolean, formTitle: string): void => {
+        void send({ type: 'init', fresh, form, layout: layout(ctx), strings, title: formTitle, actions })
+    }
 
     panel.webview.onDidReceiveMessage(async (msg: { type: string, form?: SnippetForm }) => {
         try {
             switch (msg.type) {
                 case 'ready':
                 case 'revert':
-                    void send({ type: 'init', fresh: msg.type === 'revert', form: toForm(current?.snippet ?? initial as Snippet | undefined), layout: layout(ctx), strings, title, actions })
+                    sendInit(toForm(current?.snippet ?? initial as Snippet | undefined), msg.type === 'revert', title)
                     return
                 case 'save': {
                     const form = msg.form!
@@ -127,18 +144,8 @@ export function openSnippetEditor (ctx: CommandContext, node?: SnippetNode, init
                         void send({ type: 'errors', errors })
                         return
                     }
-                    const snippet: Snippet = {
-                        name: form.name.trim(), command: form.command.replace(/\s+$/, ''), enter: form.enter,
-                        hosts: form.scope === 'some' ? form.hosts : undefined, description: form.description,
-                    }
-                    const raw = rawSnippets()
-                    const index = current ? findSnippet(current) : -1
-                    if (index >= 0) {
-                        raw[index] = snippetToSetting(snippet)
-                    } else {
-                        raw.push(snippetToSetting(snippet))
-                    }
-                    await writeSnippets(raw)
+                    const snippet = formToSnippet(form)
+                    await writeSnippets(upsertSnippet(rawSnippets(), current ? findSnippet(current) : -1, snippet))
                     void vscode.window.showInformationMessage(t('SSH: snippet "{0}" saved. Run it from the Snippets view (click it) or the terminal tab menu.', snippet.name))
                     panel.dispose()
                     return
@@ -156,7 +163,7 @@ export function openSnippetEditor (ctx: CommandContext, node?: SnippetNode, init
                         await writeSnippets(raw)
                         current = new SnippetNode(raw.length - 1, copy)
                         panel.title = t('Snippet: {0}', copy.name)
-                        void send({ type: 'init', fresh: true, form: toForm(copy), layout: layout(ctx), strings, title: copy.name, actions })
+                        sendInit(toForm(copy), true, copy.name)
                     }
                     return
                 case 'delete':
