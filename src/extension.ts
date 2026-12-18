@@ -36,7 +36,7 @@ import { HostEditorTestOptions, messageHostEditor } from './ui/hostEditor'
 import { messageHostDetails, registerHostDetails } from './ui/hostDetails'
 import { registerAgent, stopAgentServer } from './ui/agent'
 import { createAgentTools } from './ui/agentTools'
-import { agentPolicyTestHooks, createAgentPolicy } from './ui/agentPolicy'
+import { AgentPolicyService, agentPolicyTestHooks, createAgentPolicy } from './ui/agentPolicy'
 import { GmtClient } from './gmt/api'
 import { GmtServer } from './gmt/model'
 import { GmtServerStore } from './gmt/servers'
@@ -98,24 +98,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     context.subscriptions.push(channel)
     // The last log lines are also kept for "Copy Diagnostics"
     const ring = new LogRing()
-    const logger: Logger = {
-        debug: m => {
-            channel.debug(m)
-            ring.add('debug', m)
-        },
-        info: m => {
-            channel.info(m)
-            ring.add('info', m)
-        },
-        warn: m => {
-            channel.warn(m)
-            ring.add('warn', m)
-        },
-        error: m => {
-            channel.error(m)
-            ring.add('error', m)
-        },
-    }
+    const logger = createLogger(channel, ring)
 
     const secrets: SecretStore = {
         get: key => Promise.resolve(context.secrets.get(key)),
@@ -161,7 +144,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         x11Display: () => config().inspect<string>('x11Display')?.globalValue || undefined,
         // DARI-03: Dari and its version in the SSH version string and GMT_CLIENT (dari.sendClientName)
         clientId: () => (config().get<boolean>('sendClientName', true)
-            ? clientId(String((context.extension.packageJSON as { version?: string }).version))
+            ? clientId(version)
             : undefined),
         homedir: os.homedir(),
         env: process.env,
@@ -249,7 +232,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
     context.subscriptions.push(snippetTree, vscode.window.createTreeView('dari.snippetView', { treeDataProvider: snippetTree, dragAndDropController: snippetTree }))
     context.subscriptions.push(
         ...registerCommands(commandContext),
-        ...registerDiagnosticsCommands(commandContext, registrar(commandContext), ring, String((context.extension.packageJSON as { version?: string }).version)),
+        ...registerDiagnosticsCommands(commandContext, registrar(commandContext), ring, version),
         // UI-41: connection details of the selected host (Secondary Side Bar)
         ...registerHostDetails(commandContext, hostsView, registrar(commandContext), context.secrets.onDidChange),
         // AI-01: agents through a local MCP server, with the tools (AI-03/04) going through the allowlist and approvals (AI-02)
@@ -258,7 +241,7 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
             policy: () => agentPolicy,
             storageUri: context.globalStorageUri,
             state: context.globalState,
-            version: String((context.extension.packageJSON as { version?: string }).version),
+            version,
         }),
         registerTerminalProfile(commandContext),
         trackActiveTerminal(),
@@ -287,50 +270,89 @@ export async function activate (context: vscode.ExtensionContext): Promise<DariA
         },
         // Test hooks stay out of the object other extensions get (SEC-14, SEC-15)
         ...(context.extensionMode === vscode.ExtensionMode.Test
-            ? {
-                hostTreeGroups: () => tree.myGroups(),
-                trackedFolders: (root: vscode.Uri) => fsProvider.trackedFolders(root),
-                terminalOutput: (terminal: vscode.Terminal, listener: (data: string) => void) => sshPtyFor(terminal)?.onDidWrite(listener),
-                hostEditorMessage: (hostId: string, message: { type: string, [key: string]: unknown }, options?: HostEditorTestOptions) => messageHostEditor(hostId, message, options),
-                hostDetailsMessage: (message: unknown) => messageHostDetails(message),
-                // AI-02: the policy, and answers for its dialogs
-                agentPolicy: () => ({ policy: agentPolicy, hooks: agentPolicyTestHooks(agentPolicy) }),
-                ftpCertificateDialogs: (hook: FtpDialogHook | undefined) => {
-                    ftpConnections.testDialogs = hook
-                },
-                ftpSavedCertificates: (value?: Record<string, string>) => ftpConnections.savedCertificates(value),
-                fsQuietFor: (ms: number) => fsProvider.quietFor(ms),
-                gmtTree: async () => {
-                    const rows: { depth: number, label: string, description?: string, contextValue?: string }[] = []
-                    const walk = async (items: GmtItem[], depth: number): Promise<void> => {
-                        for (const item of items) {
-                            const ti = gmt.getTreeItem(item)
-                            const label = typeof ti.label === 'string' ? ti.label : ti.label?.label ?? ''
-                            rows.push({ depth, label, ...(typeof ti.description === 'string' ? { description: ti.description } : {}), ...(ti.contextValue ? { contextValue: ti.contextValue } : {}) })
-                            if (ti.collapsibleState !== vscode.TreeItemCollapsibleState.None) {
-                                await walk(gmt.getChildren(item), depth + 1)
-                            }
-                        }
-                    }
-                    // Wait for every server's assets (or error) before reading the rows
-                    await Promise.all(gmtServers.list().map(s => gmt.assetsOf(s).catch(() => undefined)))
-                    await walk(gmt.getChildren(), 0)
-                    return rows
-                },
-                gmtDialogs: (hook: GmtDialogHook | undefined) => {
-                    gmt.testDialogs = hook
-                },
-                gmtHandleUri: (uri: string) => handleGmtUri(gmt, vscode.Uri.parse(uri)),
-                hostDrop: async (hostId: string, uriList: string) => {
-                    const profile = store.get(hostId)
-                    if (profile) {
-                        const data = new vscode.DataTransfer()
-                        data.set('text/uri-list', new vscode.DataTransferItem(uriList))
-                        await hostDnd.handleDrop(new HostNode(profile), data)
-                    }
-                },
-            }
+            ? buildTestHooks({ store, tree, fsProvider, ftpConnections, agentPolicy, gmt, gmtServers, hostDnd })
             : {}),
+    }
+}
+
+/** Every log line goes to the output channel and to the ring that "Copy Diagnostics" reads */
+function createLogger (channel: vscode.LogOutputChannel, ring: LogRing): Logger {
+    return {
+        debug: m => {
+            channel.debug(m)
+            ring.add('debug', m)
+        },
+        info: m => {
+            channel.info(m)
+            ring.add('info', m)
+        },
+        warn: m => {
+            channel.warn(m)
+            ring.add('warn', m)
+        },
+        error: m => {
+            channel.error(m)
+            ring.add('error', m)
+        },
+    }
+}
+
+/** The parts of activate() the E2E suite reaches through the test hooks of DariApi */
+interface TestHookDeps {
+    store: ProfileStore
+    tree: HostTreeProvider
+    fsProvider: SftpFileSystemProvider
+    ftpConnections: FtpConnections
+    agentPolicy: AgentPolicyService
+    gmt: GmtController
+    gmtServers: GmtServerStore
+    hostDnd: HostDragAndDrop
+}
+
+/** The test-only members of DariApi (only in extension tests) */
+function buildTestHooks ({ store, tree, fsProvider, ftpConnections, agentPolicy, gmt, gmtServers, hostDnd }: TestHookDeps) {
+    return {
+        hostTreeGroups: () => tree.myGroups(),
+        trackedFolders: (root: vscode.Uri) => fsProvider.trackedFolders(root),
+        terminalOutput: (terminal: vscode.Terminal, listener: (data: string) => void) => sshPtyFor(terminal)?.onDidWrite(listener),
+        hostEditorMessage: (hostId: string, message: { type: string, [key: string]: unknown }, options?: HostEditorTestOptions) => messageHostEditor(hostId, message, options),
+        hostDetailsMessage: (message: unknown) => messageHostDetails(message),
+        // AI-02: the policy, and answers for its dialogs
+        agentPolicy: () => ({ policy: agentPolicy, hooks: agentPolicyTestHooks(agentPolicy) }),
+        ftpCertificateDialogs: (hook: FtpDialogHook | undefined) => {
+            ftpConnections.testDialogs = hook
+        },
+        ftpSavedCertificates: (value?: Record<string, string>) => ftpConnections.savedCertificates(value),
+        fsQuietFor: (ms: number) => fsProvider.quietFor(ms),
+        gmtTree: async () => {
+            const rows: { depth: number, label: string, description?: string, contextValue?: string }[] = []
+            const walk = async (items: GmtItem[], depth: number): Promise<void> => {
+                for (const item of items) {
+                    const ti = gmt.getTreeItem(item)
+                    const label = typeof ti.label === 'string' ? ti.label : ti.label?.label ?? ''
+                    rows.push({ depth, label, ...(typeof ti.description === 'string' ? { description: ti.description } : {}), ...(ti.contextValue ? { contextValue: ti.contextValue } : {}) })
+                    if (ti.collapsibleState !== vscode.TreeItemCollapsibleState.None) {
+                        await walk(gmt.getChildren(item), depth + 1)
+                    }
+                }
+            }
+            // Wait for every server's assets (or error) before reading the rows
+            await Promise.all(gmtServers.list().map(s => gmt.assetsOf(s).catch(() => undefined)))
+            await walk(gmt.getChildren(), 0)
+            return rows
+        },
+        gmtDialogs: (hook: GmtDialogHook | undefined) => {
+            gmt.testDialogs = hook
+        },
+        gmtHandleUri: (uri: string) => handleGmtUri(gmt, vscode.Uri.parse(uri)),
+        hostDrop: async (hostId: string, uriList: string) => {
+            const profile = store.get(hostId)
+            if (profile) {
+                const data = new vscode.DataTransfer()
+                data.set('text/uri-list', new vscode.DataTransferItem(uriList))
+                await hostDnd.handleDrop(new HostNode(profile), data)
+            }
+        },
     }
 }
 
