@@ -399,32 +399,7 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             if (this.dims.columns !== asked.columns || this.dims.rows !== asked.rows) {
                 channel.setWindow(this.dims.rows, this.dims.columns, 0, 0)
             }
-            this.phase = 'open'
-            this.wasOpen = true
-            this.reconnectAttempts = 0
-            this.attachChannel(channel)
-            this._cwdReported = false
-            this._shellTitle = undefined
-            this.input = new InputLine()
-            this.ghost = undefined
-
-            const dir = this.initialPath ?? (this.profile.rememberCwd ? hooks.rememberedCwd?.(this.profile) : undefined) ?? this.profile.remotePath
-            const cdLine = dir ? typedCdLine(dir) : undefined
-            if (dir && cdLine) {
-                channel.write(cdLine)
-                this._cwd = dir
-            } else if (dir) {
-                // SEC-16: a server-provided name with control characters would act as keystrokes
-                this.logger.warn(`[${this.profile.name}] not changing to a folder whose name has control characters: ${JSON.stringify(dir)}`)
-                this.line(t('The folder name has control characters, so the terminal starts in the home folder: {0}', JSON.stringify(dir)))
-            }
-            this.loginScripts = this.profile.loginScripts.length ? new LoginScriptRunner(this.profile.loginScripts) : undefined
-            for (const s of this.loginScripts?.start() ?? []) {
-                channel.write(s)
-            }
-            for (const data of this.pendingInput.splice(0)) {
-                channel.write(data)
-            }
+            this.onShellReady(channel)
             hooks.shellOpened?.(this)
         } catch (e) {
             if (this.isClosed()) {
@@ -440,6 +415,41 @@ export class SshPseudoterminal implements vscode.Pseudoterminal {
             this.onSessionEnd({ cancelled: isCancelled(e) })
         } finally {
             sub.dispose()
+        }
+    }
+
+    /** The shell is open: resets the per-shell state, then types the start folder, login scripts and early input */
+    private onShellReady (channel: ClientChannel): void {
+        this.phase = 'open'
+        this.wasOpen = true
+        this.reconnectAttempts = 0
+        this.attachChannel(channel)
+        this._cwdReported = false
+        this._shellTitle = undefined
+        this.input = new InputLine()
+        this.ghost = undefined
+
+        this.changeToStartFolder(channel)
+        this.loginScripts = this.profile.loginScripts.length ? new LoginScriptRunner(this.profile.loginScripts) : undefined
+        for (const s of this.loginScripts?.start() ?? []) {
+            channel.write(s)
+        }
+        for (const data of this.pendingInput.splice(0)) {
+            channel.write(data)
+        }
+    }
+
+    /** `cd` to the folder asked for, the remembered one or the profile's remote path (none: the home folder) */
+    private changeToStartFolder (channel: ClientChannel): void {
+        const dir = this.initialPath ?? (this.profile.rememberCwd ? hooks.rememberedCwd?.(this.profile) : undefined) ?? this.profile.remotePath
+        const cdLine = dir ? typedCdLine(dir) : undefined
+        if (dir && cdLine) {
+            channel.write(cdLine)
+            this._cwd = dir
+        } else if (dir) {
+            // SEC-16: a server-provided name with control characters would act as keystrokes
+            this.logger.warn(`[${this.profile.name}] not changing to a folder whose name has control characters: ${JSON.stringify(dir)}`)
+            this.line(t('The folder name has control characters, so the terminal starts in the home folder: {0}', JSON.stringify(dir)))
         }
     }
 
