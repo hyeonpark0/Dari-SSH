@@ -116,9 +116,6 @@ const TLS_CODES = new Set([
     'ERR_TLS_CERT_ALTNAME_INVALID', 'CERT_UNTRUSTED', 'CERT_REVOKED', 'CERT_SIGNATURE_FAILURE',
     'HOSTNAME_MISMATCH', 'ERR_SSL_WRONG_VERSION_NUMBER', 'EPROTO',
 ])
-const UNREACHABLE_CODES = new Set([
-    'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNRESET', 'EPIPE', 'ECONNABORTED',
-])
 
 /**
  * The canonical form of a server URL: `https://host[:port][/path]` without a trailing slash,
@@ -243,9 +240,6 @@ export function networkError (e: unknown, server: string): GmtApiError {
     }
     if (code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT') {
         return new GmtApiError('timeout', t('{0} did not answer in time.', server), code)
-    }
-    if (UNREACHABLE_CODES.has(code)) {
-        return new GmtApiError('unreachable', t('Cannot reach {0}: {1}', server, detail), code)
     }
     return new GmtApiError('unreachable', t('Cannot reach {0}: {1}', server, detail), code || undefined)
 }

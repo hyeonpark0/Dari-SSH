@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
-import { isInsecureUrl, normalizeServerUrl, parseAsset, GmtAsset } from '../../src/gmt/api'
+import { isInsecureUrl, networkError, normalizeServerUrl, parseAsset, GmtAsset } from '../../src/gmt/api'
 import {
     assetAllows, buildAssetTree, buildGmtProfile, buildSelector, findAccount, findAsset, gmtProfileId, matchServer,
     parseConnectQuery, selectorSafe, serverLabel,
@@ -60,6 +60,28 @@ describe('GMTerminal server addresses (DARI-01)', () => {
         assert.equal(matchServer(servers, 'https://other.example.com:8443')?.id, 'b')
         assert.equal(matchServer(servers, 'https://other.example.com'), undefined)
         assert.equal(matchServer(servers, 'http://gmt.example.com'), undefined)
+    })
+})
+
+describe('GMTerminal network errors', () => {
+    const fail = (code: string | undefined, message = 'boom'): Error => Object.assign(new Error(message), code ? { code } : {})
+
+    it('sorts Node error codes into kinds and keeps the code', () => {
+        for (const [code, kind] of [
+            ['ECONNREFUSED', 'unreachable'], ['ENOTFOUND', 'unreachable'], ['EPIPE', 'unreachable'], ['ESOMETHINGELSE', 'unreachable'],
+            ['ETIMEDOUT', 'timeout'], ['ESOCKETTIMEDOUT', 'timeout'], ['CERT_HAS_EXPIRED', 'tls'],
+        ] as const) {
+            const e = networkError(fail(code), 'https://gmt.example')
+            assert.deepEqual([e.kind, e.code], [kind, code], code)
+        }
+    })
+
+    it('reads the code of the cause, and leaves it out when there is none', () => {
+        const wrapped = Object.assign(new Error('fetch failed'), { cause: fail('ECONNRESET') })
+        assert.deepEqual([networkError(wrapped, 's').kind, networkError(wrapped, 's').code], ['unreachable', 'ECONNRESET'])
+        const bare = networkError(fail(undefined), 's')
+        assert.deepEqual([bare.kind, bare.code], ['unreachable', undefined])
+        assert.equal(networkError(fail(undefined, 'self-signed certificate'), 's').kind, 'tls')
     })
 })
 
