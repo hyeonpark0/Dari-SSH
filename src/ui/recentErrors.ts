@@ -83,24 +83,42 @@ function groupHeader (g: ErrorGroup): string {
     return `${groupTitle(g)}${extra} — ${t('{0} messages, last {1}', String(g.count), when(g.last))}`
 }
 
+interface StatusNote {
+    /** Codicon for the list */
+    icon: string
+    text: string
+    /** Why, when known (sudo's error) */
+    detail?: string
+}
+
+/** What the report says about how it was read: no severities, the kernel messages, cut at the limit */
+function statusNotes (r: RecentErrors): StatusNote[] {
+    const out: StatusNote[] = []
+    if (r.format === 'keyword') {
+        out.push({ icon: 'info', text: t('This log has no severity: lines with words like error, fail or fatal are shown') })
+    }
+    if (r.kernel.source === 'dmesg') {
+        out.push({ icon: 'info', text: r.kernel.viaSudo ? t('Kernel messages: dmesg, read with sudo') : t('Kernel messages: dmesg') })
+    } else if (r.kernel.error) {
+        out.push({ icon: 'lock', text: t('Kernel messages not readable: {0}', r.kernel.error), detail: r.kernel.sudoError })
+    }
+    if (r.truncated) {
+        out.push({ icon: 'warning', text: t('Only the newest {0} messages were read', String(r.limit)) })
+    }
+    return out
+}
+
 function notes (r: RecentErrors): string[] {
     const out: string[] = []
     if (r.source) {
         out.push(t('Source: {0}', sourceLabel(r)))
     }
-    if (r.format === 'keyword') {
-        out.push(t('This log has no severity: lines with words like error, fail or fatal are shown'))
-    }
+    // Before the status notes, as in the list. Never next to the keyword note: that one comes with a log file (a source)
     if (needsAccess(r)) {
         out.push(t('Not readable: {0}', r.denied.join(', ')) + (r.sudoError ? ` (${r.sudoError})` : ''))
     }
-    if (r.kernel.source === 'dmesg') {
-        out.push(r.kernel.viaSudo ? t('Kernel messages: dmesg, read with sudo') : t('Kernel messages: dmesg'))
-    } else if (r.kernel.error) {
-        out.push(t('Kernel messages not readable: {0}', r.kernel.error) + (r.kernel.sudoError ? ` (${r.kernel.sudoError})` : ''))
-    }
-    if (r.truncated) {
-        out.push(t('Only the newest {0} messages were read', String(r.limit)))
+    for (const n of statusNotes(r)) {
+        out.push(n.detail ? `${n.text} (${n.detail})` : n.text)
     }
     return out
 }
@@ -161,16 +179,8 @@ function items (r: RecentErrors, follow: vscode.QuickInputButton): ErrorPick[] {
     } else if (!r.source) {
         out.push({ label: `$(info) ${t('No system log found (journal, /var/log/syslog, /var/log/messages, logread)')}` })
     }
-    if (r.format === 'keyword') {
-        out.push({ label: `$(info) ${t('This log has no severity: lines with words like error, fail or fatal are shown')}` })
-    }
-    if (r.kernel.source === 'dmesg') {
-        out.push({ label: `$(info) ${r.kernel.viaSudo ? t('Kernel messages: dmesg, read with sudo') : t('Kernel messages: dmesg')}` })
-    } else if (r.kernel.error) {
-        out.push({ label: `$(lock) ${t('Kernel messages not readable: {0}', r.kernel.error)}`, detail: r.kernel.sudoError })
-    }
-    if (r.truncated) {
-        out.push({ label: `$(warning) ${t('Only the newest {0} messages were read', String(r.limit))}` })
+    for (const n of statusNotes(r)) {
+        out.push({ label: `$(${n.icon}) ${n.text}`, detail: n.detail })
     }
     return out
 }
