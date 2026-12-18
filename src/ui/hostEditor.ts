@@ -4,7 +4,6 @@
  * The page only renders the layout it is sent; validation and saving happen here (hostForm.ts).
  */
 import * as crypto from 'crypto'
-import * as os from 'os'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { errorMessage } from '../core/util'
@@ -12,6 +11,7 @@ import { FieldError, formToPatch, HostForm, hostToForm } from '../config/hostFor
 import { AUTH_MODES, BACKSPACE_MODES, describeProfile, HostProfile, isFtpHost, PROFILE_DEFAULTS, resolveUsername, SESSION_END_MODES } from '../config/profile'
 import { hostPasswordTarget, HostPasswordTarget, passwordChange, staleSecretAction } from '../config/secrets'
 import { authLabels, CommandContext } from './common'
+import { pickPrivateKeyFiles } from './keyFilePicker'
 import { AuthProfile } from '../config/authProfiles'
 
 type FieldKind = 'text' | 'number' | 'select' | 'checkbox' | 'lines' | 'forwards' | 'loginScripts' | 'password' | 'hops'
@@ -320,6 +320,68 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
         })
     }
 
+    // SEC-38: user, address or port changed: the old password follows the host, or
+    // is deleted when nothing uses it any more (never one another host still uses)
+    const migrateStalePassword = async (before: HostPasswordTarget, beforeValue: string): Promise<void> => {
+        const after = passwordTarget()
+        const action = staleSecretAction({
+            oldKey: before.key,
+            newKey: after?.key,
+            oldSaved: true,
+            newSaved: !!after && await ctx.secrets.get(after.key) !== undefined,
+            usedElsewhere: ctx.store.all().some(h => h.id !== hostId && ctx.store.passwordKeyOf(h) === before.key),
+        })
+        if (action === 'move' && after) {
+            await ctx.secrets.set(after.key, beforeValue)
+        }
+        if (action !== 'keep') {
+            await ctx.secrets.delete(before.key)
+        }
+    }
+
+    const saveHost: Handler = async (msg, reply, options) => {
+        const raw = ctx.store.rawHost(hostId)
+        if (!raw || !msg.form) {
+            throw new Error(t('Host not found in settings (edit ~/.ssh/config hosts in that file)'))
+        }
+        const { patch, errors } = formToPatch(msg.form, raw, ctx.store.authProfiles().map(p => p.id))
+        if (errors.length) {
+            reply({ type: 'errors', errors })
+            return
+        }
+        const edited = typeof msg.password === 'string' ? msg.password : undefined
+        const before = passwordTarget()
+        const beforeValue = before ? await ctx.secrets.get(before.key) : undefined
+        const change = passwordChange(edited, beforeValue !== undefined)
+        // Cancelled: nothing is saved and the page keeps its unsaved changes
+        if (change === 'delete' && before && !await confirmDelete(before, options)) {
+            return
+        }
+        await ctx.store.updateHost(hostId, patch)
+        const passwordErrors: FieldError[] = []
+        if (change === 'delete' && before) {
+            await ctx.secrets.delete(before.key)
+        } else if (change === 'set' && edited !== undefined) {
+            // After the host is saved, so a user name typed together with the password counts
+            const target = passwordTarget()
+            if (target) {
+                await ctx.secrets.set(target.key, edited)
+                await ctx.ui.clearDeclined(target.key)
+            } else {
+                passwordErrors.push({ field: 'password', message: t('The password was not saved: enter a user name first') })
+            }
+        }
+        if (change !== 'delete' && before && beforeValue !== undefined) {
+            await migrateStalePassword(before, beforeValue)
+        }
+        const saved = ctx.store.get(hostId)
+        panel.title = t('Host: {0}', saved?.name ?? hostId)
+        reply({ type: 'saved', title: saved?.name ?? hostId, form: hostToForm(ctx.store.rawHost(hostId) ?? raw), password: await passwordStatus() })
+        if (passwordErrors.length) {
+            reply({ type: 'errors', errors: passwordErrors })
+        }
+    }
+
     const handle: Handler = async (msg, reply, options) => {
         try {
             switch (msg.type) {
@@ -329,64 +391,9 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
                 case 'revert':
                     await init(reply, true)
                     return
-                case 'save': {
-                    const raw = ctx.store.rawHost(hostId)
-                    if (!raw || !msg.form) {
-                        throw new Error(t('Host not found in settings (edit ~/.ssh/config hosts in that file)'))
-                    }
-                    const { patch, errors } = formToPatch(msg.form, raw, ctx.store.authProfiles().map(p => p.id))
-                    if (errors.length) {
-                        reply({ type: 'errors', errors })
-                        return
-                    }
-                    const edited = typeof msg.password === 'string' ? msg.password : undefined
-                    const before = passwordTarget()
-                    const beforeValue = before ? await ctx.secrets.get(before.key) : undefined
-                    const change = passwordChange(edited, beforeValue !== undefined)
-                    // Cancelled: nothing is saved and the page keeps its unsaved changes
-                    if (change === 'delete' && before && !await confirmDelete(before, options)) {
-                        return
-                    }
-                    await ctx.store.updateHost(hostId, patch)
-                    const passwordErrors: FieldError[] = []
-                    if (change === 'delete' && before) {
-                        await ctx.secrets.delete(before.key)
-                    } else if (change === 'set' && edited !== undefined) {
-                        // After the host is saved, so a user name typed together with the password counts
-                        const target = passwordTarget()
-                        if (target) {
-                            await ctx.secrets.set(target.key, edited)
-                            await ctx.ui.clearDeclined(target.key)
-                        } else {
-                            passwordErrors.push({ field: 'password', message: t('The password was not saved: enter a user name first') })
-                        }
-                    }
-                    if (change !== 'delete' && before && beforeValue !== undefined) {
-                        // SEC-38: user, address or port changed: the old password follows the host, or
-                        // is deleted when nothing uses it any more (never one another host still uses)
-                        const after = passwordTarget()
-                        const action = staleSecretAction({
-                            oldKey: before.key,
-                            newKey: after?.key,
-                            oldSaved: true,
-                            newSaved: !!after && await ctx.secrets.get(after.key) !== undefined,
-                            usedElsewhere: ctx.store.all().some(h => h.id !== hostId && ctx.store.passwordKeyOf(h) === before.key),
-                        })
-                        if (action === 'move' && after) {
-                            await ctx.secrets.set(after.key, beforeValue)
-                        }
-                        if (action !== 'keep') {
-                            await ctx.secrets.delete(before.key)
-                        }
-                    }
-                    const saved = ctx.store.get(hostId)
-                    panel.title = t('Host: {0}', saved?.name ?? hostId)
-                    reply({ type: 'saved', title: saved?.name ?? hostId, form: hostToForm(ctx.store.rawHost(hostId) ?? raw), password: await passwordStatus() })
-                    if (passwordErrors.length) {
-                        reply({ type: 'errors', errors: passwordErrors })
-                    }
+                case 'save':
+                    await saveHost(msg, reply, options)
                     return
-                }
                 case 'revealPassword': {
                     // SEC-14: only on the user's click, only this host's password; never logged
                     const target = passwordTarget()
@@ -395,14 +402,9 @@ export function openHostEditor (ctx: CommandContext, extensionUri: vscode.Uri, p
                     return
                 }
                 case 'pickKeys': {
-                    const files = await vscode.window.showOpenDialog({
-                        title: t('Select private key files'),
-                        defaultUri: vscode.Uri.joinPath(vscode.Uri.file(os.homedir()), '.ssh'),
-                        canSelectMany: true,
-                        openLabel: t('Use these keys'),
-                    })
-                    if (files?.length) {
-                        reply({ type: 'keysPicked', paths: files.map(f => f.fsPath) })
+                    const paths = await pickPrivateKeyFiles()
+                    if (paths) {
+                        reply({ type: 'keysPicked', paths })
                     }
                     return
                 }

@@ -3,12 +3,10 @@
  * and otherwise asks with a QuickPick, so all of them also work from the command palette.
  * Feature-specific commands live in forwardCommands / sftpCommands / terminalCommands / editHost.
  */
-import * as os from 'os'
-import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { mustConfirm } from '../core/unattended'
-import { AUTH_MODES, describeProfile, resolveUsername } from '../config/profile'
+import { AUTH_MODES, AuthMode, describeProfile, resolveUsername } from '../config/profile'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { parseQuickConnect } from '../config/quickConnect'
 import { hostPasswordKey } from '../config/secrets'
@@ -16,6 +14,7 @@ import { sftpUri, SFTP_SCHEME } from '../sftp/sftpFileSystem'
 import { openSshTerminal } from '../terminal/sshPty'
 import { addRemoteFolder, askRemotePath, authLabels, CommandContext, ensurePersistent, hostArg, pickHost, reportError , resolveHost } from './common'
 import { profileFromArg } from './hostTree'
+import { pickPrivateKeyFiles } from './keyFilePicker'
 import { registerEditHostCommands } from './editHost'
 import { registerForwardCommands } from './forwardCommands'
 import { registerSftpCommands } from './sftpCommands'
@@ -70,6 +69,24 @@ import { EXTENSION_ID } from './conflicts'
 export type { CommandContext } from './common'
 
 // ---- host management -------------------------------------------------------------------
+
+/** Settings fields of a new host: defaults (port 22, no user, auto auth, no keys) are left out */
+function newHostFields (h: { name: string, host: string, port: number, user: string, auth: AuthMode, privateKeys: string[] }): Record<string, unknown> {
+    const fields: Record<string, unknown> = { name: h.name, host: h.host }
+    if (h.port !== 22) {
+        fields.port = h.port
+    }
+    if (h.user) {
+        fields.user = h.user
+    }
+    if (h.auth !== 'auto') {
+        fields.auth = h.auth
+    }
+    if (h.privateKeys.length) {
+        fields.privateKeys = h.privateKeys
+    }
+    return fields
+}
 
 async function addHost (ctx: CommandContext): Promise<void> {
     const total = 5
@@ -130,31 +147,14 @@ async function addHost (ctx: CommandContext): Promise<void> {
 
     let privateKeys: string[] = []
     if (authPick.mode === 'publicKey') {
-        const files = await vscode.window.showOpenDialog({
-            title: t('Select private key files'),
-            defaultUri: vscode.Uri.file(posixPath.join(os.homedir().replace(/\\/g, '/'), '.ssh')),
-            canSelectMany: true,
-            openLabel: t('Use these keys'),
-        })
-        if (!files?.length) {
+        const picked = await pickPrivateKeyFiles()
+        if (!picked) {
             return
         }
-        privateKeys = files.map(f => f.fsPath)
+        privateKeys = picked
     }
 
-    const fields: Record<string, unknown> = { name: name.trim() || defaultName, host: target.host }
-    if (port !== 22) {
-        fields.port = port
-    }
-    if (user.trim()) {
-        fields.user = user.trim()
-    }
-    if (authPick.mode !== 'auto') {
-        fields.auth = authPick.mode
-    }
-    if (privateKeys.length) {
-        fields.privateKeys = privateKeys
-    }
+    const fields = newHostFields({ name: name.trim() || defaultName, host: target.host, port, user: user.trim(), auth: authPick.mode, privateKeys })
     const id = await ctx.store.addHost(fields)
 
     const connect = t('Connect now')

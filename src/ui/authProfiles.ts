@@ -3,17 +3,16 @@
  * in `dari.authProfiles` with quick picks and input boxes, and save or delete a profile's password.
  * Hosts pick a profile in the host editor; the merge itself is in config/authProfiles.ts.
  */
-import * as os from 'os'
-import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 import { runsUnattended } from '../core/unattended'
 import { AuthProfile, checkAuthProfileName, hostsUsingAuthProfile } from '../config/authProfiles'
-import { AUTH_MODES, AuthMode } from '../config/profile'
+import { AUTH_MODES, AuthMode, HostProfile } from '../config/profile'
 import { authProfilePasswordKey } from '../config/secrets'
 import { authLabels, CommandContext } from './common'
 import type { Register } from './commands'
 import { openHostEditor } from './hostEditor'
+import { pickPrivateKeyFiles } from './keyFilePicker'
 
 /**
  * Command arguments for tests; without them the command asks with quick picks. SEC-26: outside
@@ -86,6 +85,38 @@ async function askAuth (title: string, current?: AuthMode): Promise<AuthMode | u
     const labels = authLabels()
     const pick = await vscode.window.showQuickPick(AUTH_MODES.map(m => ({ ...labels[m], mode: m, picked: m === (current ?? 'auto') })), { title, placeHolder: t('Authentication method') })
     return pick?.mode
+}
+
+/** Picks the profile's key files; cancelled with keys set: asks whether to clear the list */
+async function askPrivateKeys (ctx: CommandContext, title: string, p: AuthProfile): Promise<void> {
+    const paths = await pickPrivateKeyFiles(t('Select private key files (cancel to be asked whether to clear the key list)'))
+    if (paths) {
+        await ctx.store.updateAuthProfile(p.id, { privateKeys: paths })
+    } else if (p.privateKeys?.length) {
+        const clear = t('Clear the key list (auto-detect)')
+        if (await vscode.window.showQuickPick([clear, t('Leave as is')], { title }) === clear) {
+            await ctx.store.updateAuthProfile(p.id, { privateKeys: undefined })
+        }
+    }
+}
+
+async function askAgentForward (ctx: CommandContext, title: string, p: AuthProfile): Promise<void> {
+    const on = t('Turn on')
+    const choice = await vscode.window.showQuickPick([on, t('Turn off')], {
+        title,
+        placeHolder: t('Lets the server use your SSH agent (keys). Only turn this on for servers you trust'),
+    })
+    if (choice) {
+        await ctx.store.updateAuthProfile(p.id, { agentForward: choice === on ? true : undefined })
+    }
+}
+
+/** One of the hosts using the profile, to open in the host editor */
+async function pickUsingHost (ctx: CommandContext, title: string, hosts: { id: string, name: string }[]): Promise<HostProfile | undefined> {
+    const host = await vscode.window.showQuickPick(hosts.map(h => ({ label: `$(vm) ${h.name}`, id: h.id })), {
+        title, placeHolder: hosts.length ? t('Pick a host to open it in the host editor') : t('No host uses this profile yet. Pick it in a host\'s editor'),
+    })
+    return host && ctx.store.get(host.id)
 }
 
 async function savePassword (ctx: CommandContext, p: AuthProfile, password?: string): Promise<boolean> {
@@ -176,34 +207,12 @@ async function editProfile (ctx: CommandContext, id: string): Promise<void> {
                 }
                 break
             }
-            case 'privateKeys': {
-                const files = await vscode.window.showOpenDialog({
-                    title: t('Select private key files (cancel to be asked whether to clear the key list)'),
-                    defaultUri: vscode.Uri.file(posixPath.join(os.homedir().replace(/\\/g, '/'), '.ssh')),
-                    canSelectMany: true,
-                    openLabel: t('Use these keys'),
-                })
-                if (files?.length) {
-                    await ctx.store.updateAuthProfile(p.id, { privateKeys: files.map(f => f.fsPath) })
-                } else if (p.privateKeys?.length) {
-                    const clear = t('Clear the key list (auto-detect)')
-                    if (await vscode.window.showQuickPick([clear, t('Leave as is')], { title }) === clear) {
-                        await ctx.store.updateAuthProfile(p.id, { privateKeys: undefined })
-                    }
-                }
+            case 'privateKeys':
+                await askPrivateKeys(ctx, title, p)
                 break
-            }
-            case 'agentForward': {
-                const on = t('Turn on')
-                const choice = await vscode.window.showQuickPick([on, t('Turn off')], {
-                    title,
-                    placeHolder: t('Lets the server use your SSH agent (keys). Only turn this on for servers you trust'),
-                })
-                if (choice) {
-                    await ctx.store.updateAuthProfile(p.id, { agentForward: choice === on ? true : undefined })
-                }
+            case 'agentForward':
+                await askAgentForward(ctx, title, p)
                 break
-            }
             case 'setPassword':
                 if (await savePassword(ctx, p)) {
                     void vscode.window.showInformationMessage(t('SSH: Saved the password of the authentication profile {0}.', p.name))
@@ -214,10 +223,7 @@ async function editProfile (ctx: CommandContext, id: string): Promise<void> {
                 void vscode.window.showInformationMessage(t('SSH: Deleted the password saved for the authentication profile {0}.', p.name))
                 break
             case 'hosts': {
-                const host = await vscode.window.showQuickPick(hosts.map(h => ({ label: `$(vm) ${h.name}`, id: h.id })), {
-                    title, placeHolder: hosts.length ? t('Pick a host to open it in the host editor') : t('No host uses this profile yet. Pick it in a host\'s editor'),
-                })
-                const profile = host && ctx.store.get(host.id)
+                const profile = await pickUsingHost(ctx, title, hosts)
                 if (profile) {
                     openHostEditor(ctx, ctx.extensionUri, profile)
                     return
