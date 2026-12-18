@@ -59,6 +59,17 @@ function dedupeEvents (events: vscode.FileChangeEvent[]): vscode.FileChangeEvent
     })
 }
 
+/** A failed connect or open as the error VS Code shows; a NeedsUserError passes through unchanged */
+function toUnavailable (profile: HostProfile, e: unknown): Error {
+    if (e instanceof NeedsUserError) {
+        return e
+    }
+    if (isCancelled(e)) {
+        return vscode.FileSystemError.Unavailable(t('{0}: connection cancelled', profile.name))
+    }
+    return vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
+}
+
 interface Watcher {
     uri: vscode.Uri
     count: number
@@ -233,20 +244,14 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
             try {
                 return await this.ftp.remoteFs(profile, { quiet })
             } catch (e) {
-                if (e instanceof NeedsUserError) {
-                    throw e
-                }
-                if (isCancelled(e)) {
-                    throw vscode.FileSystemError.Unavailable(t('{0}: connection cancelled', profile.name))
-                }
-                throw vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
+                throw toUnavailable(profile, e)
             }
         }
         let conn: SshConnection
         try {
             conn = this.connectionFor(profile)
         } catch (e) {
-            throw vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
+            throw toUnavailable(profile, e)
         }
         if (conn.state !== 'connected') {
             try {
@@ -259,19 +264,13 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
                     },
                 )
             } catch (e) {
-                if (e instanceof NeedsUserError) {
-                    throw e
-                }
-                if (isCancelled(e)) {
-                    throw vscode.FileSystemError.Unavailable(t('{0}: connection cancelled', profile.name))
-                }
-                throw vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
+                throw toUnavailable(profile, e)
             }
         }
         try {
             return await this.remoteFor(conn)
         } catch (e) {
-            throw vscode.FileSystemError.Unavailable(`${profile.name}: ${errorMessage(e)}`)
+            throw toUnavailable(profile, e)
         }
     }
 
@@ -544,53 +543,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
             w.busy = true
             try {
                 const rfs = ftpHost ? await this.ftp!.remoteFs(ftpHost) : await this.remoteFor(conn!)
-                const p = remotePathOf(w.uri)
-                let st: ops.RemoteStat | undefined
-                try {
-                    st = await rfs.stat(p)
-                } catch (e) {
-                    if (ops.sftpErrorCode(e) === ops.SFTP_STATUS.NO_SUCH_FILE) {
-                        if (w.file || w.children) {
-                            events.push({ type: vscode.FileChangeType.Deleted, uri: w.uri })
-                        }
-                        w.file = undefined
-                        w.children = undefined
-                        w.below?.remove(p)
-                        return
-                    }
-                    throw e
-                }
-                const isDir = st.kind === 'directory' || st.targetKind === 'directory'
-                if (!isDir) {
-                    const sig = `${st.size}:${st.mtimeMs}`
-                    if (w.file !== undefined && w.file !== sig) {
-                        events.push({ type: vscode.FileChangeType.Changed, uri: w.uri })
-                    }
-                    w.file = sig
-                    return
-                }
-                const now = await this.pollFolder(rfs, w.uri, w.children, events)
-                w.children = now === 'gone' ? undefined : now
-                const below = w.below
-                if (below?.size) {
-                    const limit = new Semaphore(SftpFileSystemProvider.POLL_CONCURRENCY)
-                    await Promise.all(below.list().map(dir => limit.run(async () => {
-                        if (!below.has(dir)) {
-                            return // removed with a parent that is gone
-                        }
-                        try {
-                            const listed = await this.pollFolder(rfs, w.uri.with({ path: dir }), below.baseline(dir), events)
-                            if (listed === 'gone') {
-                                // the parent's listing reports the deletion (when it is polled)
-                                below.remove(dir)
-                            } else {
-                                below.setBaseline(dir, listed)
-                            }
-                        } catch (e) {
-                            this.logger.debug(`watch poll failed for ${dir} on ${w.uri.authority}: ${errorMessage(e)}`)
-                        }
-                    })))
-                }
+                await this.pollWatcher(w, rfs, events)
             } catch (e) {
                 this.logger.debug(`watch poll failed for ${w.uri.toString()}: ${errorMessage(e)}`)
             } finally {
@@ -603,6 +556,61 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider, vscode
             }
             this.changeEmitter.fire(dedupeEvents(events))
         }
+    }
+
+    /** One watcher: the watched file or folder, then the folders below a recursive watch */
+    private async pollWatcher (w: Watcher, rfs: RemoteFs, events: vscode.FileChangeEvent[]): Promise<void> {
+        const p = remotePathOf(w.uri)
+        let st: ops.RemoteStat | undefined
+        try {
+            st = await rfs.stat(p)
+        } catch (e) {
+            if (ops.sftpErrorCode(e) === ops.SFTP_STATUS.NO_SUCH_FILE) {
+                if (w.file || w.children) {
+                    events.push({ type: vscode.FileChangeType.Deleted, uri: w.uri })
+                }
+                w.file = undefined
+                w.children = undefined
+                w.below?.remove(p)
+                return
+            }
+            throw e
+        }
+        const isDir = st.kind === 'directory' || st.targetKind === 'directory'
+        if (!isDir) {
+            const sig = `${st.size}:${st.mtimeMs}`
+            if (w.file !== undefined && w.file !== sig) {
+                events.push({ type: vscode.FileChangeType.Changed, uri: w.uri })
+            }
+            w.file = sig
+            return
+        }
+        const now = await this.pollFolder(rfs, w.uri, w.children, events)
+        w.children = now === 'gone' ? undefined : now
+        if (w.below?.size) {
+            await this.pollBelow(rfs, w, w.below, events)
+        }
+    }
+
+    /** The folders below a recursive watch, a few at a time; one failing does not stop the others */
+    private async pollBelow (rfs: RemoteFs, w: Watcher, below: TrackedFolders, events: vscode.FileChangeEvent[]): Promise<void> {
+        const limit = new Semaphore(SftpFileSystemProvider.POLL_CONCURRENCY)
+        await Promise.all(below.list().map(dir => limit.run(async () => {
+            if (!below.has(dir)) {
+                return // removed with a parent that is gone
+            }
+            try {
+                const listed = await this.pollFolder(rfs, w.uri.with({ path: dir }), below.baseline(dir), events)
+                if (listed === 'gone') {
+                    // the parent's listing reports the deletion (when it is polled)
+                    below.remove(dir)
+                } else {
+                    below.setBaseline(dir, listed)
+                }
+            } catch (e) {
+                this.logger.debug(`watch poll failed for ${dir} on ${w.uri.authority}: ${errorMessage(e)}`)
+            }
+        })))
     }
 
     /** After our own change, refresh watcher baselines so the next poll doesn't report it again. */
