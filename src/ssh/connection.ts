@@ -4,22 +4,19 @@
  * The authentication flow mirrors Tabby's SSHSession (tabby-ssh/src/session/ssh.ts):
  * the same method order, the same "saved password → prompt" fallbacks and passphrase caching,
  * but implemented on ssh2 and with all UI behind the `ConnectionUi` interface so this file
- * has no `vscode` dependency and can run in integration tests.
+ * has no `vscode` dependency and can run in integration tests. The login itself (methods, prompts,
+ * typed secrets) is one AuthSession per attempt (authSession.ts).
  */
-import * as fs from 'fs'
-import * as fsp from 'fs/promises'
-import * as path from 'path'
 import { Duplex } from 'stream'
-import { BaseAgent, Client, ClientChannel, createAgent, ParsedKey, SFTPWrapper, TcpConnectionDetails, utils as sshUtils } from 'ssh2'
+import { Client, ClientChannel, SFTPWrapper, TcpConnectionDetails } from 'ssh2'
 import { Emitter, Event } from '../core/event'
 import { Logger, stripAnsi } from '../core/log'
 import { t } from '../core/l10n'
 import { CancelledError, errorMessage, isCancelled, NeedsUserError, TimeoutError, withTimeout } from '../core/util'
 import { redactSecrets } from '../core/redact'
-import { describeProfile, expandPath, HostProfile, resolveUsername } from '../config/profile'
+import { describeProfile, HostProfile, resolveUsername } from '../config/profile'
 import { detectAgent } from '../config/hostDetails'
-import { hostPasswordKey, passphraseKey, SecretStore } from '../config/secrets'
-import { selectNextAuthMethod, updateAuthPlanAfterFailure } from './authSelection'
+import { hostPasswordKey, SecretStore } from '../config/secrets'
 import { describeHostKey, HostKeyInfo } from './hostKey'
 import { HostKeyStatus, KnownHostsStore } from './knownHosts'
 import { formatArgv, proxyCommandArgv, ProxyProcess, spawnProxyCommand } from './transport'
@@ -29,11 +26,12 @@ import { preferredHostKeyAlgorithms } from './hostKeyCatalog'
 import { ForwardManager } from '../forward/forwarder'
 import { createX11Session, MIT_COOKIE, relayX11, X11Session } from './x11'
 import { ClientId } from './clientId'
+import { AuthSession } from './authSession'
+import { WARN } from './marks'
 import { windowsAgentPipe } from './agentPipe'
 
 export { WINDOWS_OPENSSH_AGENT_PIPE } from './agentPipe'
-const DEFAULT_KEY_FILES = ['id_ed25519', 'id_ecdsa', 'id_rsa']
-const MAX_PASSWORD_PROMPTS = 3
+export { isEncryptedKeyError } from './authSession'
 
 export interface SecretAnswer {
     value: string
@@ -145,58 +143,6 @@ export interface AuthInfo {
     keyPath?: string
 }
 
-type AuthMethod =
-    | { type: 'none' }
-    | { type: 'agent', agent: string }
-    | { type: 'publickey', path: string }
-    | { type: 'saved-password', password: string }
-    | { type: 'keyboard-interactive', savedPassword?: string }
-    | { type: 'prompt-password', retry?: PasswordRetry }
-
-/** What an auth request tells about the login if it succeeds */
-function authInfoOf (auth: Ssh2Auth, method: AuthMethod): AuthInfo {
-    switch (auth.type) {
-        case 'publickey': {
-            const parsed = sshUtils.parseKey(auth.key, auth.passphrase)
-            const key = Array.isArray(parsed) ? parsed[0] : parsed
-            return {
-                method: 'publickey',
-                publicKey: key && !(key instanceof Error) ? key.getPublicSSH() : undefined,
-                keyPath: method.type === 'publickey' ? method.path : undefined,
-            }
-        }
-        case 'agent': return { method: 'agent' }
-        default: return { method: auth.type }
-    }
-}
-
-function sshAuthType (m: AuthMethod): string {
-    switch (m.type) {
-        case 'none': return 'none'
-        case 'agent': return 'publickey'
-        case 'publickey': return 'publickey'
-        case 'saved-password': return 'password'
-        case 'prompt-password': return 'password'
-        case 'keyboard-interactive': return 'keyboard-interactive'
-    }
-}
-
-// ssh2's auth object union isn't exported in a convenient form; this is the subset we produce.
-type Ssh2Auth =
-    | { type: 'none', username: string }
-    | { type: 'password', username: string, password: string }
-    | { type: 'publickey', username: string, key: Buffer, passphrase?: string }
-    | { type: 'agent', username: string, agent: string | BaseAgent }
-    | { type: 'keyboard-interactive', username: string, prompt: (name: string, instructions: string, lang: string, prompts: KeyboardInteractivePrompt[], finish: (answers: string[]) => void) => void }
-
-const WARN = '\x1b[30;43m ! \x1b[0m'
-const ERR = '\x1b[30;41m X \x1b[0m'
-
-/** Tabby's heuristic (KeyboardInteractivePrompt.isAPasswordPrompt) */
-function isPasswordPrompt (p: KeyboardInteractivePrompt): boolean {
-    return !p.echo && p.prompt.toLowerCase().includes('password')
-}
-
 /**
  * The login timeout (readyTimeout). Unlike ssh2's own timer it stops while the user is asked
  * something (host key, password, a browser approval: DARI-05) and starts over once they answer.
@@ -261,10 +207,6 @@ export function jumpFailureMessage (e: unknown, hopName: string, p: Pick<HostPro
     return `${head}: ${errorMessage(e)}.\n${check}`
 }
 
-export function isEncryptedKeyError (message: string): boolean {
-    return /passphrase|encrypted/i.test(message)
-}
-
 export class SshConnection {
     private client?: Client
     private x11?: X11Session
@@ -274,24 +216,9 @@ export class SshConnection {
     private _state: ConnectionState = 'idle'
     private _username?: string
 
-    // per-attempt auth state
-    private remainingMethods: AuthMethod[] = []
-    private allowedMethods: string[] = []
-    private firstAuthCall = true
-    /** Typed secrets waiting for the login result: saved (remember) or offered (not remembered) on success */
-    private pendingSecrets: { offer: SaveOffer, value: string, remember: boolean }[] = []
-    /** The typed password sent in the last attempt; dropped if that attempt failed */
-    private lastTypedPassword?: { offer: SaveOffer, value: string, remember: boolean }
-    private passwordPrompts = 0
-    private triedSavedPassword = false
     private hostKeyRejected?: string
     /** Key types in known_hosts for this host, read before each connect (SEC-20) */
     private storedHostKeyTypes: string[] = []
-    private authError?: Error
-    /** What the last auth request sent; becomes authInfo on success */
-    private attemptAuth?: AuthInfo
-    /** The agent key the last signature was made with: only keys the server accepted get signed */
-    private agentSigned?: Buffer
     private _authInfo?: AuthInfo
 
     private proxyProcess?: ProxyProcess
@@ -428,9 +355,6 @@ export class SshConnection {
         this.neededUser = true
         return true
     }
-    /** SEC-11: private key file contents read for this attempt; wiped once authentication is over */
-    private keyMaterial: Buffer[] = []
-
     /** Login timeout of the attempt in progress; paused while the user is asked */
     private loginTimer?: LoginTimer
 
@@ -445,18 +369,12 @@ export class SshConnection {
         }
     }
 
-    private wipeKeyMaterial (): void {
-        for (const b of this.keyMaterial) {
-            b.fill(0)
-        }
-        this.keyMaterial = []
-    }
-
     private async doConnect (signal: AbortSignal): Promise<void> {
         const p = this.profile
         this.setState('connecting')
         /** The transport stream until ssh2 takes it over (client.connect) */
         const transport: { sock?: Duplex, handedOver: boolean } = { handedOver: false }
+        let auth: AuthSession | undefined
         try {
             if (p.authProfile && p.authProfileName === undefined) {
                 // DATA-28: never fall back to other login details when the profile is gone
@@ -480,10 +398,15 @@ export class SshConnection {
                 throw new CancelledError(t('Connection cancelled'))
             }
             this._username = username
-            await this.prepareAuth(username)
+            auth = await AuthSession.create(p, this.deps, username, {
+                message: line => this.message(line),
+                holdPrompt: () => this.holdPrompt(),
+                askUser: ask => this.askUser(ask),
+                abort: () => this.attemptAbort?.abort(),
+            })
             transport.sock = await this.openTransport(username, signal)
             this.storedHostKeyTypes = this.deps.verifyHostKeys() ? await this.deps.knownHosts.keyTypes(p.host, p.port).catch(() => []) : []
-            await this.openClient(username, signal, transport)
+            await this.openClient(username, signal, transport, auth)
             this.setState('connected')
             void this.forwards.startProfileForwards()
         } catch (e) {
@@ -498,7 +421,7 @@ export class SshConnection {
             throw e
         } finally {
             // ssh2 has parsed the key by now (or the attempt is over): drop our copy of the file
-            this.wipeKeyMaterial()
+            auth?.wipeKeyMaterial()
         }
     }
 
@@ -565,12 +488,11 @@ export class SshConnection {
         }
     }
 
-    private openClient (username: string, signal: AbortSignal, transport: { sock?: Duplex, handedOver: boolean }): Promise<void> {
+    private openClient (username: string, signal: AbortSignal, transport: { sock?: Duplex, handedOver: boolean }, auth: AuthSession): Promise<void> {
         const p = this.profile
         const client = new Client()
         this.client = client
         this.hostKeyRejected = undefined
-        this.authError = undefined
 
         return new Promise<void>((resolve, reject) => {
             let settled = false
@@ -614,10 +536,9 @@ export class SshConnection {
             client.on('ready', () => {
                 stopTimer()
                 settled = true
-                const a = this.attemptAuth
-                this._authInfo = a?.method === 'agent' ? { ...a, publicKey: this.agentSigned } : a
+                this._authInfo = auth.authInfo
                 this.message(t('Authenticated ({0})', username))
-                void this.settlePendingSecrets()
+                void auth.settlePendingSecrets()
                 resolve()
             })
 
@@ -628,10 +549,10 @@ export class SshConnection {
                 }
                 if (this.hostKeyRejected) {
                     fail(new Error(this.hostKeyRejected))
-                } else if (this.authError) {
-                    fail(this.authError)
+                } else if (auth.authError) {
+                    fail(auth.authError)
                 } else if (err.level === 'client-authentication') {
-                    if (this.triedSavedPassword) {
+                    if (auth.triedSavedPassword) {
                         // DATA-20, SEC-34: a stored password that no longer works is forgotten, but only
                         // when the user agrees (the failure may be a later factor, PAM or a locked account)
                         void this.offerToForgetPassword(p, username)
@@ -697,39 +618,10 @@ export class SshConnection {
                         verify(false)
                     })
                 },
-                authHandler: (methodsLeft: string[] | null, partialSuccess: boolean | null, next: (auth: unknown) => void) => {
-                    // Must not return a Promise: ssh2 treats any non-undefined return value as the next method.
-                    this.nextAuth(username, methodsLeft, !!partialSuccess).then(next, (e: unknown) => {
-                        this.authError = e instanceof Error ? e : new Error(String(e))
-                        next(false)
-                    })
-                },
+                authHandler: (methodsLeft: string[] | null, partialSuccess: boolean | null, next: (auth: unknown) => void) => auth.authHandler(methodsLeft, partialSuccess, next),
             } as Parameters<Client['connect']>[0])
             transport.handedOver = true
         })
-    }
-
-    /**
-     * After login: save secrets the user chose to remember; for the rest, ask once
-     * (non-blocking notification) whether to save them.
-     */
-    private async settlePendingSecrets (): Promise<void> {
-        const pending = this.pendingSecrets
-        this.pendingSecrets = []
-        this.lastTypedPassword = undefined
-        for (const s of pending) {
-            try {
-                if (s.remember) {
-                    await this.deps.secrets.set(s.offer.secretKey, s.value)
-                    this.message(s.offer.kind === 'password' ? t('Password saved in the OS keychain') : t('Key passphrase saved in the OS keychain'))
-                } else if (await this.deps.ui.offerToSave(this.profile, s.offer)) {
-                    await this.deps.secrets.set(s.offer.secretKey, s.value)
-                    this.deps.logger.info(`${s.offer.kind} saved for ${s.offer.label}`)
-                }
-            } catch (e) {
-                this.deps.logger.error(`could not save ${s.offer.kind}: ${errorMessage(e)}`)
-            }
-        }
     }
 
     /** SEC-34: asks before deleting a saved password that did not log in */
@@ -877,245 +769,6 @@ export class SshConnection {
         }
         this.message(t('Using SSH agent forwarding'))
         return { agent, agentForward: true }
-    }
-
-    /** Builds the ordered method list — same order as Tabby's SSHSession.init(). */
-    private async prepareAuth (username: string): Promise<void> {
-        const p = this.profile
-        const auth = p.auth
-        const methods: AuthMethod[] = [{ type: 'none' }]
-
-        if (auth === 'auto' || auth === 'agent') {
-            const agent = this.detectAgent()
-            if (agent) {
-                methods.push({ type: 'agent', agent })
-            } else if (auth === 'agent') {
-                this.message(`${WARN} ${t('Agent authentication is selected, but no running SSH agent was found')}`)
-            }
-        }
-
-        if (auth === 'auto' || auth === 'publicKey') {
-            const ctx = { home: this.deps.homedir, host: p.host, user: username }
-            let keys = p.privateKeys.map(k => expandPath(k, ctx))
-            if (!keys.length) {
-                keys = DEFAULT_KEY_FILES.map(f => path.join(this.deps.homedir, '.ssh', f)).filter(f => fs.existsSync(f))
-            }
-            for (const k of keys) {
-                methods.push({ type: 'publickey', path: k })
-            }
-        }
-
-        const stored = await this.deps.secrets.get(hostPasswordKey(p, username))
-        if ((auth === 'auto' || auth === 'password') && stored !== undefined) {
-            methods.push({ type: 'saved-password', password: stored })
-        }
-        if (auth === 'auto' || auth === 'keyboardInteractive') {
-            if (stored !== undefined) {
-                methods.push({ type: 'keyboard-interactive', savedPassword: stored })
-            }
-            methods.push({ type: 'keyboard-interactive' })
-        }
-        if (auth === 'auto' || auth === 'password') {
-            methods.push({ type: 'prompt-password' })
-        }
-
-        this.remainingMethods = methods
-        this.allowedMethods = []
-        this.firstAuthCall = true
-        this.pendingSecrets = []
-        this.lastTypedPassword = undefined
-        this.passwordPrompts = 0
-        this.triedSavedPassword = false
-    }
-
-    private async nextAuth (username: string, methodsLeft: string[] | null, partialSuccess: boolean): Promise<Ssh2Auth | false> {
-        if (this.lastTypedPassword) {
-            // We are called again, so the typed password was either a first factor (partial success) or wrong
-            const typed = this.lastTypedPassword
-            this.lastTypedPassword = undefined
-            if (!partialSuccess) {
-                this.pendingSecrets = this.pendingSecrets.filter(s => s !== typed)
-                if (this.passwordPrompts < MAX_PASSWORD_PROMPTS) {
-                    // Like OpenSSH: let the user retype a mistyped password (up to 3 tries)
-                    this.remainingMethods.unshift({ type: 'prompt-password', retry: 'wrong' })
-                }
-            }
-        }
-        if (!this.firstAuthCall && methodsLeft) {
-            const plan = updateAuthPlanAfterFailure(
-                this.remainingMethods,
-                { partialSuccess, remainingMethods: methodsLeft },
-                sshAuthType,
-                (type): AuthMethod | null => (type === 'keyboard-interactive' ? { type: 'keyboard-interactive' } : null),
-            )
-            this.remainingMethods = plan.remainingMethods
-            if (plan.allowedMethods.length) {
-                this.allowedMethods = plan.allowedMethods
-            }
-        }
-        this.firstAuthCall = false
-
-        while (true) {
-            const method = selectNextAuthMethod(this.remainingMethods, this.allowedMethods, sshAuthType)
-            if (!method) {
-                return false
-            }
-            this.remainingMethods = this.remainingMethods.filter(m => m !== method)
-            const auth = await this.buildAuth(username, method)
-            if (auth) {
-                this.attemptAuth = authInfoOf(auth, method)
-                return auth
-            }
-        }
-    }
-
-    /** Returns null to skip the method (missing key file, prompt cancelled…). */
-    private async buildAuth (username: string, method: AuthMethod): Promise<Ssh2Auth | null> {
-        const p = this.profile
-        switch (method.type) {
-            case 'none':
-                return { type: 'none', username }
-
-            case 'agent': {
-                this.message(t('Trying the SSH agent'))
-                this.agentSigned = undefined
-                // ssh2 only asks the agent to sign once the server accepted that key: remember which one it was
-                const agent = createAgent(method.agent)
-                const sign = agent.sign.bind(agent) as (...args: unknown[]) => void
-                ;(agent as unknown as { sign: (...args: unknown[]) => void }).sign = (pubKey: unknown, ...rest: unknown[]) => {
-                    const key = pubKey as ParsedKey | Buffer
-                    this.agentSigned = Buffer.isBuffer(key) ? key : typeof key?.getPublicSSH === 'function' ? key.getPublicSSH() : undefined
-                    sign(pubKey, ...rest)
-                }
-                return { type: 'agent', username, agent }
-            }
-
-            case 'publickey':
-                return this.buildPublicKeyAuth(username, method.path)
-
-            case 'saved-password':
-                this.message(t('Using the saved password'))
-                this.triedSavedPassword = true
-                return { type: 'password', username, password: method.password }
-
-            case 'prompt-password': {
-                const retry: PasswordRetry = method.retry ?? (this.triedSavedPassword ? 'saved-failed' : undefined)
-                if (this.holdPrompt()) {
-                    // No password is sent: the method is skipped, the attempt ends as NeedsUserError
-                    return null
-                }
-                this.passwordPrompts++
-                const answer = await this.askUser(() => this.deps.ui.askPassword(p, username, retry))
-                if (!answer) {
-                    return null
-                }
-                const typed = {
-                    offer: { kind: 'password' as const, secretKey: hostPasswordKey(p, username), label: p.authProfilePassword && p.authProfileName
-                        ? t('{0} (authentication profile {1})', describeProfile({ ...p, user: username }), p.authProfileName)
-                        : describeProfile({ ...p, user: username }) },
-                    value: answer.value,
-                    remember: answer.remember,
-                }
-                // Only one typed password can be the right one: replace any earlier entry
-                this.pendingSecrets = [...this.pendingSecrets.filter(s => s.offer.kind !== 'password'), typed]
-                this.lastTypedPassword = typed
-                return { type: 'password', username, password: answer.value }
-            }
-
-            case 'keyboard-interactive': {
-                let round = 0
-                return {
-                    type: 'keyboard-interactive',
-                    username,
-                    prompt: (name, instructions, _lang, prompts, finish) => {
-                        round++
-                        // First round: answer password prompts with the stored password, like Tabby
-                        if (round === 1 && method.savedPassword !== undefined && prompts.length > 0 && prompts.every(isPasswordPrompt)) {
-                            this.message(t('Answering keyboard-interactive with the saved password'))
-                            this.triedSavedPassword = true
-                            finish(prompts.map(() => method.savedPassword!))
-                            return
-                        }
-                        if (instructions) {
-                            this.message(instructions)
-                        }
-                        if (this.holdPrompt()) {
-                            // Stop before answering: blank answers would count as a failed login on the server
-                            this.attemptAbort?.abort()
-                            finish(prompts.map(() => ''))
-                            return
-                        }
-                        this.askUser(() => this.deps.ui.askKeyboardInteractive(p, name, instructions, prompts)).then(
-                            answers => finish(answers ?? prompts.map(() => '')),
-                            () => finish(prompts.map(() => '')),
-                        )
-                    },
-                }
-            }
-        }
-    }
-
-    private async buildPublicKeyAuth (username: string, keyPath: string): Promise<Ssh2Auth | null> {
-        let contents: Buffer
-        try {
-            contents = await fsp.readFile(keyPath)
-            this.keyMaterial.push(contents)
-        } catch (e) {
-            this.message(`${WARN} ${t('Cannot read private key: {0} ({1})', keyPath, errorMessage(e))}`)
-            return null
-        }
-
-        let parsed = sshUtils.parseKey(contents)
-        if (!(parsed instanceof Error)) {
-            const key = Array.isArray(parsed) ? parsed[0] : parsed
-            if (!key.isPrivateKey()) {
-                this.message(`${WARN} ${t('{0} is a public key. Specify a private key file', keyPath)}`)
-                return null
-            }
-            this.message(t('Trying private key: {0}', keyPath))
-            return { type: 'publickey', username, key: contents }
-        }
-        if (!isEncryptedKeyError(parsed.message)) {
-            this.message(`${ERR} ${t('Unrecognized private key format: {0} ({1})', keyPath, parsed.message)}`)
-            return null
-        }
-
-        // Encrypted key: stored passphrase first, then ask (Tabby: loadPrivateKeyWithPassphraseMaybe)
-        const secretKey = passphraseKey(contents)
-        const stored = await this.deps.secrets.get(secretKey)
-        if (stored !== undefined) {
-            parsed = sshUtils.parseKey(contents, stored)
-            if (!(parsed instanceof Error)) {
-                this.message(t('Trying private key: {0} (saved passphrase)', keyPath))
-                return { type: 'publickey', username, key: contents, passphrase: stored }
-            }
-            await this.deps.secrets.delete(secretKey)
-        }
-
-        let retry = false
-        while (true) {
-            if (this.holdPrompt()) {
-                // Skip this key; other methods (agent, keys without a passphrase) may still log in
-                return null
-            }
-            const answer = await this.askUser(() => this.deps.ui.askPassphrase(this.profile, keyPath, retry))
-            if (!answer) {
-                this.message(`${WARN} ${t('Passphrase entry cancelled; skipping {0}', keyPath)}`)
-                return null
-            }
-            parsed = sshUtils.parseKey(contents, answer.value)
-            if (!(parsed instanceof Error)) {
-                if (answer.remember) {
-                    // The passphrase is proven correct (the key decrypted), so save right away like Tabby
-                    await this.deps.secrets.set(secretKey, answer.value)
-                } else if (!this.pendingSecrets.some(s => s.offer.secretKey === secretKey)) {
-                    this.pendingSecrets.push({ offer: { kind: 'passphrase', secretKey, label: keyPath }, value: answer.value, remember: false })
-                }
-                this.message(t('Trying private key: {0}', keyPath))
-                return { type: 'publickey', username, key: contents, passphrase: answer.value }
-            }
-            retry = true
-        }
     }
 
     // ---- channels ------------------------------------------------------------------------
