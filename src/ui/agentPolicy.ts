@@ -8,6 +8,7 @@
  */
 import * as vscode from 'vscode'
 import { AgentAccess, AgentDecision, AgentHost, AgentHostMode, AgentPolicy, AgentRequest } from '../agent/contract'
+import { approvalDetail } from '../agent/approvalDetail'
 import { AGENT_HOST_MODES, AgentAnswer, AgentApprovals, displayText, parseAgentHosts, withHostMode } from '../agent/policy'
 import { t } from '../core/l10n'
 import { HostProfile } from '../config/profile'
@@ -16,8 +17,6 @@ import { registrar } from './commands'
 import { CommandContext, resolveHost } from './common'
 
 const SETTING = 'agent.hosts'
-/** Longer details are cut in the dialog; "Show Full Detail" opens all of it in an editor */
-const DIALOG_DETAIL_LIMIT = 6000
 
 export interface AgentPolicyService extends AgentPolicy, vscode.Disposable {
     /** Drops the "for this session" answers; returns how many there were */
@@ -191,24 +190,7 @@ function accessTitle (access: AgentAccess, client: string, host: string): string
 async function askInDialog (ctx: CommandContext, request: AgentRequest, dangerous: string | undefined): Promise<AgentAnswer> {
     const hostName = displayText(ctx.store.get(request.hostId)?.name ?? request.hostId, true, 80)
     const client = displayText(request.client, true, 60) || t('An agent')
-    const summary = displayText(request.summary, true, 300)
-    const full = request.detail ? displayText(request.detail, false) : ''
-    const cut = full.length > DIALOG_DETAIL_LIMIT
-
-    const lines: string[] = []
-    if (dangerous) {
-        lines.push(t('Warning: this looks dangerous ({0}). Read it carefully before you allow it.', dangerous), '')
-    }
-    lines.push(summary, t('Tool: {0}', displayText(request.tool, true, 60)))
-    if (request.access === 'read') {
-        lines.push('', t('What it reads goes to the agent and to the AI service it uses.'))
-    }
-    if (full) {
-        lines.push('', cut ? full.slice(0, DIALOG_DETAIL_LIMIT) : full)
-        if (cut) {
-            lines.push(t('… {0} more characters. "Show Full Detail" opens all of it.', full.length - DIALOG_DETAIL_LIMIT))
-        }
-    }
+    const { text, full, cut } = approvalDetail(request, dangerous)
     const once: vscode.MessageItem = { title: t('Allow Once') }
     const session: vscode.MessageItem = { title: t('Allow for This Session') }
     const showAll: vscode.MessageItem = { title: t('Show Full Detail') }
@@ -216,7 +198,8 @@ async function askInDialog (ctx: CommandContext, request: AgentRequest, dangerou
     // A dangerous request asks every time: no "for this session"
     const items = [once, ...(dangerous ? [] : [session]), ...(cut ? [showAll] : []), deny]
     const title = accessTitle(request.access, client, hostName)
-    const options: vscode.MessageOptions = { modal: true, detail: lines.join('\n') }
+    const options: vscode.MessageOptions = { modal: true, detail: text }
+    const answer = (item: vscode.MessageItem | undefined): AgentAnswer => item === once ? 'once' : item === session ? 'session' : 'deny'
     const choice = dangerous
         ? await vscode.window.showWarningMessage(title, options, ...items)
         : await vscode.window.showInformationMessage(title, options, ...items)
@@ -224,10 +207,9 @@ async function askInDialog (ctx: CommandContext, request: AgentRequest, dangerou
         // A modal dialog would cover the editor: the answer comes from a notification instead
         const doc = await vscode.workspace.openTextDocument({ content: full, language: request.access === 'write' ? 'diff' : 'shellscript' })
         await vscode.window.showTextDocument(doc, { preview: true })
-        const later = await vscode.window.showWarningMessage(title, ...items.filter(i => i !== showAll))
-        return later === once ? 'once' : later === session ? 'session' : 'deny'
+        return answer(await vscode.window.showWarningMessage(title, ...items.filter(i => i !== showAll)))
     }
-    return choice === once ? 'once' : choice === session ? 'session' : 'deny'
+    return answer(choice)
 }
 
 /** `{ modes: { hostId: mode | null } }`: sets modes without UI, test mode only */
