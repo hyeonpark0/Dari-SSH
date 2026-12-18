@@ -681,6 +681,13 @@ export function parseEnvvars (content: string[]): Map<string, string> {
     return vars
 }
 
+/** Appends `v` unless it is empty or already there */
+function pushUnique (list: string[], v: string | undefined): void {
+    if (v && !list.includes(v)) {
+        list.push(v)
+    }
+}
+
 /** One site per VirtualHost; `main` collects what is outside (Listen, DocumentRoot, logs, ServerName) */
 function apacheSites (env: ApacheEnv, file: string, content: string[], main: { listen: string[], root?: string, names: string[], errorLogs: string[], accessLogs: string[], line?: number }): WebSite[] {
     const out: WebSite[] = []
@@ -708,30 +715,20 @@ function apacheSites (env: ApacheEnv, file: string, content: string[], main: { l
             continue
         }
         const a = l.args
+        // The same directives inside and outside a VirtualHost, only the sink differs
+        const target = vhost ?? main
+        switch (l.name) {
+            case 'documentroot': target.root ??= a[0]; continue
+            case 'errorlog': pushUnique(target.errorLogs, apachePath(env, a[0])); continue
+            case 'customlog': case 'transferlog': pushUnique(target.accessLogs, apachePath(env, a[0])); continue
+        }
         if (!vhost) {
             switch (l.name) {
                 case 'listen': if (a[0] && !conditional && !main.listen.includes(a.join(' '))) {
                     main.listen.push(a.join(' '))
                     main.line ??= l.line
                 } break
-                case 'documentroot': main.root ??= a[0]; break
-                case 'servername': if (a[0] && !main.names.includes(a[0])) {
-                    main.names.push(a[0])
-                } break
-                case 'errorlog': {
-                    const p = apachePath(env, a[0])
-                    if (p && !main.errorLogs.includes(p)) {
-                        main.errorLogs.push(p)
-                    }
-                    break
-                }
-                case 'customlog': case 'transferlog': {
-                    const p = apachePath(env, a[0])
-                    if (p && !main.accessLogs.includes(p)) {
-                        main.accessLogs.push(p)
-                    }
-                    break
-                }
+                case 'servername': pushUnique(main.names, a[0]); break
             }
             continue
         }
@@ -740,30 +737,12 @@ function apacheSites (env: ApacheEnv, file: string, content: string[], main: { l
                 vhost.names.unshift(a[0])
             } break
             case 'serveralias': vhost.names.push(...a); break
-            case 'documentroot': vhost.root ??= a[0]; break
             case 'sslcertificatefile': vhost.sslCertificate ??= configPath(env.root, a[0] ?? ''); break
-            case 'errorlog': {
-                const p = apachePath(env, a[0])
-                if (p && !vhost.errorLogs.includes(p)) {
-                    vhost.errorLogs.push(p)
-                }
-                break
-            }
-            case 'customlog': case 'transferlog': {
-                const p = apachePath(env, a[0])
-                if (p && !vhost.accessLogs.includes(p)) {
-                    vhost.accessLogs.push(p)
-                }
-                break
-            }
             case 'proxypass': case 'proxypassmatch': {
                 // "ProxyPass /api http://…" at the top of the vhost, "ProxyPass http://…" inside <Location>
                 const [from, to] = a.length >= 2 && !/^!$/.test(a[1]) ? [a[0], a[1]] : [undefined, a[0]]
                 if (to && to !== '!') {
-                    const v = from ? `${from} → ${to}` : to
-                    if (!vhost.proxyPass.includes(v)) {
-                        vhost.proxyPass.push(v)
-                    }
+                    pushUnique(vhost.proxyPass, from ? `${from} → ${to}` : to)
                 }
                 break
             }
