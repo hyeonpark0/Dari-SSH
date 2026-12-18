@@ -22,6 +22,14 @@ import type { Register } from './commands'
 export const CRONTAB_SCHEME = 'dari-crontab'
 const LANGUAGE = 'crontab'
 
+/**
+ * A user name safe to put in a crontab command (SEC-23). Looser than the account names Users and
+ * Groups creates (validAccountName): any existing account, e.g. one starting with a digit or a dot.
+ */
+function isUserName (name: string): boolean {
+    return /^[A-Za-z0-9._-]+$/.test(name)
+}
+
 /** UTC offset of each server in minutes (date +%z), learned when a crontab is read */
 const offsets = new Map<string, number>()
 
@@ -179,7 +187,7 @@ class CrontabFileSystem implements vscode.FileSystemProvider {
         }
         const user = new URLSearchParams(uri.query).get('user') || profile.user || ''
         // SEC-23: every path checks the user (the query of a dari-crontab: URI can be anything)
-        if (user && !/^[A-Za-z0-9._-]+$/.test(user)) {
+        if (user && !isUserName(user)) {
             throw vscode.FileSystemError.Unavailable(t('Not a user name: {0}', user))
         }
         const own = !user || user === profile.user
@@ -202,7 +210,7 @@ class CrontabFileSystem implements vscode.FileSystemProvider {
     /** The installed crontab ('' when there is none) */
     private async fetch (uri: vscode.Uri): Promise<string> {
         const target = this.target(uri)
-        if (!/^[A-Za-z0-9._-]+$/.test(target.user)) {
+        if (!isUserName(target.user)) {
             throw vscode.FileSystemError.Unavailable(t('Not a user name: {0}', target.user))
         }
         const script = `echo "@@tz $(date +%z)"; ${target.command} -l 2>&1; echo "@@rc $?"`
@@ -302,31 +310,34 @@ function updateDiagnostics (collection: vscode.DiagnosticCollection, doc: vscode
     collection.set(doc.uri, list)
 }
 
+/** Whose crontab to edit: the login account, root or another account (typed in); undefined when cancelled */
+async function pickCrontabUser (profile: HostProfile): Promise<string | undefined> {
+    const login = profile.user || ''
+    const picks = [
+        { label: `$(account) ${login || t('login account')}`, description: t('your crontab'), user: login },
+        ...login !== 'root' ? [{ label: '$(shield) root', description: t('through sudo -n (passwordless sudo needed)'), user: 'root' }] : [],
+        { label: `$(person) ${t('Another account…')}`, description: login === 'root' ? '' : t('through sudo -n'), user: '' },
+    ]
+    const pick = await vscode.window.showQuickPick(picks, { title: t('{0}: whose crontab?', profile.name) })
+    if (!pick) {
+        return undefined
+    }
+    return pick.user || await vscode.window.showInputBox({
+        title: t('{0}: whose crontab?', profile.name),
+        prompt: t('User name on the server'),
+        validateInput: v => (isUserName(v) ? undefined : t('Letters, digits, dot, dash and underscore only')),
+    })
+}
+
 async function editCrontab (ctx: CommandContext, arg: unknown): Promise<void> {
     const profile = await hostArg(ctx, arg, t('SSH: Edit crontab'), false)
     if (!profile) {
         return
     }
-    let user = typeof (arg as { user?: unknown } | undefined)?.user === 'string' ? (arg as { user: string }).user : undefined
+    const given = (arg as { user?: unknown } | undefined)?.user
+    const user = typeof given === 'string' && given ? given : await pickCrontabUser(profile)
     if (!user) {
-        const login = profile.user || ''
-        const picks = [
-            { label: `$(account) ${login || t('login account')}`, description: t('your crontab'), user: login },
-            ...login !== 'root' ? [{ label: '$(shield) root', description: t('through sudo -n (passwordless sudo needed)'), user: 'root' }] : [],
-            { label: `$(person) ${t('Another account…')}`, description: login === 'root' ? '' : t('through sudo -n'), user: '' },
-        ]
-        const pick = await vscode.window.showQuickPick(picks, { title: t('{0}: whose crontab?', profile.name) })
-        if (!pick) {
-            return
-        }
-        user = pick.user || await vscode.window.showInputBox({
-            title: t('{0}: whose crontab?', profile.name),
-            prompt: t('User name on the server'),
-            validateInput: v => (/^[A-Za-z0-9._-]+$/.test(v) ? undefined : t('Letters, digits, dot, dash and underscore only')),
-        })
-        if (!user) {
-            return
-        }
+        return
     }
     const doc = await vscode.workspace.openTextDocument(crontabUri(profile, user))
     await vscode.window.showTextDocument(doc.languageId === LANGUAGE ? doc : await vscode.languages.setTextDocumentLanguage(doc, LANGUAGE))
