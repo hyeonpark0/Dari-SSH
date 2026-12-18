@@ -82,6 +82,16 @@
         }
     }
 
+    /** The error line under a field, announced when it appears */
+    function errorNote (id, errs) {
+        return errs.length > 0 && h('div', { id: id + '-err', class: 'error-text', role: 'alert' }, errs.join(' '))
+    }
+
+    /** The help and error lines under a field */
+    function fieldNotes (f, id, errs) {
+        return [f.help && h('div', { id: id + '-help', class: 'help' }, f.help), errorNote(id, errs)]
+    }
+
     function visible (f) {
         return !f.showIf || form[f.showIf.key] === f.showIf.equals
     }
@@ -97,8 +107,7 @@
         switch (f.kind) {
             case 'checkbox':
                 input = h('input', { ...common, type: 'checkbox', checked: form[f.key], onchange: e => { form[f.key] = e.target.checked; markDirty() } })
-                return h('div', { class: 'field checkbox' }, h('label', { for: id }, input, ' ', f.label),
-                    f.help && h('div', { id: helpId, class: 'help' }, f.help), errs.length > 0 && h('div', { id: id + '-err', class: 'error-text' }, errs.join(' ')))
+                return h('div', { class: 'field checkbox' }, h('label', { for: id }, input, ' ', f.label), fieldNotes(f, id, errs))
             case 'select':
                 input = h('select', { ...common, onchange: e => { form[f.key] = e.target.value; markDirty(); render() } },
                     f.options.map(o => h('option', { value: o.value, selected: o.value === form[f.key] }, o.label)))
@@ -110,22 +119,8 @@
                 return h('div', { class: 'field' }, h('label', { for: id }, f.label),
                     h('div', { id, class: 'hint-box', 'aria-live': 'polite' }, placeholderText(f)),
                     f.help && h('div', { id: helpId, class: 'help' }, f.help))
-            case 'choices': {
-                const chosen = new Set(form[f.key] || [])
-                const toggle = (value, on) => {
-                    const next = new Set(form[f.key] || [])
-                    if (on) next.add(value); else next.delete(value)
-                    form[f.key] = [...next]
-                    markDirty()
-                }
-                return h('fieldset', { class: 'field choices' + (errs.length ? ' invalid' : '') },
-                    h('legend', {}, f.label),
-                    f.options.length ? f.options.map(o => h('label', { class: 'choice' },
-                        h('input', { type: 'checkbox', checked: chosen.has(o.value), onchange: e => toggle(o.value, e.target.checked) }),
-                        ' ', o.label, o.detail ? h('span', { class: 'help' }, '  ' + o.detail) : null)) : h('div', { class: 'help' }, f.empty || ''),
-                    f.help && h('div', { id: helpId, class: 'help' }, f.help),
-                    errs.length > 0 && h('div', { id: id + '-err', class: 'error-text', role: 'alert' }, errs.join(' ')))
-            }
+            case 'choices':
+                return renderChoices(f)
             case 'password':
                 return renderPassword(f)
             case 'hops':
@@ -145,8 +140,26 @@
         return h('div', { class: 'field' },
             h('label', { for: id }, f.label),
             f.action ? h('div', { class: 'with-action' }, input, h('button', { class: 'secondary', type: 'button', onclick: () => vscode.postMessage({ type: f.action.type }) }, f.action.label)) : input,
-            f.help && h('div', { id: helpId, class: 'help' }, f.help),
-            errs.length > 0 && h('div', { id: id + '-err', class: 'error-text', role: 'alert' }, errs.join(' ')))
+            fieldNotes(f, id, errs))
+    }
+
+    /** A set of checkboxes; the form value is the list of checked option values */
+    function renderChoices (f) {
+        const id = fieldId(f.key)
+        const errs = errorFor(f.key)
+        const chosen = new Set(form[f.key] || [])
+        const toggle = (value, on) => {
+            const next = new Set(form[f.key] || [])
+            if (on) next.add(value); else next.delete(value)
+            form[f.key] = [...next]
+            markDirty()
+        }
+        return h('fieldset', { class: 'field choices' + (errs.length ? ' invalid' : '') },
+            h('legend', {}, f.label),
+            f.options.length ? f.options.map(o => h('label', { class: 'choice' },
+                h('input', { type: 'checkbox', checked: chosen.has(o.value), onchange: e => toggle(o.value, e.target.checked) }),
+                ' ', o.label, o.detail ? h('span', { class: 'help' }, '  ' + o.detail) : null)) : h('div', { class: 'help' }, f.empty || ''),
+            fieldNotes(f, id, errs))
     }
 
     function eyeIcon (crossed) {
@@ -194,7 +207,7 @@
             h('div', { class: 'with-action' }, input, eye),
             h('div', { id: id + '-status', class: 'help', 'aria-live': 'polite' }, passwordHint()),
             h('div', { id: id + '-help', class: 'help' }, pw.note),
-            errs.length > 0 && h('div', { id: id + '-err', class: 'error-text', role: 'alert' }, errs.join(' ')))
+            errorNote(id, errs))
     }
 
     function togglePassword () {
@@ -293,8 +306,7 @@
             h('legend', {}, f.label),
             rows.length ? rows : h('div', { class: 'help' }, S.none),
             add,
-            f.help && h('div', { id: id + '-help', class: 'help' }, f.help),
-            errs.length > 0 && h('div', { id: id + '-err', class: 'error-text', role: 'alert' }, errs.join(' ')))
+            fieldNotes(f, id, errs))
     }
 
     function renderForwards (f) {
