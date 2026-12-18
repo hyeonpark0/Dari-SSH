@@ -5,7 +5,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import {
     ABORT_SEQUENCE, binaryHeader, CANFC32, CANFDX, CANOVIO, crc16, crc32, dataSubpacket, ESCCTL, fileInfo, flagBytes,
-    headerPosition, hexHeader, parseFileInfo, positionBytes, ReceiveFolder, safeFileName, uniqueFileName, ZBIN, ZBIN32, ZCOMMAND,
+    headerPosition, hexHeader, parseFileInfo, positionBytes, ReceiveFolder, safeFileName, uniqueFileName, ZABORT, ZBIN, ZBIN32, ZCOMMAND,
     ZCRCE, ZCRCG, ZCRCW, ZDATA, ZEOF, ZEvent, ZFILE, ZFIN, ZHEX, ZmodemDetector, ZReader, ZRINIT, ZRPOS, ZRQINIT,
 } from '../../src/terminal/zmodem'
 import {
@@ -385,6 +385,38 @@ describe('ZModem sending (the server runs rz)', () => {
         const { result } = await h.ended
         assert.deepEqual([result.status, result.error], ['failed', 'rz is no longer waiting'])
         assert.deepEqual(h.written, [ABORT_SEQUENCE], 'no ZFILE typed into a shell')
+    })
+
+    it('rz cancelling while a ZCRCW frame waits for its ZACK ends the transfer at once', async () => {
+        const peer: { s?: ZmodemSender } = {}
+        const fromSender = new ZReader()
+        let inData = false
+        let answered = false
+        // rz with a 1 KB buffer: takes the file from 0, then gives up (ZABORT) instead of acknowledging
+        const h = harness({ replyMs: 2000 }, d => {
+            for (const ev of fromSender.feed(d)) {
+                let answer: Buffer | undefined
+                if (ev.kind === 'header' && ev.header.type === ZFILE) {
+                    answer = hexHeader(ZRPOS, positionBytes(0))
+                } else if (ev.kind === 'header' && ev.header.type === ZDATA) {
+                    inData = true
+                } else if (ev.kind === 'data' && ev.end === ZCRCW && inData && !answered) {
+                    answered = true
+                    answer = hexHeader(ZABORT, [0, 0, 0, 0])
+                }
+                if (answer) {
+                    const a = answer
+                    setImmediate(() => peer.s!.feed(a))
+                }
+            }
+        })
+        const s = peer.s = new ZmodemSender(h.opts, { type: ZRINIT, bytes: [0, 4, 0, CANFDX | CANOVIO | CANFC32], format: ZHEX })
+        const started = Date.now()
+        await s.run([memorySource('big.bin', crypto.randomBytes(5000))])
+        const { result } = await h.ended
+        assert.ok(answered, 'a ZCRCW frame was sent')
+        assert.deepEqual([result.status, result.error], ['failed', 'cancelled by the server'])
+        assert.ok(Date.now() - started < 1500, 'no wait for the reply timeout')
     })
 
     it('skipAll() (file picker cancelled) stops rz', async () => {

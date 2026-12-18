@@ -791,23 +791,34 @@ export class ZmodemSender extends ZmodemSession {
             if (wait) {
                 // A receiver with a small buffer: it acknowledges the frame before the next one
                 sinceAck = 0
-                for (;;) {
-                    const h = await this.next(this.opts.replyMs ?? 30000)
-                    if (!h) {
-                        throw new TransferError(t('rz did not answer'))
-                    }
-                    if (h.type === ZRPOS || h.type === ZSKIP) {
-                        return h
-                    }
-                    if (h.type === ZACK) {
-                        break
-                    }
+                const stop = await this.waitForAck()
+                if (stop) {
+                    return stop
                 }
                 await this.send(this.header(ZDATA, positionBytes(pos)))
             }
         }
         await this.send(this.header(ZEOF, positionBytes(src.size)))
         return undefined
+    }
+
+    /** After a ZCRCW frame: undefined once rz acknowledges it (ZACK), or the ZRPOS / ZSKIP it sent instead */
+    private async waitForAck (): Promise<ZHeader | undefined> {
+        for (;;) {
+            const h = await this.next(this.opts.replyMs ?? 30000)
+            if (!h) {
+                throw new TransferError(t('rz did not answer'))
+            }
+            if (h.type === ZRPOS || h.type === ZSKIP) {
+                return h
+            }
+            if (h.type === ZACK) {
+                return undefined
+            }
+            if (endsSession(h)) {
+                throw new TransferError(t('cancelled by the server'))
+            }
+        }
     }
 
     private async waitAfterEof (src: FileSource): Promise<ZHeader> {
@@ -823,7 +834,7 @@ export class ZmodemSender extends ZmodemSession {
             if (h.type === ZRINIT || h.type === ZSKIP || h.type === ZRPOS) {
                 return h
             }
-            if (h.type === ZFIN || h.type === ZABORT || h.type === ZCAN || h.type === ZFERR) {
+            if (endsSession(h)) {
                 throw new TransferError(t('cancelled by the server'))
             }
         }
@@ -845,6 +856,11 @@ export class ZmodemSender extends ZmodemSession {
         }
         // rz ended without answering: the files are there, nothing more to do
     }
+}
+
+/** rz ended the session (ZFIN) or gave up on it while we still had a file to send */
+function endsSession (h: ZHeader): boolean {
+    return h.type === ZFIN || h.type === ZABORT || h.type === ZCAN || h.type === ZFERR
 }
 
 async function fileCrc (src: FileSource): Promise<number> {
