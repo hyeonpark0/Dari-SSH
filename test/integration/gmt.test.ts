@@ -115,6 +115,16 @@ after(() => {
     fs.rmSync(tmp, { recursive: true, force: true })
 })
 
+describe('connection UI wrapper', () => {
+    it('passes isProxyCommandApproved through, only when the UI has it', () => {
+        const { connector } = setup()
+        assert.equal(connector.wrapUi(new Ui()).isProxyCommandApproved, undefined)
+        const wrapped = connector.wrapUi(Object.assign(new Ui(), { isProxyCommandApproved: (c: string) => c === 'nc %h %p' }))
+        assert.equal(wrapped.isProxyCommandApproved?.('nc %h %p'), true)
+        assert.equal(wrapped.isProxyCommandApproved?.('other'), false)
+    })
+})
+
 describe('GMTerminal self API client (DARI-01)', () => {
     beforeEach(async () => {
         gmt = await startFakeGmt()

@@ -230,6 +230,9 @@ export class GmtConnector {
             confirmProxyCommand: (p, command) => base.confirmProxyCommand(p, command),
             showError: message => base.showError(message),
         }
+        if (base.isProxyCommandApproved) {
+            wrapped.isProxyCommandApproved = command => base.isProxyCommandApproved!(command)
+        }
         if (base.confirmAlternativePort) {
             wrapped.confirmAlternativePort = (p, forward, port) => base.confirmAlternativePort!(p, forward, port)
         }
