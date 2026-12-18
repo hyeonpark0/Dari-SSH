@@ -559,41 +559,52 @@ async function keyActions (ctx: CommandContext, k: KeyFileInfo, saved: boolean):
     return (await vscode.window.showQuickPick(items, { title: `${k.name}${description ? ' — ' + description : ''}`, placeHolder: detail }))?.action
 }
 
+async function exportPublicKeyInteractive (k: KeyFileInfo): Promise<void> {
+    const target = await vscode.window.showSaveDialog({
+        title: t('Export public key'),
+        defaultUri: vscode.Uri.file(path.join(home(), k.name + '.pub')),
+        filters: { [t('Public keys')]: ['pub'], [t('All files')]: ['*'] },
+    })
+    if (target) {
+        exportPublicKey(k, target.fsPath)
+        vscode.window.setStatusBarMessage(t('$(check) Saved {0}', target.fsPath), 4000)
+    }
+}
+
+async function addToAuthorizedInteractive (ctx: CommandContext, k: KeyFileInfo): Promise<void> {
+    const profile = await pickHost(ctx, t('SSH: Add {0} to authorized_keys', k.name), { allowQuick: true })
+    if (!profile) {
+        return
+    }
+    const r = await addAuthorizedKey(ctx, profile, publicKeyOf(k))
+    if (r) {
+        void vscode.window.showInformationMessage(r.added.length
+            ? t('{0}: the key was added to authorized_keys.', profile.name)
+            : t('{0}: the key was already in authorized_keys.', profile.name))
+    }
+}
+
+/**
+ * Runs an action picked for `k`. Returns true when the key list should close afterwards, false
+ * to show the list again (the action changed what the list shows, or was cancelled).
+ */
 async function runKeyAction (ctx: CommandContext, k: KeyFileInfo, action: KeyAction): Promise<boolean> {
     switch (action) {
         case 'copy':
             await copyPublicKey(k)
             return true
-        case 'export': {
-            const target = await vscode.window.showSaveDialog({
-                title: t('Export public key'),
-                defaultUri: vscode.Uri.file(path.join(home(), k.name + '.pub')),
-                filters: { [t('Public keys')]: ['pub'], [t('All files')]: ['*'] },
-            })
-            if (target) {
-                exportPublicKey(k, target.fsPath)
-                vscode.window.setStatusBarMessage(t('$(check) Saved {0}', target.fsPath), 4000)
-            }
+        case 'export':
+            await exportPublicKeyInteractive(k)
             return true
-        }
         case 'use':
             await useInHostInteractive(ctx, k)
             return true
         case 'setup':
             await setupKeyAuth(ctx, undefined, k.path)
             return true
-        case 'authorized': {
-            const profile = await pickHost(ctx, t('SSH: Add {0} to authorized_keys', k.name), { allowQuick: true })
-            if (profile) {
-                const r = await addAuthorizedKey(ctx, profile, publicKeyOf(k))
-                if (r) {
-                    void vscode.window.showInformationMessage(r.added.length
-                        ? t('{0}: the key was added to authorized_keys.', profile.name)
-                        : t('{0}: the key was already in authorized_keys.', profile.name))
-                }
-            }
+        case 'authorized':
+            await addToAuthorizedInteractive(ctx, k)
             return true
-        }
         case 'passphrase':
         case 'removePassphrase':
             await changePassphraseInteractive(ctx, k, action === 'removePassphrase')
@@ -611,26 +622,43 @@ async function runKeyAction (ctx: CommandContext, k: KeyFileInfo, action: KeyAct
     }
 }
 
+/** The key list: generate and import first, then the keys in ~/.ssh, then the ones elsewhere that hosts use */
+async function buildKeyItems (ctx: CommandContext, keys: KeyFileInfo[]): Promise<KeyItem[]> {
+    const items: KeyItem[] = [
+        { label: t('$(add) Generate a new key…'), detail: t('ED25519, RSA 4096 or ECDSA, with an optional passphrase'), create: true, alwaysShow: true },
+        { label: t('$(file-add) Import a key file…'), detail: t('Copies a private key into {0}', tildify(sshDir())), import: true, alwaysShow: true },
+    ]
+    if (keys.length) {
+        items.push({ label: tildify(sshDir()), kind: vscode.QuickPickItemKind.Separator })
+    }
+    const saved = await Promise.all(keys.map(k => passphraseSaved(ctx, k)))
+    let outside = false
+    keys.forEach((k, i) => {
+        if (!k.inSshDir && !outside) {
+            outside = true
+            items.push({ label: t('Used by hosts, elsewhere'), kind: vscode.QuickPickItemKind.Separator })
+        }
+        const icon = k.error ? 'warning' : k.encrypted ? 'lock' : 'key'
+        items.push({ label: `$(${icon}) ${k.name}`, ...describeKey(k, saved[i]), key: k, saved: saved[i] })
+    })
+    return items
+}
+
+/** After a key was generated or imported: offers to copy its public key or use it in a host */
+async function offerAfterKeyMade (ctx: CommandContext, made: KeyFileInfo): Promise<void> {
+    const copy = t('Copy public key')
+    const use = t('Use in a host…')
+    const answer = await vscode.window.showInformationMessage(t('Saved {0} ({1}).', tildify(made.path), made.fingerprint ?? ''), copy, use)
+    if (answer === copy) {
+        await copyPublicKey(made)
+    } else if (answer === use) {
+        await useInHostInteractive(ctx, made)
+    }
+}
+
 async function manageInteractive (ctx: CommandContext): Promise<void> {
     for (;;) {
-        const keys = load(ctx)
-        const items: KeyItem[] = [
-            { label: t('$(add) Generate a new key…'), detail: t('ED25519, RSA 4096 or ECDSA, with an optional passphrase'), create: true, alwaysShow: true },
-            { label: t('$(file-add) Import a key file…'), detail: t('Copies a private key into {0}', tildify(sshDir())), import: true, alwaysShow: true },
-        ]
-        if (keys.length) {
-            items.push({ label: tildify(sshDir()), kind: vscode.QuickPickItemKind.Separator })
-        }
-        let outside = false
-        for (const k of keys) {
-            if (!k.inSshDir && !outside) {
-                outside = true
-                items.push({ label: t('Used by hosts, elsewhere'), kind: vscode.QuickPickItemKind.Separator })
-            }
-            const saved = await passphraseSaved(ctx, k)
-            const icon = k.error ? 'warning' : k.encrypted ? 'lock' : 'key'
-            items.push({ label: `$(${icon}) ${k.name}`, ...describeKey(k, saved), key: k, saved })
-        }
+        const items = await buildKeyItems(ctx, load(ctx))
         const picked = await pickKey(t('SSH: Manage user keys'), items)
         if (!picked) {
             return
@@ -639,14 +667,7 @@ async function manageInteractive (ctx: CommandContext): Promise<void> {
         if (item.create || item.import) {
             const made = item.create ? await generateInteractive(ctx) : await importInteractive(ctx)
             if (made) {
-                const copy = t('Copy public key')
-                const use = t('Use in a host…')
-                const answer = await vscode.window.showInformationMessage(t('Saved {0} ({1}).', tildify(made.path), made.fingerprint ?? ''), copy, use)
-                if (answer === copy) {
-                    await copyPublicKey(made)
-                } else if (answer === use) {
-                    await useInHostInteractive(ctx, made)
-                }
+                await offerAfterKeyMade(ctx, made)
             }
             continue
         }
