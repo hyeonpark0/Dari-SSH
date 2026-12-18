@@ -4,7 +4,7 @@ import * as fs from 'fs'
 import * as net from 'net'
 import * as os from 'os'
 import * as path from 'path'
-import { utils } from 'ssh2'
+import { AgentProtocol, ParsedKey, utils } from 'ssh2'
 import { nullLogger } from '../../src/core/log'
 import { CancelledError, NeedsUserError } from '../../src/core/util'
 import { HostProfile, PROFILE_DEFAULTS } from '../../src/config/profile'
@@ -408,6 +408,66 @@ describe('public key authentication', () => {
         ui.passwords.push({ value: 'secret', remember: false })
         const c = await connect(profile({ user: 'pw', privateKeys: [pubFile] }), deps(ui))
         c.disconnect()
+    })
+})
+
+/** An SSH agent holding `keys` (named pipe on Windows, Unix socket elsewhere); counts signatures */
+async function startAgent (keys: ParsedKey[]): Promise<{ path: string, signed: Buffer[], close: () => Promise<void> }> {
+    const name = `dari-agent-${process.pid}-${Math.random().toString(36).slice(2)}`
+    const where = process.platform === 'win32' ? `\\\\.\\pipe\\${name}` : path.join(tmp, `${name}.sock`)
+    const signed: Buffer[] = []
+    const agent = net.createServer(sock => {
+        const proto = new AgentProtocol(false)
+        proto.on('identities', req => proto.getIdentitiesReply(req, keys))
+        proto.on('sign', (req, pubKey, data) => {
+            const key = keys.find(k => k.getPublicSSH().equals(pubKey.getPublicSSH()))
+            if (!key) {
+                proto.failureReply(req)
+                return
+            }
+            signed.push(key.getPublicSSH())
+            proto.signReply(req, key.sign(data) as Buffer)
+        })
+        sock.on('error', () => undefined)
+        sock.pipe(proto).pipe(sock)
+    })
+    await new Promise<void>(r => agent.listen(where, r))
+    return { path: where, signed, close: () => new Promise(r => agent.close(() => r())) }
+}
+
+describe('SSH agent authentication', () => {
+    it('logs in with the agent key the server accepts and reports that key', async () => {
+        const parse = (pem: string): ParsedKey => utils.parseKey(pem) as ParsedKey
+        const other = parse(keyPair().private)
+        const accepted = parse(server.clientKey.private)
+        // The first key is unknown to the server: only the second one may be signed
+        const agent = await startAgent([other, accepted])
+        try {
+            const ui = new FakeUi()
+            const messages: string[] = []
+            const c = new SshConnection(profile({ user: 'key', auth: 'agent' }), { ...deps(ui), agentPath: () => agent.path })
+            c.onMessage(m => messages.push(m))
+            await c.connect()
+            assert.equal(c.state, 'connected')
+            assert.ok(messages.some(m => m.includes('Trying the SSH agent')), messages.join('\n'))
+            assert.equal(c.authInfo?.method, 'agent')
+            assert.ok(c.authInfo?.publicKey?.equals(accepted.getPublicSSH()), 'the key that logged in')
+            assert.equal(agent.signed.length, 1)
+            assert.ok(agent.signed[0].equals(accepted.getPublicSSH()))
+            assert.deepEqual(ui.calls.filter(x => !x.startsWith('hostkey')), [])
+            c.disconnect()
+        } finally {
+            await agent.close()
+        }
+    })
+
+    it('says so when agent authentication is selected but no agent runs', async () => {
+        const ui = new FakeUi()
+        const messages: string[] = []
+        const c = new SshConnection(profile({ user: 'key', auth: 'agent' }), deps(ui))
+        c.onMessage(m => messages.push(m))
+        await assert.rejects(c.connect(), /Authentication failed/)
+        assert.ok(messages.some(m => m.includes('no running SSH agent was found')), messages.join('\n'))
     })
 })
 
