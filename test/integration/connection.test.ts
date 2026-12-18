@@ -11,6 +11,7 @@ import { HostProfile, PROFILE_DEFAULTS } from '../../src/config/profile'
 import { authProfilePasswordKey, MemorySecretStore, passphraseKey, passwordKey } from '../../src/config/secrets'
 import { loadHostEntry, normalizeAuthProfiles } from '../../src/config/authProfiles'
 import { ConnectionDeps, ConnectionUi, HostKeyDecision, HostKeyQuestion, PasswordRetry, SaveOffer, SecretAnswer, SshConnection } from '../../src/ssh/connection'
+import { AuthSession } from '../../src/ssh/authSession'
 import { ConnectionManager } from '../../src/ssh/connectionManager'
 import { KnownHostsStore } from '../../src/ssh/knownHosts'
 import { formatArgv, proxyCommandArgv } from '../../src/ssh/transport'
@@ -707,5 +708,20 @@ describe('cancelling an attempt', () => {
             hop.disconnect()
             await new Promise(r => peer.close(r))
         }
+    })
+
+    it('a login loop that outlives its attempt offers no more methods', async () => {
+        const keyFile = path.join(tmp, 'stale_key')
+        fs.writeFileSync(keyFile, keyPair().private)
+        const auth = await AuthSession.create(profile({ auth: 'publicKey', privateKeys: [keyFile] }), deps(new FakeUi()), 'pw', {
+            message: () => undefined,
+            holdPrompt: () => false,
+            askUser: ask => ask(),
+            abort: () => undefined,
+        })
+        auth.wipeKeyMaterial()
+        const offered = await new Promise<unknown>(resolve => auth.authHandler(null, null, resolve))
+        assert.equal(offered, false)
+        assert.equal(auth.authInfo, undefined)
     })
 })

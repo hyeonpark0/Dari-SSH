@@ -107,6 +107,8 @@ export class AuthSession {
     private agentSigned?: Buffer
     /** SEC-11: private key file contents read for this attempt; wiped once authentication is over */
     private keyMaterial: Buffer[] = []
+    /** The attempt is over (wipeKeyMaterial ran); a login loop still waiting on a prompt stops here */
+    private over = false
 
     private constructor (
         private readonly profile: HostProfile,
@@ -149,6 +151,7 @@ export class AuthSession {
 
     /** Drops the private key file contents read for this attempt */
     wipeKeyMaterial (): void {
+        this.over = true
         for (const b of this.keyMaterial) {
             b.fill(0)
         }
@@ -227,6 +230,9 @@ export class AuthSession {
         this.firstAuthCall = false
 
         while (true) {
+            if (this.over) {
+                return false
+            }
             const method = selectNextAuthMethod(this.remainingMethods, this.allowedMethods, sshAuthType)
             if (!method) {
                 return false
@@ -332,6 +338,11 @@ export class AuthSession {
         let contents: Buffer
         try {
             contents = await fsp.readFile(keyPath)
+            if (this.over) {
+                // SEC-11: read after the attempt ended, so nothing would wipe it later
+                contents.fill(0)
+                return null
+            }
             this.keyMaterial.push(contents)
         } catch (e) {
             this.hooks.message(`${WARN} ${t('Cannot read private key: {0} ({1})', keyPath, errorMessage(e))}`)
