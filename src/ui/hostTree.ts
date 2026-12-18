@@ -13,6 +13,7 @@ import { ConnectionManager } from '../ssh/connectionManager'
 import { ActiveForward } from '../forward/forwarder'
 import { describeForward } from '../forward/spec'
 import type { HostStatusSource } from './hostListStatus'
+import type { HostStatusEntry } from '../ssh/hostListStatus'
 
 export type Node = SectionNode | GroupNode | HostNode | ForwardNode
 
@@ -166,43 +167,59 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
 
     getTreeItem (node: Node): vscode.TreeItem {
         if (node instanceof ForwardNode) {
-            const f = node.forward
-            const item = new vscode.TreeItem(describeForward(f.spec, f.actualPort), vscode.TreeItemCollapsibleState.None)
-            item.id = `forward:${node.profile.id}:${f.id}`
-            item.contextValue = f.spec.type === 'remote' ? 'forward.remote' : 'forward.local'
-            const parts = [f.state === 'starting' ? t('Starting') : f.state === 'error' ? t('Error') : t('Connections: {0}', f.connections)]
-            if (f.spec.description) {
-                parts.push(f.spec.description)
-            }
-            item.description = parts.join(' · ')
-            item.tooltip = [
-                describeForward(f.spec, f.actualPort),
-                f.spec.description,
-                f.fromProfile ? t('(started automatically from host settings)') : undefined,
-            ].filter(Boolean).join('\n')
-            item.iconPath = new vscode.ThemeIcon(f.state === 'error' ? 'error' : 'arrow-swap', f.state === 'active' ? new vscode.ThemeColor('charts.blue') : undefined)
-            return item
+            return this.forwardItem(node)
         }
         if (node instanceof SectionNode) {
-            const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded)
-            item.id = `section:${node.source}`
-            item.contextValue = `section.${node.source}`
-            item.iconPath = new vscode.ThemeIcon(node.source === 'sshConfig' ? 'file-code' : 'account')
-            item.description = `${node.hosts.length}`
-            return item
+            return this.sectionItem(node)
         }
         if (node instanceof GroupNode) {
-            // UI-40: a group kept while empty has nothing to expand
-            const empty = !this.getChildren(node).length
-            const item = new vscode.TreeItem(node.label, empty ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Expanded)
-            item.id = `group:${node.key}`
-            item.contextValue = node.source === 'settings' ? 'group.settings' : 'group.sshConfig'
-            item.iconPath = vscode.ThemeIcon.Folder
-            if (empty) {
-                item.description = t('no hosts')
-            }
-            return item
+            return this.groupItem(node)
         }
+        return this.hostItem(node)
+    }
+
+    private forwardItem (node: ForwardNode): vscode.TreeItem {
+        const f = node.forward
+        const item = new vscode.TreeItem(describeForward(f.spec, f.actualPort), vscode.TreeItemCollapsibleState.None)
+        item.id = `forward:${node.profile.id}:${f.id}`
+        item.contextValue = f.spec.type === 'remote' ? 'forward.remote' : 'forward.local'
+        const parts = [f.state === 'starting' ? t('Starting') : f.state === 'error' ? t('Error') : t('Connections: {0}', f.connections)]
+        if (f.spec.description) {
+            parts.push(f.spec.description)
+        }
+        item.description = parts.join(' · ')
+        item.tooltip = [
+            describeForward(f.spec, f.actualPort),
+            f.spec.description,
+            f.fromProfile ? t('(started automatically from host settings)') : undefined,
+        ].filter(Boolean).join('\n')
+        item.iconPath = new vscode.ThemeIcon(f.state === 'error' ? 'error' : 'arrow-swap', f.state === 'active' ? new vscode.ThemeColor('charts.blue') : undefined)
+        return item
+    }
+
+    private sectionItem (node: SectionNode): vscode.TreeItem {
+        const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded)
+        item.id = `section:${node.source}`
+        item.contextValue = `section.${node.source}`
+        item.iconPath = new vscode.ThemeIcon(node.source === 'sshConfig' ? 'file-code' : 'account')
+        item.description = `${node.hosts.length}`
+        return item
+    }
+
+    private groupItem (node: GroupNode): vscode.TreeItem {
+        // UI-40: a group kept while empty has nothing to expand
+        const empty = !this.getChildren(node).length
+        const item = new vscode.TreeItem(node.label, empty ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Expanded)
+        item.id = `group:${node.key}`
+        item.contextValue = node.source === 'settings' ? 'group.settings' : 'group.sshConfig'
+        item.iconPath = vscode.ThemeIcon.Folder
+        if (empty) {
+            item.description = t('no hosts')
+        }
+        return item
+    }
+
+    private hostItem (node: HostNode): vscode.TreeItem {
         const p = node.profile
         const ftpHost = isFtpHost(p)
         const connected = ftpHost ? !!this.ftp?.isConnected(p.id) : this.manager.isConnected(p.id)
@@ -230,10 +247,16 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
                 item.iconPath = new vscode.ThemeIcon('warning', new vscode.ThemeColor('dari.hostStatusWarningForeground'))
             }
         }
+        item.tooltip = this.hostTooltip(p, status)
+        return item
+    }
+
+    /** Host tooltip: address, auth or protocol, notes, and the server status lines of a connected host */
+    private hostTooltip (p: HostProfile, status: HostStatusEntry | undefined): vscode.MarkdownString {
         const tip = new vscode.MarkdownString()
         tip.appendMarkdown(`**${escapeMarkdown(p.name)}**\n\n`)
         tip.appendText(`${describeProfile(p)}\n`)
-        if (ftpHost) {
+        if (isFtpHost(p)) {
             const kind = p.protocol === 'ftp' ? t('FTP (unencrypted)') : p.protocol === 'ftps-implicit' ? t('FTPS (implicit TLS)') : t('FTPS (explicit TLS)')
             tip.appendText(t('Protocol: {0} (files only)', kind) + '\n')
         } else {
@@ -253,8 +276,7 @@ export class HostTreeProvider implements vscode.TreeDataProvider<Node>, vscode.D
             tip.appendMarkdown('\n---\n\n')
             tip.appendText(statusLines.join('\n') + '\n')
         }
-        item.tooltip = tip
-        return item
+        return tip
     }
 
     dispose (): void {
