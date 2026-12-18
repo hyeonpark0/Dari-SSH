@@ -8,7 +8,7 @@
  */
 import { t } from '../core/l10n'
 import { parseForwardSetting } from '../forward/spec'
-import { AUTH_MODES, BACKSPACE_MODES, defaultPort, HOST_PROTOCOLS, HostProtocol, normalizeProfile, PROFILE_DEFAULTS, SESSION_END_MODES } from './profile'
+import { applyHostPatch, AUTH_MODES, BACKSPACE_MODES, defaultPort, HOST_PROTOCOLS, HostProtocol, normalizeProfile, PROFILE_DEFAULTS, SESSION_END_MODES } from './profile'
 import { AlgorithmKind, supportedAlgorithms } from '../ssh/algorithms'
 
 const ALGORITHM_FIELDS: ['algoKex' | 'algoCipher' | 'algoHostKey' | 'algoMac', AlgorithmKind][] = [
@@ -279,16 +279,8 @@ export function formToPatch (form: HostForm, raw: Record<string, unknown>, authP
     patch.loginScripts = scripts.length ? scripts : undefined
 
     if (!errors.length) {
-        // Same rules as loading the settings, so a saved host always loads
-        const merged: Record<string, unknown> = { ...raw }
-        for (const [k, v] of Object.entries(patch)) {
-            if (v === undefined) {
-                delete merged[k]
-            } else {
-                merged[k] = v
-            }
-        }
-        for (const message of normalizeProfile(merged, 'settings').errors) {
+        // Merged like ProfileStore.updateHosts and checked like loading the settings, so a saved host always loads
+        for (const message of normalizeProfile(applyHostPatch(raw, patch), 'settings').errors) {
             errors.push({ field: '', message })
         }
     }

@@ -10,7 +10,7 @@ import * as vscode from 'vscode'
 import { Logger } from '../core/log'
 import { t } from '../core/l10n'
 import { errorMessage, randomId } from '../core/util'
-import { expandPath, HostProfile, newHostId, PROFILE_DEFAULTS, resolveUsername } from './profile'
+import { applyHostPatch, expandPath, HostProfile, newHostId, PROFILE_DEFAULTS, resolveUsername } from './profile'
 import { AuthProfile, detachAuthProfile, loadHostEntry, normalizeAuthProfiles, patchAuthProfileEntry } from './authProfiles'
 import { QuickConnectTarget } from './quickConnect'
 import { authProfilePasswordKey, hostPasswordTarget, passwordKey, SecretStore, staleSecretAction } from './secrets'
@@ -269,15 +269,7 @@ export class ProfileStore implements vscode.Disposable {
                 return h
             }
             found.add(id as string)
-            const next: Record<string, unknown> = { ...(h as Record<string, unknown>) }
-            for (const [k, v] of Object.entries(patch)) {
-                if (v === undefined || v === '' || (Array.isArray(v) && v.length === 0)) {
-                    delete next[k]
-                } else {
-                    next[k] = v
-                }
-            }
-            return next
+            return applyHostPatch(h as Record<string, unknown>, patch)
         })
         if (found.size !== patches.size) {
             throw new Error(t('Host not found in settings (edit ~/.ssh/config hosts in that file)'))

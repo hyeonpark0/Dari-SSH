@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { describeProfile, expandPath, normalizeProfile, resolveUsername } from '../../src/config/profile'
+import { applyHostPatch, describeProfile, expandPath, normalizeProfile, resolveUsername } from '../../src/config/profile'
 import { parseQuickConnect } from '../../src/config/quickConnect'
 import { parseSshConfigHosts, sshConfigHostId } from '../../src/config/sshConfigImport'
 import { passphraseKey, passwordKey } from '../../src/config/secrets'
@@ -84,6 +84,35 @@ describe('normalizeProfile (TEST-03)', () => {
 
     it('builds a default name with user and port', () => {
         assert.equal(normalizeProfile({ id: 'a', host: 'h', user: 'u', port: 2222 }, 'settings').profile!.name, 'u@h:2222')
+    })
+
+    it('reads an empty choice the same as a missing one, for every choice field', () => {
+        for (const value of ['', null, undefined]) {
+            const r = normalizeProfile({ id: 'a', host: 'h', protocol: value, auth: value, backspace: value, onSessionEnd: value }, 'settings')
+            assert.deepEqual(r.errors, [], String(value))
+            assert.equal(r.profile!.protocol, undefined)
+            assert.equal(r.profile!.port, 22)
+            assert.equal(r.profile!.auth, 'auto')
+            assert.equal(r.profile!.backspace, 'backspace')
+            assert.equal(r.profile!.onSessionEnd, 'auto')
+        }
+    })
+
+    it('keeps valid choices and names the field of an invalid one', () => {
+        const p = normalizeProfile({ id: 'a', host: 'h', protocol: 'ftps', auth: 'agent', backspace: 'ctrl-h', onSessionEnd: 'close' }, 'settings').profile!
+        assert.deepEqual([p.protocol, p.port, p.auth, p.backspace, p.onSessionEnd], ['ftps', 21, 'agent', 'ctrl-h', 'close'])
+        for (const key of ['protocol', 'auth', 'backspace', 'onSessionEnd']) {
+            assert.deepEqual(normalizeProfile({ id: 'a', host: 'h', [key]: 'nope' }, 'settings').errors, [`Invalid ${key} value: nope`])
+        }
+    })
+})
+
+describe('applyHostPatch', () => {
+    it('removes keys patched to undefined, empty text or an empty list, and replaces the rest', () => {
+        const raw = { id: 'a', host: 'h', user: 'u', privateKeys: ['k'], forwards: [{ type: 'Local' }], port: 2222, x11: true }
+        const next = applyHostPatch(raw, { user: '', privateKeys: [], forwards: undefined, port: 22, x11: false, term: 'xterm' })
+        assert.deepEqual(next, { id: 'a', host: 'h', port: 22, x11: false, term: 'xterm' })
+        assert.deepEqual(raw.privateKeys, ['k'], 'the raw entry is left as it was')
     })
 })
 

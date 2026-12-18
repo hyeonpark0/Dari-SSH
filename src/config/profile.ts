@@ -145,6 +145,38 @@ function num (v: unknown, fallback: number): number {
     return typeof v === 'number' && Number.isFinite(v) ? v : fallback
 }
 
+/**
+ * One of `allowed` from `r[key]`. `undefined`, `null` and `''` mean unset and give `fallback`;
+ * any other value not in `allowed` adds `invalid(value)` to `errors` and gives `fallback`.
+ */
+function pickEnum<T extends string> (r: Record<string, unknown>, key: string, allowed: readonly T[], fallback: T, errors: string[], invalid: (value: string) => string): T {
+    const v = r[key]
+    if (v === undefined || v === null || v === '') {
+        return fallback
+    }
+    if (allowed.includes(v as T)) {
+        return v as T
+    }
+    errors.push(invalid(String(v)))
+    return fallback
+}
+
+/**
+ * Applies a settings patch to a raw `dari.hosts` entry and returns the new entry: `undefined`,
+ * `''` and `[]` remove the key, anything else replaces it. `raw` is not changed.
+ */
+export function applyHostPatch (raw: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+    const next: Record<string, unknown> = { ...raw }
+    for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined || v === '' || (Array.isArray(v) && v.length === 0)) {
+            delete next[k]
+        } else {
+            next[k] = v
+        }
+    }
+    return next
+}
+
 /** Validates and fills defaults for one raw entry of `dari.hosts`. */
 export function normalizeProfile (raw: unknown, source: ProfileSource): NormalizeResult {
     const errors: string[] = []
@@ -160,14 +192,7 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
         // SEC-21
         errors.push(t('host has characters a host name cannot have (spaces, control characters, , * ? ! #): {0}', JSON.stringify(host)))
     }
-    let protocol: HostProtocol = 'ssh'
-    if (r.protocol !== undefined && r.protocol !== null && r.protocol !== '') {
-        if (HOST_PROTOCOLS.includes(r.protocol as HostProtocol)) {
-            protocol = r.protocol as HostProtocol
-        } else {
-            errors.push(t('Invalid protocol value: {0}', String(r.protocol)))
-        }
-    }
+    const protocol = pickEnum(r, 'protocol', HOST_PROTOCOLS, 'ssh', errors, v => t('Invalid protocol value: {0}', v))
     const port = num(r.port, defaultPort(protocol))
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
         errors.push(t('Invalid port value: {0}', String(r.port)))
@@ -176,30 +201,9 @@ export function normalizeProfile (raw: unknown, source: ProfileSource): Normaliz
     if (!id) {
         errors.push(t('id is missing'))
     }
-    let auth = PROFILE_DEFAULTS.auth
-    if (r.auth !== undefined && r.auth !== null) {
-        if (AUTH_MODES.includes(r.auth as AuthMode)) {
-            auth = r.auth as AuthMode
-        } else {
-            errors.push(t('Invalid auth value: {0}', String(r.auth)))
-        }
-    }
-    let backspace = PROFILE_DEFAULTS.backspace
-    if (r.backspace !== undefined && r.backspace !== null) {
-        if (BACKSPACE_MODES.includes(r.backspace as BackspaceMode)) {
-            backspace = r.backspace as BackspaceMode
-        } else {
-            errors.push(t('Invalid backspace value: {0}', String(r.backspace)))
-        }
-    }
-    let onSessionEnd = PROFILE_DEFAULTS.onSessionEnd
-    if (r.onSessionEnd !== undefined && r.onSessionEnd !== null) {
-        if (SESSION_END_MODES.includes(r.onSessionEnd as SessionEndMode)) {
-            onSessionEnd = r.onSessionEnd as SessionEndMode
-        } else {
-            errors.push(t('Invalid onSessionEnd value: {0}', String(r.onSessionEnd)))
-        }
-    }
+    const auth = pickEnum(r, 'auth', AUTH_MODES, PROFILE_DEFAULTS.auth, errors, v => t('Invalid auth value: {0}', v))
+    const backspace = pickEnum(r, 'backspace', BACKSPACE_MODES, PROFILE_DEFAULTS.backspace, errors, v => t('Invalid backspace value: {0}', v))
+    const onSessionEnd = pickEnum(r, 'onSessionEnd', SESSION_END_MODES, PROFILE_DEFAULTS.onSessionEnd, errors, v => t('Invalid onSessionEnd value: {0}', v))
     const proxy = parseProxySetting(r.proxy)
     if (typeof proxy === 'string') {
         errors.push(proxy)
