@@ -13,6 +13,7 @@ import { loadHostEntry, normalizeAuthProfiles } from '../../src/config/authProfi
 import { ConnectionDeps, ConnectionUi, HostKeyDecision, HostKeyQuestion, PasswordRetry, SaveOffer, SecretAnswer, SshConnection } from '../../src/ssh/connection'
 import { ConnectionManager } from '../../src/ssh/connectionManager'
 import { KnownHostsStore } from '../../src/ssh/knownHosts'
+import { formatArgv, proxyCommandArgv } from '../../src/ssh/transport'
 import { startTestServer, TestServer, keyPair } from './testServer'
 
 export class FakeUi implements ConnectionUi {
@@ -52,11 +53,17 @@ export class FakeUi implements ConnectionUi {
 
     proxyCommands: string[] = []
     allowProxy = true
+    /** Commands approved before (isProxyCommandApproved) */
+    approvedProxy: string[] = []
     errors: string[] = []
 
     async confirmProxyCommand (_p: HostProfile, command: string): Promise<boolean> {
         this.proxyCommands.push(command)
         return this.allowProxy
+    }
+
+    isProxyCommandApproved (command: string): boolean {
+        return this.approvedProxy.includes(command)
     }
 
     showError (message: string): void {
@@ -554,6 +561,43 @@ describe('quiet connections: VS Code reopening remote files (SFTP-37)', () => {
         assert.equal(c.state, 'connected')
         assert.deepEqual(ui.calls, [])
         c.disconnect()
+    })
+
+    describe('ProxyCommand', () => {
+        let proxied: HostProfile
+        let command: string
+        before(() => {
+            const script = path.join(tmp, 'quiet-proxy.js')
+            fs.writeFileSync(script, "const s=require('net').connect(+process.argv[3],process.argv[2]);process.stdin.pipe(s);s.pipe(process.stdout);s.on('close',()=>process.exit(0))")
+            proxied = profile({ user: 'pw', auth: 'password', proxyCommand: `"${process.execPath}" "${script}" %h %p` })
+            // The command line as the UI is asked about it
+            command = formatArgv(proxyCommandArgv(proxied.proxyCommand!, { host: proxied.host, port: proxied.port, user: 'pw' }))
+        })
+
+        it('an approved command still connects quietly', async () => {
+            const ui = new FakeUi()
+            const secrets = new MemorySecretStore()
+            await secrets.set(passwordKey('pw', '127.0.0.1', server.port), 'secret')
+            ui.approvedProxy.push(command)
+
+            const c = new SshConnection(proxied, noHostKeyCheck(ui, secrets))
+            await c.connect(undefined, { quiet: true })
+            assert.equal(c.state, 'connected')
+            assert.deepEqual(ui.calls, [])
+            assert.deepEqual(ui.proxyCommands, [command])
+            c.disconnect()
+        })
+
+        it('a command never approved: not run, NeedsUserError', async () => {
+            const ui = new FakeUi()
+            const secrets = new MemorySecretStore()
+            await secrets.set(passwordKey('pw', '127.0.0.1', server.port), 'secret')
+            ui.approvedProxy.push(command + ' --other')
+            const c = new SshConnection(proxied, noHostKeyCheck(ui, secrets))
+            await assert.rejects(c.connect(undefined, { quiet: true }), NeedsUserError)
+            assert.deepEqual(ui.proxyCommands, [], 'not even asked')
+            assert.ok(!server.events.some(e => e.startsWith('auth:')), server.events.join(' '))
+        })
     })
 
     it('someone connecting for real while a quiet attempt runs is asked as usual', async () => {

@@ -79,6 +79,11 @@ export interface ConnectionUi {
     confirmHostKey(profile: HostProfile, question: HostKeyQuestion): Promise<HostKeyDecision>
     /** Asked before running a ProxyCommand (SEC-08); the UI may remember approved commands. */
     confirmProxyCommand(profile: HostProfile, command: string): Promise<boolean>
+    /**
+     * True when confirmProxyCommand would allow `command` without asking (approved before), so a
+     * quiet attempt may run it. Without this method a quiet attempt never runs a ProxyCommand.
+     */
+    isProxyCommandApproved?(command: string): boolean
     /** Non-blocking error notification (e.g. a port forward failed to start) */
     showError(message: string): void
     /** FWD-09: the forward's port is taken; resolve true to listen on `port` instead */
@@ -526,7 +531,7 @@ export class SshConnection {
             // SEC-36: split first, then replace %h %p %r inside each argument
             const argv = proxyCommandArgv(p.proxyCommand, { host: p.host, port: p.port, user: username })
             const command = formatArgv(argv)
-            if (this.holdPrompt()) {
+            if (!this.deps.ui.isProxyCommandApproved?.(command) && this.holdPrompt()) {
                 throw new NeedsUserError(p.name)
             }
             if (!await this.deps.ui.confirmProxyCommand(p, command)) {

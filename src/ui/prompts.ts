@@ -201,6 +201,11 @@ export class VscodeConnectionUi implements ConnectionUi {
         return await vscode.window.showWarningMessage(message, remove, keep) === remove
     }
 
+    /** SEC-08: a command allowed once is not asked about again (a quiet reconnect may run it) */
+    isProxyCommandApproved (command: string): boolean {
+        return this.state.get<string[]>(APPROVED_PROXY_KEY, []).includes(command)
+    }
+
     /** SEC-08: a ProxyCommand runs a program on this PC — confirm each distinct command once. */
     confirmProxyCommand (profile: HostProfile, command: string): Promise<boolean> {
         const approved = this.state.get<string[]>(APPROVED_PROXY_KEY, [])
