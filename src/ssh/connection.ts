@@ -450,6 +450,8 @@ export class SshConnection {
     private async doConnect (signal: AbortSignal): Promise<void> {
         const p = this.profile
         this.setState('connecting')
+        /** The transport stream until ssh2 takes it over (client.connect) */
+        const transport: { sock?: Duplex, handedOver: boolean } = { handedOver: false }
         try {
             if (p.authProfile && p.authProfileName === undefined) {
                 // DATA-28: never fall back to other login details when the profile is gone
@@ -474,14 +476,18 @@ export class SshConnection {
             }
             this._username = username
             await this.prepareAuth(username)
-            const sock = await this.openTransport(username, signal)
+            transport.sock = await this.openTransport(username, signal)
             this.storedHostKeyTypes = this.deps.verifyHostKeys() ? await this.deps.knownHosts.keyTypes(p.host, p.port).catch(() => []) : []
-            await this.openClient(username, signal, sock)
+            await this.openClient(username, signal, transport)
             this.setState('connected')
             void this.forwards.startProfileForwards()
         } catch (e) {
             this.client?.end()
             this.client = undefined
+            if (!transport.handedOver) {
+                // Cancelled or failed before ssh2 got the jump channel or proxy socket: nobody else closes it
+                transport.sock?.destroy()
+            }
             this.stopProxyProcess()
             this.setState('disconnected')
             throw e
@@ -554,7 +560,7 @@ export class SshConnection {
         }
     }
 
-    private openClient (username: string, signal: AbortSignal, sock?: Duplex): Promise<void> {
+    private openClient (username: string, signal: AbortSignal, transport: { sock?: Duplex, handedOver: boolean }): Promise<void> {
         const p = this.profile
         const client = new Client()
         this.client = client
@@ -671,7 +677,7 @@ export class SshConnection {
                 ...(Object.keys(algo.algorithms).length ? { algorithms: algo.algorithms as Record<string, unknown> } : {}),
                 host: p.host,
                 port: p.port,
-                sock,
+                sock: transport.sock,
                 username,
                 // LoginTimer above
                 readyTimeout: 0,
@@ -694,6 +700,7 @@ export class SshConnection {
                     })
                 },
             } as Parameters<Client['connect']>[0])
+            transport.handedOver = true
         })
     }
 

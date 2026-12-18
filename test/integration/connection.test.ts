@@ -1,6 +1,7 @@
 import { after, before, beforeEach, describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
 import * as fs from 'fs'
+import * as net from 'net'
 import * as os from 'os'
 import * as path from 'path'
 import { utils } from 'ssh2'
@@ -566,5 +567,41 @@ describe('quiet connections: VS Code reopening remote files (SFTP-37)', () => {
         assert.deepEqual(ui.calls, ['password:pw:undefined'])
         await quiet.catch(() => undefined)
         c.disconnect()
+    })
+})
+
+describe('cancelling an attempt', () => {
+    it('closes the jump host channel when cancelled before the SSH handshake starts', async () => {
+        // Stands in for the target: only counts the connections the jump host opens to it
+        let accepted = 0
+        let open = 0
+        const peer = net.createServer(s => {
+            accepted++
+            open++
+            s.on('error', () => undefined)
+            s.on('close', () => open--)
+        })
+        await new Promise<void>(r => peer.listen(0, '127.0.0.1', r))
+        const ui = new FakeUi()
+        ui.passwords.push({ value: 'secret', remember: false })
+        const hop = new SshConnection(profile({ id: 'hop', name: 'hop', user: 'pw', auth: 'password' }), { ...deps(ui), verifyHostKeys: () => false })
+        try {
+            await hop.connect()
+            const abort = new AbortController()
+            const d = deps(new FakeUi())
+            // Read right after the tunnel is open and before ssh2 gets it: cancel there
+            d.knownHosts.keyTypes = async () => {
+                abort.abort()
+                return []
+            }
+            const port = (peer.address() as net.AddressInfo).port
+            const target = new SshConnection(profile({ id: 'behind', name: 'behind', port, user: 'pw', auth: 'password' }), d, hop)
+            await assert.rejects(target.connect(abort.signal), CancelledError)
+            await until(() => accepted === 1 && open === 0, 'tunnel through the jump host closed')
+            assert.equal(hop.state, 'connected', 'the jump host stays up for its other users')
+        } finally {
+            hop.disconnect()
+            await new Promise(r => peer.close(r))
+        }
     })
 })
