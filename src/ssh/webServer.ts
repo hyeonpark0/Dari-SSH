@@ -734,9 +734,16 @@ function apacheSites (env: ApacheEnv, file: string, content: string[], main: { l
         }
         switch (l.name) {
             case 'servername': if (a[0]) {
+                // ServerName goes first even after a ServerAlias, and only once
+                const at = vhost.names.indexOf(a[0])
+                if (at >= 0) {
+                    vhost.names.splice(at, 1)
+                }
                 vhost.names.unshift(a[0])
             } break
-            case 'serveralias': vhost.names.push(...a); break
+            case 'serveralias': for (const n of a) {
+                pushUnique(vhost.names, n)
+            } break
             case 'sslcertificatefile': vhost.sslCertificate ??= configPath(env.root, a[0] ?? ''); break
             case 'proxypass': case 'proxypassmatch': {
                 // "ProxyPass /api http://…" at the top of the vhost, "ProxyPass http://…" inside <Location>

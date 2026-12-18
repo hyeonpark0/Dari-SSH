@@ -148,6 +148,21 @@ describe('web servers on Debian 12 (systemd, sites-available)', () => {
         assert.deepEqual(a.logs.slice(0, 2), ['/var/log/apache2/error.log', '/var/log/apache2/other_vhosts_access.log'])
     })
 
+    it('Apache vhost names: ServerName first even after ServerAlias, each name once', () => {
+        const ops = fixture('debian12-ops')
+        // The enabled blog.conf (the first copy) with its aliases first and every name repeated
+        const shuffled = ops.replace(/\| {4}ServerName blog\.example\.test\r?\n\| {4}ServerAlias www\.blog\.example\.test \\\r?\n\| {8}old\.blog\.example\.test\r?\n/, [
+            '|    ServerAlias www.blog.example.test blog.example.test',
+            '|    ServerName blog.example.test',
+            '|    ServerAlias old.blog.example.test www.blog.example.test',
+            '|    ServerName blog.example.test',
+            '',
+        ].join('\n'))
+        assert.notEqual(shuffled, ops)
+        const blog = server(parseWebServers(shuffled), 'apache').sites.find(x => x.site === 'blog.conf')!
+        assert.deepEqual([blog.names, siteLabel(blog)], [['blog.example.test', 'www.blog.example.test', 'old.blog.example.test'], 'blog.example.test'])
+    })
+
     it('subroot (sudo wants a password): nginx test unknown, sites from the files; Apache tests as the account', () => {
         const r = report('debian12-subroot')
         const n = server(r, 'nginx')
