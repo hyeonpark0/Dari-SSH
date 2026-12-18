@@ -120,6 +120,34 @@ export class ProfileStore implements vscode.Disposable {
         })
         this.settingsHosts = hosts
 
+        await this.loadSshConfigHosts(seen)
+
+        if (errors.length) {
+            this.warnWithSettingsLink(`invalid dari.hosts entries: ${errors.join(' / ')}`, t('SSH: Skipped invalid entries in dari.hosts ({0})', errors.join(' / ')))
+        }
+        if (auth.errors.length) {
+            this.warnWithSettingsLink(`invalid dari.authProfiles entries: ${auth.errors.join(' / ')}`, t('SSH: Problems in dari.authProfiles ({0})', auth.errors.join(' / ')))
+        }
+        const missingKey = missingAuth.join(' / ')
+        if (missingAuth.length) {
+            this.logger.warn(`hosts point to authentication profiles that do not exist: ${missingKey}`)
+            if (missingKey !== this.warnedMissingAuth) {
+                void vscode.window.showWarningMessage(t('SSH: These hosts use an authentication profile that does not exist and cannot connect: {0}', missingKey))
+            }
+        }
+        this.warnedMissingAuth = missingKey
+        if (plaintext.length && !this.warnedPlaintext) {
+            this.warnedPlaintext = true
+            void this.offerPasswordMigration(plaintext)
+        }
+        this.changeEmitter.fire()
+    }
+
+    /**
+     * Reads the hosts of ~/.ssh/config (with its Includes) unless importing is off, leaving out ids in
+     * `seen`, and watches the files read.
+     */
+    private async loadSshConfigHosts (seen: ReadonlySet<string>): Promise<void> {
         this.configHosts = []
         const importEnabled = this.config().inspect<boolean>('importSshConfig')?.globalValue ?? true
         const sshConfigFile = this.sshConfigPath()
@@ -140,36 +168,16 @@ export class ProfileStore implements vscode.Disposable {
             }
         }
         this.watchSshConfig(watched)
+    }
 
-        if (errors.length) {
-            this.logger.warn(`invalid dari.hosts entries: ${errors.join(' / ')}`)
-            void vscode.window.showWarningMessage(t('SSH: Skipped invalid entries in dari.hosts ({0})', errors.join(' / ')), t('Open Settings')).then(pick => {
-                if (pick) {
-                    void vscode.commands.executeCommand('workbench.action.openSettingsJson')
-                }
-            })
-        }
-        if (auth.errors.length) {
-            this.logger.warn(`invalid dari.authProfiles entries: ${auth.errors.join(' / ')}`)
-            void vscode.window.showWarningMessage(t('SSH: Problems in dari.authProfiles ({0})', auth.errors.join(' / ')), t('Open Settings')).then(pick => {
-                if (pick) {
-                    void vscode.commands.executeCommand('workbench.action.openSettingsJson')
-                }
-            })
-        }
-        const missingKey = missingAuth.join(' / ')
-        if (missingAuth.length) {
-            this.logger.warn(`hosts point to authentication profiles that do not exist: ${missingKey}`)
-            if (missingKey !== this.warnedMissingAuth) {
-                void vscode.window.showWarningMessage(t('SSH: These hosts use an authentication profile that does not exist and cannot connect: {0}', missingKey))
+    /** Logs `logMessage` and shows `uiMessage` as a warning with a button that opens settings.json */
+    private warnWithSettingsLink (logMessage: string, uiMessage: string): void {
+        this.logger.warn(logMessage)
+        void vscode.window.showWarningMessage(uiMessage, t('Open Settings')).then(pick => {
+            if (pick) {
+                void vscode.commands.executeCommand('workbench.action.openSettingsJson')
             }
-        }
-        this.warnedMissingAuth = missingKey
-        if (plaintext.length && !this.warnedPlaintext) {
-            this.warnedPlaintext = true
-            void this.offerPasswordMigration(plaintext)
-        }
-        this.changeEmitter.fire()
+        })
     }
 
     /** Polls ~/.ssh/config and every file it Includes; reloads the host list when one changes. */
