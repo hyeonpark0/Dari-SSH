@@ -2,7 +2,6 @@
  * Private key file picker shared by "Add host", the host editor and the authentication profiles.
  */
 import * as os from 'os'
-import { posix as posixPath } from 'path'
 import * as vscode from 'vscode'
 import { t } from '../core/l10n'
 
@@ -10,7 +9,7 @@ import { t } from '../core/l10n'
 export async function pickPrivateKeyFiles (title = t('Select private key files')): Promise<string[] | undefined> {
     const files = await vscode.window.showOpenDialog({
         title,
-        defaultUri: vscode.Uri.file(posixPath.join(os.homedir().replace(/\\/g, '/'), '.ssh')),
+        defaultUri: vscode.Uri.joinPath(vscode.Uri.file(os.homedir()), '.ssh'),
         canSelectMany: true,
         openLabel: t('Use these keys'),
     })
