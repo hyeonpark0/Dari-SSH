@@ -160,7 +160,7 @@ export function buildHostDetails (p: HostProfile, input: HostDetailsInput): Host
 
 /**
  * The SSH agent a connection would use: the dari.agentPath setting, else the Windows OpenSSH agent
- * pipe when it exists, else SSH_AUTH_SOCK (same order as the connection's agent detection).
+ * pipe when it exists, else SSH_AUTH_SOCK. The connection detects its agent with this too.
  */
 export function detectAgent (configured: string | undefined, platform: NodeJS.Platform, env: NodeJS.ProcessEnv, windowsPipe: () => string | undefined): string | undefined {
     if (configured) {

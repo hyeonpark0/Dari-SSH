@@ -19,7 +19,7 @@ import { expandPath, HostProfile, resolveUsername } from '../config/profile'
 import { hostPasswordTarget } from '../config/secrets'
 import { CONFIG_SECTION } from '../config/profileStore'
 import { DEFAULT_KEY_FILES, loadKeyFile } from '../ssh/keyManager'
-import { WINDOWS_OPENSSH_AGENT_PIPE } from '../ssh/connection'
+import { windowsAgentPipe } from '../ssh/agentPipe'
 import { authLabels, CommandContext, hostArg } from './common'
 import { passwordNote } from './hostEditor'
 import { HostNode, Node } from './hostTree'
@@ -52,15 +52,6 @@ function pageStrings (): Record<string, string> {
         copyToMyHosts: t('Copy to my hosts'),
         readOnly: t('Imported from ~/.ssh/config (read-only)'),
         more: t('Everything else (jump host, proxy, forwards, terminal) is in the host editor.'),
-    }
-}
-
-function windowsAgentPipe (): string | undefined {
-    try {
-        fs.statSync(WINDOWS_OPENSSH_AGENT_PIPE)
-        return WINDOWS_OPENSSH_AGENT_PIPE
-    } catch (e) {
-        return (e as NodeJS.ErrnoException).code === 'EBUSY' ? WINDOWS_OPENSSH_AGENT_PIPE : undefined
     }
 }
 

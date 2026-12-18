@@ -17,6 +17,7 @@ import { t } from '../core/l10n'
 import { CancelledError, errorMessage, isCancelled, NeedsUserError, TimeoutError, withTimeout } from '../core/util'
 import { redactSecrets } from '../core/redact'
 import { describeProfile, expandPath, HostProfile, resolveUsername } from '../config/profile'
+import { detectAgent } from '../config/hostDetails'
 import { hostPasswordKey, passphraseKey, SecretStore } from '../config/secrets'
 import { selectNextAuthMethod, updateAuthPlanAfterFailure } from './authSelection'
 import { describeHostKey, HostKeyInfo } from './hostKey'
@@ -29,8 +30,9 @@ import { ForwardManager } from '../forward/forwarder'
 import { connect as netConnect } from 'net'
 import { defaultDisplay, fakeCookie, MIT_COOKIE, parseDisplay, readXauthCookie, X11Display, X11SetupRewriter } from './x11'
 import { ClientId } from './clientId'
+import { windowsAgentPipe } from './agentPipe'
 
-export const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
+export { WINDOWS_OPENSSH_AGENT_PIPE } from './agentPipe'
 const DEFAULT_KEY_FILES = ['id_ed25519', 'id_ecdsa', 'id_rsa']
 const MAX_PASSWORD_PROMPTS = 3
 
@@ -858,19 +860,7 @@ export class SshConnection {
     // ---- authentication -----------------------------------------------------------------
 
     private detectAgent (): string | undefined {
-        const configured = this.deps.agentPath?.()
-        if (configured) {
-            return configured
-        }
-        if (this.deps.platform === 'win32') {
-            try {
-                fs.statSync(WINDOWS_OPENSSH_AGENT_PIPE)
-                return WINDOWS_OPENSSH_AGENT_PIPE
-            } catch (e) {
-                return (e as NodeJS.ErrnoException).code === 'EBUSY' ? WINDOWS_OPENSSH_AGENT_PIPE : undefined
-            }
-        }
-        return this.deps.env.SSH_AUTH_SOCK?.trim() || undefined
+        return detectAgent(this.deps.agentPath?.(), this.deps.platform, this.deps.env, windowsAgentPipe)
     }
 
     private agentForwardConfig (): { agent?: string, agentForward?: boolean } {
