@@ -22,8 +22,8 @@ import { t } from '../core/l10n'
 import { errorMessage, plainLabel } from '../core/util'
 import { HostProfile } from '../config/profile'
 import {
-    allKeys, appendKeys, AuthorizedKeyLine, AuthorizedKeys, blobId, checkRemoval, fingerprintOf, isKey, isRestricted, KeyEntry, KeyFile, KeyFileName,
-    NoSuchUserError, optionsSummary, parseNewKeys, parseReadOutput, parseWriteOutput, readScript, RemovalCheck, removeLines, WriteResult, writeScript,
+    allKeys, appendKeys, AuthorizedKeyLine, AuthorizedKeys, blobId, checkRemoval, findEntries, fingerprintOf, isKey, isRestricted, KeyEntry, KeyFile, KeyFileName,
+    NoSuchUserError, optionsSummary, parseNewKeys, parseReadOutput, parseWriteOutput, readScript, RemovalCheck, removeLines, splitNewKeys, WriteResult, writeScript,
 } from '../ssh/authorizedKeys'
 import { AuthInfo } from '../ssh/connection'
 import { classifySudoError } from '../ssh/systemd'
@@ -76,26 +76,31 @@ function report (l: Loaded): AuthorizedKeysReport {
     }
 }
 
-/** Public keys in ~/.ssh on this PC, by blob: to name the matching keys on the server */
-function localKeys (): Map<string, string> {
-    const dir = path.join(os.homedir(), '.ssh')
-    const map = new Map<string, string>()
+const localSshDir = (): string => path.join(os.homedir(), '.ssh')
+
+/** Every key of every .pub file in ~/.ssh on this PC, by file name (none without ~/.ssh) */
+function readLocalPubKeys (): { name: string, file: string, key: KeyEntry }[] {
+    const dir = localSshDir()
     let names: string[]
     try {
-        names = fs.readdirSync(dir).filter(n => n.endsWith('.pub'))
+        names = fs.readdirSync(dir).filter(n => n.endsWith('.pub')).sort()
     } catch {
-        return map
+        return []
     }
-    for (const n of names) {
+    return names.flatMap(name => {
+        const file = path.join(dir, name)
         try {
-            for (const k of parseNewKeys(fs.readFileSync(path.join(dir, n), 'utf8')).keys) {
-                map.set(blobId(k.blob), n)
-            }
+            return parseNewKeys(fs.readFileSync(file, 'utf8')).keys.map(key => ({ name, file, key }))
         } catch {
             // unreadable: skip
+            return []
         }
-    }
-    return map
+    })
+}
+
+/** Public keys in ~/.ssh on this PC, by blob: to name the matching keys on the server */
+function localKeys (): Map<string, string> {
+    return new Map(readLocalPubKeys().map(k => [blobId(k.key.blob), k.name]))
 }
 
 function fileLabel (f: KeyFile): string {
@@ -285,17 +290,7 @@ async function addKeys (ctx: CommandContext, profile: HostProfile, l: Loaded, te
         throw new Error(t('{0}: could not read authorized_keys: {1}', profile.name, '?'))
     }
     canWrite(profile, l.keys, f)
-    const present = new Set(allKeys(l.keys).map(k => blobId(k.key.blob)))
-    const fresh: KeyEntry[] = []
-    const skipped: string[] = []
-    for (const k of parsed.keys) {
-        if (present.has(blobId(k.blob))) {
-            skipped.push(k.fingerprint)
-        } else {
-            present.add(blobId(k.blob))
-            fresh.push(k)
-        }
-    }
+    const { fresh, skipped } = splitNewKeys(l.keys, parsed.keys)
     if (!fresh.length) {
         if (confirm) {
             void vscode.window.showInformationMessage(t('{0}: the key is already in authorized_keys', profile.name))
@@ -336,30 +331,38 @@ function removalWarning (c: RemovalCheck): string {
     return lines.join('\n')
 }
 
+/**
+ * The dialogs before a removal: why it is refused (false), or the question, stronger when it is
+ * risky (true: go on). `user`: the login account.
+ */
+async function confirmRemoval (profile: HostProfile, f: KeyFile, what: string, check: RemovalCheck, user: string): Promise<boolean> {
+    if (check.refuse) {
+        void vscode.window.showErrorMessage(t('Not removed: nobody could log in to {0} as {1} with SSH anymore.', profile.name, user), {
+            modal: true,
+            detail: `${what}\n\n${removalWarning(check)}\n\n${t('Add another key first (or turn on password login), then remove this one.')}`,
+        })
+        return false
+    }
+    const remove = check.risky ? t('Remove Anyway') : t('Remove')
+    const detail = check.risky
+        ? `${what}\n\n${removalWarning(check)}\n\n${t('Make sure you have another way in (another key, the console) before you go on.')}`
+        : `${what}\n\n${t('A copy of the file is kept as {0}.', `${f.path}.dari-bak`)}`
+    const title = check.risky ? t('Remove a key you may need to log in to {0}?', profile.name) : t('Remove this key from {0} on {1}?', f.path, profile.name)
+    return await vscode.window.showWarningMessage(title, { modal: true, detail }, remove) === remove
+}
+
 async function removeKey (
     ctx: CommandContext, profile: HostProfile, l: Loaded, f: KeyFile, entry: AuthorizedKeyLine, opts: { confirm: boolean, force?: boolean },
 ): Promise<RemoveResult | undefined> {
     canWrite(profile, l.keys, f)
     const check = checkRemoval(l.keys, [{ file: f.name, line: entry.line }], inUseId(l.auth), l.auth?.method === 'password' || l.auth?.method === 'keyboard-interactive')
     const what = isKey(entry) ? `${entry.label} ${entry.fingerprint} ${entry.comment}` : t('line {0}: {1}', String(entry.line), entry.raw.slice(0, 80))
-    if (check.refuse) {
-        if (opts.confirm) {
-            void vscode.window.showErrorMessage(t('Not removed: nobody could log in to {0} as {1} with SSH anymore.', profile.name, l.keys.user), {
-                modal: true,
-                detail: `${what}\n\n${removalWarning(check)}\n\n${t('Add another key first (or turn on password login), then remove this one.')}`,
-            })
-        }
-        return { refused: 'lastKey', check }
-    }
     if (opts.confirm) {
-        const remove = check.risky ? t('Remove Anyway') : t('Remove')
-        const detail = check.risky
-            ? `${what}\n\n${removalWarning(check)}\n\n${t('Make sure you have another way in (another key, the console) before you go on.')}`
-            : `${what}\n\n${t('A copy of the file is kept as {0}.', `${f.path}.dari-bak`)}`
-        const title = check.risky ? t('Remove a key you may need to log in to {0}?', profile.name) : t('Remove this key from {0} on {1}?', f.path, profile.name)
-        if (await vscode.window.showWarningMessage(title, { modal: true, detail }, remove) !== remove) {
-            return undefined
+        if (!await confirmRemoval(profile, f, what, check, l.keys.user)) {
+            return check.refuse ? { refused: 'lastKey', check } : undefined
         }
+    } else if (check.refuse) {
+        return { refused: 'lastKey', check }
     } else if (check.risky && !opts.force) {
         return { refused: 'risky', check }
     }
@@ -389,43 +392,32 @@ interface SourcePick extends vscode.QuickPickItem {
 
 /** The key to add: a .pub file in ~/.ssh, another file, or pasted text */
 async function askKey (profile: HostProfile, l: Loaded): Promise<string | undefined> {
-    const dir = path.join(os.homedir(), '.ssh')
     const present = new Set(allKeys(l.keys).map(k => blobId(k.key.blob)))
-    const picks: SourcePick[] = []
-    let names: string[] = []
-    try {
-        names = fs.readdirSync(dir).filter(n => n.endsWith('.pub')).sort()
-    } catch {
-        // no ~/.ssh
-    }
-    for (const n of names) {
-        let k: KeyEntry | undefined
-        try {
-            k = parseNewKeys(fs.readFileSync(path.join(dir, n), 'utf8')).keys[0]
-        } catch {
-            continue
-        }
-        if (k) {
-            const there = present.has(blobId(k.blob))
-            picks.push({ label: `$(key) ${n}`, description: `${k.label} · ${k.comment}`, detail: there ? t('already on the server') : k.fingerprint, file: path.join(dir, n) })
-        }
-    }
+    const title = t('Add a key for {0} on {1}', l.keys.user, profile.name)
+    const picks: SourcePick[] = readLocalPubKeys()
+        // the first key of each file
+        .filter((k, i, all) => all.findIndex(x => x.file === k.file) === i)
+        .map(({ name, file, key: k }) => ({
+            label: `$(key) ${name}`, description: `${k.label} · ${k.comment}`, detail: present.has(blobId(k.blob)) ? t('already on the server') : k.fingerprint, file,
+        }))
     picks.push({ label: t('$(folder-opened) Choose a public key file…'), browse: true }, { label: t('$(clippy) Paste a public key…'), paste: true })
-    const pick = await vscode.window.showQuickPick(picks, { title: t('Add a key for {0} on {1}', l.keys.user, profile.name), placeHolder: t('A public key (.pub) from this PC, or pasted text') })
-    if (!pick) {
-        return undefined
-    }
+    const pick = await vscode.window.showQuickPick(picks, { title, placeHolder: t('A public key (.pub) from this PC, or pasted text') })
+    return pick ? readPickedKey(pick, title) : undefined
+}
+
+/** The text of the picked source: the file, a file chosen now, or pasted text */
+async function readPickedKey (pick: SourcePick, title: string): Promise<string | undefined> {
     if (pick.file) {
         return fs.readFileSync(pick.file, 'utf8')
     }
     if (pick.browse) {
         const files = await vscode.window.showOpenDialog({
-            title: t('Public key file'), canSelectMany: false, defaultUri: vscode.Uri.file(dir), filters: { [t('Public keys')]: ['pub'], [t('All files')]: ['*'] },
+            title: t('Public key file'), canSelectMany: false, defaultUri: vscode.Uri.file(localSshDir()), filters: { [t('Public keys')]: ['pub'], [t('All files')]: ['*'] },
         })
         return files?.[0] ? fs.readFileSync(files[0].fsPath, 'utf8') : undefined
     }
     return vscode.window.showInputBox({
-        title: t('Add a key for {0} on {1}', l.keys.user, profile.name),
+        title,
         prompt: t('One public key line, e.g. ssh-ed25519 AAAA… comment (options like from="…" in front are kept)'),
         ignoreFocusOut: true,
         validateInput: v => {
@@ -627,15 +619,12 @@ export function registerAuthorizedKeysCommands (ctx: CommandContext, reg: Regist
                     return addKeys(ctx, profile, l, text, mustConfirm(ctx.testMode, false))
                 }
                 case 'remove': {
-                    const found = l.keys.files.flatMap(f => f.lines.filter(x =>
-                        (a.file === undefined || f.name === a.file) && (a.line === undefined || x.line === a.line) &&
-                        (a.fingerprint === undefined ? a.line !== undefined && x.kind !== 'blank' : isKey(x) && x.fingerprint === a.fingerprint),
-                    ).map(entry => ({ f, entry })))
+                    const found = findEntries(l.keys, a)
                     if (!found.length) {
                         return { refused: 'notFound' }
                     }
                     const confirm = mustConfirm(ctx.testMode, false)
-                    return removeKey(ctx, profile, l, found[0].f, found[0].entry, { confirm, force: !confirm && a.force })
+                    return removeKey(ctx, profile, l, found[0].file, found[0].entry, { confirm, force: !confirm && a.force })
                 }
             }
             return undefined

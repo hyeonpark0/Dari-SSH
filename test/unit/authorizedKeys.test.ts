@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test'
 import * as assert from 'node:assert/strict'
 import {
-    allKeys, appendKeys, AUTHKEYS_MARKER, AUTHKEYS_WRITE_MARKER, blobId, checkRemoval, hashOf, isKey, keygenLine, KeyEntry, NoSuchUserError,
+    allKeys, appendKeys, AUTHKEYS_MARKER, AUTHKEYS_WRITE_MARKER, blobId, checkRemoval, findEntries, hashOf, isKey, keygenLine, KeyEntry, NoSuchUserError,
     parseAuthorizedKeys, parseKeyLine, parseNewKeys, parseOptions, parseReadOutput, parseSshdLines, parseWriteOutput, posixCksum, readScript, removeLines,
-    writeScript,
+    splitNewKeys, writeScript,
 } from '../../src/ssh/authorizedKeys'
 
 // made with ssh-keygen (OpenSSH 10.6); the fingerprints are what `ssh-keygen -lf` printed
@@ -161,6 +161,41 @@ describe('authorized_keys: removal checks', () => {
         const r = { files: [ok(`${ED}\n`), { ...ok(`${ED}\n`), name: 'authorized_keys2' as const }], sshd: sshd('no') }
         assert.deepEqual(checkRemoval(r, [{ file: 'authorized_keys', line: 1 }], edId, false), { inUse: false, lastKey: false, passwordLogin: 'no', refuse: false, risky: false })
         assert.equal(allKeys(r).length, 2)
+    })
+})
+
+describe('authorized_keys: new keys and scripted removal', () => {
+    const files = [ok(`# backup\n${ED}\n\n${RSA}\n`), { ...ok(`${EC}\n`), name: 'authorized_keys2' as const }]
+
+    it('splits new keys from the ones already there, in either file and however written', () => {
+        const r = splitNewKeys({ files }, parseNewKeys(`restrict ${ED.replace(' alice@laptop', ' other comment')}\n${EC}`).keys)
+        assert.deepEqual([r.fresh, r.skipped], [[], [ED_FP, EC_FP]])
+        const only = splitNewKeys({ files: [ok(`${RSA}\n`)] }, parseNewKeys(`${ED}\n${RSA}\n${ED}\n${EC}\n`).keys)
+        // a key given twice is added once
+        assert.deepEqual(only.fresh.map(k => k.fingerprint), [ED_FP, EC_FP])
+        assert.deepEqual(only.skipped, [RSA_FP, ED_FP])
+        assert.deepEqual(splitNewKeys({ files: [] }, parseNewKeys(ED).keys).fresh.map(k => k.raw), [ED])
+    })
+
+    const found = (q: Parameters<typeof findEntries>[1]): string[] => findEntries({ files }, q).map(x => `${x.file.name}:${x.entry.line}`)
+
+    it('finds lines by fingerprint, narrowed by file and line', () => {
+        assert.deepEqual(found({ fingerprint: RSA_FP }), ['authorized_keys:4'])
+        assert.deepEqual(found({ fingerprint: EC_FP }), ['authorized_keys2:1'])
+        assert.deepEqual(found({ fingerprint: EC_FP, file: 'authorized_keys' }), [])
+        assert.deepEqual(found({ fingerprint: RSA_FP, line: 2 }), [])
+        assert.deepEqual(found({ fingerprint: ED_FP, line: 2, file: 'authorized_keys' }), ['authorized_keys:2'])
+        assert.deepEqual(found({ fingerprint: 'SHA256:nothing' }), [])
+    })
+
+    it('finds any non-blank line by number, and nothing without a fingerprint or a line', () => {
+        assert.deepEqual(found({ line: 1 }), ['authorized_keys:1', 'authorized_keys2:1'])
+        assert.deepEqual(found({ line: 1, file: 'authorized_keys2' }), ['authorized_keys2:1'])
+        // the comment line, not the blank one
+        assert.deepEqual(found({ line: 1, file: 'authorized_keys' }), ['authorized_keys:1'])
+        assert.deepEqual(found({ line: 3 }), [])
+        assert.deepEqual(found({}), [])
+        assert.deepEqual(found({ file: 'authorized_keys' }), [])
     })
 })
 

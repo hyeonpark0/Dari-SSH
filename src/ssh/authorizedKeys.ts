@@ -743,6 +743,43 @@ export function parseNewKeys (text: string): { keys: KeyEntry[], errors: string[
     return { keys, errors }
 }
 
+/**
+ * The parsed keys not in the files yet (a key given twice counts once), and the fingerprints of
+ * the ones that are already there
+ */
+export function splitNewKeys (existing: Pick<AuthorizedKeys, 'files'>, parsed: KeyEntry[]): { fresh: KeyEntry[], skipped: string[] } {
+    const present = new Set(allKeys(existing).map(k => blobId(k.key.blob)))
+    const fresh: KeyEntry[] = []
+    const skipped: string[] = []
+    for (const k of parsed) {
+        if (present.has(blobId(k.blob))) {
+            skipped.push(k.fingerprint)
+        } else {
+            present.add(blobId(k.blob))
+            fresh.push(k)
+        }
+    }
+    return { fresh, skipped }
+}
+
+/** Which lines a scripted `remove` means */
+export interface EntryQuery {
+    file?: KeyFileName
+    line?: number
+    fingerprint?: string
+}
+
+/**
+ * The lines matching `q`: by fingerprint (narrowed by file and line when given), else by line
+ * number (any non-blank line, narrowed by file); nothing without a fingerprint or a line
+ */
+export function findEntries (r: Pick<AuthorizedKeys, 'files'>, q: EntryQuery): { file: KeyFile, entry: AuthorizedKeyLine }[] {
+    return r.files.flatMap(file => file.lines.filter(x =>
+        (q.file === undefined || file.name === q.file) && (q.line === undefined || x.line === q.line) &&
+        (q.fingerprint === undefined ? q.line !== undefined && x.kind !== 'blank' : isKey(x) && x.fingerprint === q.fingerprint),
+    ).map(entry => ({ file, entry })))
+}
+
 /** The file with the key lines appended (a missing last line break is added first) */
 export function appendKeys (text: string, lines: string[]): string {
     if (!lines.length) {
