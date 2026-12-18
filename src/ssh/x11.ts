@@ -7,6 +7,10 @@
  */
 import { execFile } from 'child_process'
 import { randomBytes } from 'crypto'
+import { connect as netConnect } from 'net'
+import type { ClientChannel } from 'ssh2'
+import { t } from '../core/l10n'
+import { Logger } from '../core/log'
 
 export type X11Target = { kind: 'tcp', host: string, port: number } | { kind: 'unix', path: string }
 
@@ -129,4 +133,88 @@ export class X11SetupRewriter {
         const padded = (buf: Buffer): Buffer => Buffer.concat([buf, Buffer.alloc(pad4(buf.length) - buf.length)])
         return { kind: 'ok', data: Buffer.concat([header, padded(authName), padded(authData), b.subarray(total)]) }
     }
+}
+
+/** X11 forwarding state of one connection (the fake cookie the server knows) */
+export interface X11Session {
+    display: X11Display
+    fake: Buffer
+    real?: Buffer
+    reportedFailure: boolean
+}
+
+export interface X11SessionOptions {
+    /** dari.x11Display; $DISPLAY or the platform default when empty */
+    display?: string
+    env: NodeJS.ProcessEnv
+    platform: NodeJS.Platform
+    /** Real cookie of the local X server; defaults to running `xauth list` */
+    cookie?: (display: string) => Promise<Buffer | undefined>
+    /** Progress line for the terminal */
+    message: (line: string) => void
+    /** Warning line for the terminal */
+    warn: (line: string) => void
+}
+
+/** TERM-24: display and cookies for X11 forwarding; undefined when the display cannot be used */
+export async function createX11Session (o: X11SessionOptions): Promise<X11Session | undefined> {
+    const text = o.display || defaultDisplay(o.env, o.platform)
+    const display = parseDisplay(text, o.platform)
+    if (!display) {
+        o.warn(t('X11: cannot understand the display "{0}" (use e.g. localhost:0.0 in dari.x11Display)', text))
+        return undefined
+    }
+    const real = await (o.cookie ?? readXauthCookie)(display.text).catch(() => undefined)
+    const session: X11Session = { display, fake: fakeCookie(), real, reportedFailure: false }
+    o.message(t('X11 forwarding to {0}', display.text))
+    return session
+}
+
+/** A remote X client connects: relay it to the local X server, swapping the fake cookie */
+export function relayX11 (x: X11Session | undefined, accept: () => ClientChannel, reject: () => void, logger: Logger, showError: (message: string) => void): void {
+    if (!x) {
+        reject()
+        return
+    }
+    const target = x.display.target
+    logger.debug(`X11 connection from the server → ${x.display.text}`)
+    const sock = target.kind === 'tcp' ? netConnect(target.port, target.host) : netConnect(target.path)
+    sock.once('error', e => {
+        sock.destroy()
+        reject()
+        if (!x.reportedFailure) {
+            x.reportedFailure = true
+            showError(t('X11: cannot connect to the X server at {0} ({1}). Start an X server (VcXsrv, Xming, XQuartz) or set dari.x11Display.', x.display.text, e.message))
+        }
+    })
+    sock.once('connect', () => {
+        sock.removeAllListeners('error')
+        const channel = accept()
+        const rewriter = new X11SetupRewriter(x.fake, x.real)
+        const onSetup = (chunk: Buffer): void => {
+            const r = rewriter.feed(chunk)
+            logger.debug(`X11 setup ${r.kind} (${chunk.length} bytes)`)
+            if (r.kind === 'more') {
+                return
+            }
+            channel.off('data', onSetup)
+            if (r.kind === 'reject') {
+                logger.warn(`X11 connection refused: ${r.reason}`)
+                channel.close()
+                sock.destroy()
+                return
+            }
+            sock.write(r.data)
+            channel.pipe(sock)
+        }
+        channel.on('data', onSetup)
+        sock.pipe(channel)
+        const end = (): void => {
+            sock.destroy()
+            channel.close()
+        }
+        sock.on('error', end)
+        sock.on('close', end)
+        channel.on('close', () => sock.destroy())
+    })
 }

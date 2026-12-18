@@ -27,8 +27,7 @@ import { connectViaProxy } from './proxy'
 import { defaultServerHostKeyAlgorithms, resolveAlgorithms, supportedAlgorithms } from './algorithms'
 import { preferredHostKeyAlgorithms } from './hostKeyCatalog'
 import { ForwardManager } from '../forward/forwarder'
-import { connect as netConnect } from 'net'
-import { defaultDisplay, fakeCookie, MIT_COOKIE, parseDisplay, readXauthCookie, X11Display, X11SetupRewriter } from './x11'
+import { createX11Session, MIT_COOKIE, relayX11, X11Session } from './x11'
 import { ClientId } from './clientId'
 import { windowsAgentPipe } from './agentPipe'
 
@@ -119,14 +118,6 @@ export interface ConnectionDeps {
      * channels); undefined (or no function): ssh2's own version string and no variable
      */
     clientId?: () => ClientId | undefined
-}
-
-/** X11 forwarding state of one connection (the fake cookie the server knows) */
-interface X11Session {
-    display: X11Display
-    fake: Buffer
-    real?: Buffer
-    reportedFailure: boolean
 }
 
 export interface ExecResult {
@@ -643,7 +634,7 @@ export class SshConnection {
                 }
             })
 
-            client.on('x11', (_info: unknown, accept: () => ClientChannel, reject: () => void) => this.handleX11(accept, reject))
+            client.on('x11', (_info: unknown, accept: () => ClientChannel, reject: () => void) => relayX11(this.x11, accept, reject, this.deps.logger, message => this.deps.ui.showError(message)))
             ;(client as unknown as NodeJS.EventEmitter).on('handshake', (n: { kex: string, srvHostKey: string, cs: { cipher: string, mac: string } }) => {
                 this.deps.logger.debug(`negotiated kex=${n.kex} hostKey=${n.srvHostKey} cipher=${n.cs.cipher} mac=${n.cs.mac || '(aead)'}`)
             })
@@ -1169,66 +1160,15 @@ export class SshConnection {
         if (this.x11) {
             return this.x11
         }
-        const text = this.deps.x11Display?.() || defaultDisplay(this.deps.env, this.deps.platform)
-        const display = parseDisplay(text, this.deps.platform)
-        if (!display) {
-            this.message(`${WARN} ${t('X11: cannot understand the display "{0}" (use e.g. localhost:0.0 in dari.x11Display)', text)}`)
-            return undefined
-        }
-        const real = await (this.deps.x11Cookie ?? readXauthCookie)(display.text).catch(() => undefined)
-        this.x11 = { display, fake: fakeCookie(), real, reportedFailure: false }
-        this.message(t('X11 forwarding to {0}', display.text))
+        this.x11 = await createX11Session({
+            display: this.deps.x11Display?.(),
+            env: this.deps.env,
+            platform: this.deps.platform,
+            cookie: this.deps.x11Cookie,
+            message: line => this.message(line),
+            warn: line => this.message(`${WARN} ${line}`),
+        })
         return this.x11
-    }
-
-    /** A remote X client connects: relay it to the local X server, swapping the fake cookie */
-    private handleX11 (accept: () => ClientChannel, reject: () => void): void {
-        const x = this.x11
-        if (!x) {
-            reject()
-            return
-        }
-        const target = x.display.target
-        this.deps.logger.debug(`X11 connection from the server → ${x.display.text}`)
-        const sock = target.kind === 'tcp' ? netConnect(target.port, target.host) : netConnect(target.path)
-        sock.once('error', e => {
-            sock.destroy()
-            reject()
-            if (!x.reportedFailure) {
-                x.reportedFailure = true
-                this.deps.ui.showError(t('X11: cannot connect to the X server at {0} ({1}). Start an X server (VcXsrv, Xming, XQuartz) or set dari.x11Display.', x.display.text, e.message))
-            }
-        })
-        sock.once('connect', () => {
-            sock.removeAllListeners('error')
-            const channel = accept()
-            const rewriter = new X11SetupRewriter(x.fake, x.real)
-            const onSetup = (chunk: Buffer): void => {
-                const r = rewriter.feed(chunk)
-                this.deps.logger.debug(`X11 setup ${r.kind} (${chunk.length} bytes)`)
-                if (r.kind === 'more') {
-                    return
-                }
-                channel.off('data', onSetup)
-                if (r.kind === 'reject') {
-                    this.deps.logger.warn(`X11 connection refused: ${r.reason}`)
-                    channel.close()
-                    sock.destroy()
-                    return
-                }
-                sock.write(r.data)
-                channel.pipe(sock)
-            }
-            channel.on('data', onSetup)
-            sock.pipe(channel)
-            const end = (): void => {
-                sock.destroy()
-                channel.close()
-            }
-            sock.on('error', end)
-            sock.on('close', end)
-            channel.on('close', () => sock.destroy())
-        })
     }
 
     /**
