@@ -129,6 +129,50 @@ export function hostToForm (raw: Record<string, unknown>): HostForm {
     }
 }
 
+/** Settings entries of the forward rows, with an error for each row the forward parser rejects */
+function forwardEntries (rows: readonly ForwardRow[]): { entries: Record<string, unknown>[], errors: FieldError[] } {
+    const entries: Record<string, unknown>[] = []
+    const errors: FieldError[] = []
+    rows.forEach((f, i) => {
+        const entry: Record<string, unknown> = {
+            type: f.type,
+            port: /^\d+$/.test(f.port.trim()) ? Number(f.port.trim()) : f.port.trim(),
+        }
+        if (f.host.trim()) {
+            entry.host = f.host.trim()
+        }
+        if (f.type.toLowerCase() !== 'dynamic') {
+            entry.targetAddress = f.targetAddress.trim()
+            entry.targetPort = /^\d+$/.test(f.targetPort.trim()) ? Number(f.targetPort.trim()) : f.targetPort.trim()
+        }
+        if (f.description.trim()) {
+            entry.description = f.description.trim()
+        }
+        const parsed = parseForwardSetting(entry)
+        if (typeof parsed === 'string') {
+            errors.push({ field: `forwards.${i}`, message: parsed })
+        }
+        entries.push(entry)
+    })
+    return { entries, errors }
+}
+
+/** Settings entries of the login script rows; rows left empty are dropped */
+function loginScriptEntries (rows: readonly LoginScriptRow[]): { entries: Record<string, unknown>[], errors: FieldError[] } {
+    const entries: Record<string, unknown>[] = []
+    const errors: FieldError[] = []
+    rows.forEach((s, i) => {
+        if (!s.expect && !s.send) {
+            return
+        }
+        if (!s.expect) {
+            errors.push({ field: `loginScripts.${i}`, message: t('Enter the text to wait for') })
+        }
+        entries.push({ expect: s.expect, send: s.send, ...(s.optional ? { optional: true } : {}) })
+    })
+    return { entries, errors }
+}
+
 /**
  * Builds the settings patch for a host from the form. Returns errors instead when the form is
  * invalid; nothing should be saved then. `authProfileIds`, when given, are the authentication
@@ -141,7 +185,8 @@ export function formToPatch (form: HostForm, raw: Record<string, unknown>, authP
         const v = String(form[key] ?? '').trim()
         return v || undefined
     }
-    const int = (key: keyof HostForm & string, min: number, max: number, fallback: number): number | undefined => {
+    /** Without a `fallback` every valid number is kept */
+    const int = (key: keyof HostForm & string, min: number, max: number, fallback?: number): number | undefined => {
         const v = text(key)
         if (v === undefined) {
             return undefined
@@ -196,14 +241,7 @@ export function formToPatch (form: HostForm, raw: Record<string, unknown>, authP
         if (!host) {
             errors.push({ field: 'proxyHost', message: t('Enter an address') })
         }
-        const portText = text('proxyPort')
-        let port: number | undefined
-        if (portText !== undefined) {
-            port = Number(portText)
-            if (!/^\d+$/.test(portText) || port < 1 || port > 65535) {
-                errors.push({ field: 'proxyPort', message: t('Enter a number from {0} to {1}', 1, 65535) })
-            }
-        }
+        const port = int('proxyPort', 1, 65535)
         patch.proxy = { type: proxyType, host, ...(port !== undefined ? { port } : {}) }
     } else {
         patch.proxy = undefined
@@ -242,41 +280,13 @@ export function formToPatch (form: HostForm, raw: Record<string, unknown>, authP
     patch.icon = text('icon')
     patch.color = text('color')
 
-    const forwards: Record<string, unknown>[] = []
-    form.forwards.forEach((f, i) => {
-        const entry: Record<string, unknown> = {
-            type: f.type,
-            port: /^\d+$/.test(f.port.trim()) ? Number(f.port.trim()) : f.port.trim(),
-        }
-        if (f.host.trim()) {
-            entry.host = f.host.trim()
-        }
-        if (f.type.toLowerCase() !== 'dynamic') {
-            entry.targetAddress = f.targetAddress.trim()
-            entry.targetPort = /^\d+$/.test(f.targetPort.trim()) ? Number(f.targetPort.trim()) : f.targetPort.trim()
-        }
-        if (f.description.trim()) {
-            entry.description = f.description.trim()
-        }
-        const parsed = parseForwardSetting(entry)
-        if (typeof parsed === 'string') {
-            errors.push({ field: `forwards.${i}`, message: parsed })
-        }
-        forwards.push(entry)
-    })
-    patch.forwards = forwards.length ? forwards : undefined
+    const forwards = forwardEntries(form.forwards)
+    errors.push(...forwards.errors)
+    patch.forwards = forwards.entries.length ? forwards.entries : undefined
 
-    const scripts: Record<string, unknown>[] = []
-    form.loginScripts.forEach((s, i) => {
-        if (!s.expect && !s.send) {
-            return
-        }
-        if (!s.expect) {
-            errors.push({ field: `loginScripts.${i}`, message: t('Enter the text to wait for') })
-        }
-        scripts.push({ expect: s.expect, send: s.send, ...(s.optional ? { optional: true } : {}) })
-    })
-    patch.loginScripts = scripts.length ? scripts : undefined
+    const scripts = loginScriptEntries(form.loginScripts)
+    errors.push(...scripts.errors)
+    patch.loginScripts = scripts.entries.length ? scripts.entries : undefined
 
     if (!errors.length) {
         // Merged like ProfileStore.updateHosts and checked like loading the settings, so a saved host always loads

@@ -69,6 +69,18 @@ describe('host editor form (UI-20)', () => {
         assert.deepEqual(fields, ['forwards.1', 'host', 'loginScripts.1', 'port', 'proxyHost', 'readyTimeout', 'remotePath'])
     })
 
+    it('checks the proxy port like the other numbers and keeps any valid one', () => {
+        const f = hostToForm(raw)
+        for (const [typed, port, bad] of [['22', 22, false], [' 8080 ', 8080, false], ['', undefined, false], ['0', undefined, true], ['70000', undefined, true], ['1e3', undefined, true]] as const) {
+            f.proxyPort = typed
+            const { patch, errors } = formToPatch(f, raw)
+            assert.deepEqual(errors.map(e => e.field), bad ? ['proxyPort'] : [], typed)
+            if (!bad) {
+                assert.deepEqual(patch.proxy, { type: 'socks5', host: '127.0.0.1', ...(port !== undefined ? { port } : {}) }, typed)
+            }
+        }
+    })
+
     it('drops empty login script rows and keeps dynamic forwards without a target', () => {
         const f = hostToForm({ id: 'x', host: 'h' })
         f.loginScripts.push({ expect: '', send: '', optional: false })
