@@ -9,7 +9,7 @@
 | Package | Version | License |
 |---|---|---|
 | @hono/node-server | 2.1.11 | MIT |
-| @modelcontextprotocol/sdk | 1.32.2 | MIT |
+| @modelcontextprotocol/sdk | 1.32.3 | MIT |
 | ajv | 8.20.0 | MIT |
 | ajv-formats | 3.0.1 | MIT |
 | asn1 | 0.2.6 | MIT |
@@ -55,7 +55,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @modelcontextprotocol/sdk 1.32.2 (MIT)
+### @modelcontextprotocol/sdk 1.32.3 (MIT)
 
 ```
 MIT License
