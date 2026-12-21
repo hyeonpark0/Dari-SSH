@@ -3217,7 +3217,7 @@
     "test:zmodem": "npm run test:compile && node out/test/docker/zmodem.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "basic-ftp": "^6.2.6",
     "bcrypt-pbkdf": "^1.0.2",
     "js-yaml": "^4.3.3",
