@@ -13,7 +13,7 @@
 | ajv | 8.20.0 | MIT |
 | ajv-formats | 3.0.1 | MIT |
 | asn1 | 0.2.6 | MIT |
-| basic-ftp | 6.2.6 | MIT |
+| basic-ftp | 6.2.8 | MIT |
 | bcrypt-pbkdf | 1.0.2 | BSD-3-Clause |
 | content-type | 1.0.5 | MIT |
 | fast-deep-equal | 3.1.3 | MIT |
@@ -157,7 +157,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE
 ```
 
-### basic-ftp 6.2.6 (MIT)
+### basic-ftp 6.2.8 (MIT)
 
 ```
 Copyright (c) 2019 Patrick Juchli
