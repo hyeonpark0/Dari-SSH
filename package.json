@@ -3222,7 +3222,7 @@
     "bcrypt-pbkdf": "^1.0.2",
     "js-yaml": "^4.3.3",
     "shell-quote": "^1.12.0",
-    "ssh-config": "^5.3.2",
+    "ssh-config": "^5.3.3",
     "ssh2": "^1.17.0",
     "zod": "^4.6.7"
   },
